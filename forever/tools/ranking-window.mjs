@@ -1,4 +1,4 @@
-import {WclSession} from "../src/wcl/wcl-auth.ts";
+import {WclSession,hasSavedSession} from "../src/wcl/wcl-auth.ts";
 import {normalizeCallback,registeredCallback} from "../src/wcl/production-callback.ts";
 import {WclParseData} from "../src/wcl/wcl-parse-data.ts";
 import {browserQuery} from "../src/wcl/wcl-browser.ts";
@@ -101,6 +101,10 @@ if(!origins.includes(origin)){
     window.removeEventListener("message",receive);
     try{
       const request=event.data.request,kill=await check(request);
+      if(hasSavedSession()&&await auth.restore()){
+        try{await load(request);}finally{auth.disconnect();}
+        return;
+      }
       message.textContent=kill.name+" · "+(request.player?.name||"Raid")+" · "+request.options.compare+" · "+request.options.timeframe+
         ". Sign in to read this pull’s rankings. Only the results are sent back to Pull Fiction.";
       go.hidden=false;go.onclick=async()=>{

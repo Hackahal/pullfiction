@@ -44,8 +44,9 @@ export type RankingEntry={
   fightID:number|null;className?:string|null;faction?:string|null;
 };
 export function availableRuns(report:Pick<Report,"gameVersion"|"fights">):{map:number;name:string}[];
-export function warcraft(clientId:string):{
+export function warcraft(clientId:string,onExpired?:()=>void):{
   connect():Promise<Account>;
+  connect(restore:true):Promise<Account|undefined>;
   disconnect():void;
   guild(id:number):Promise<GuildRef|null>;
   recent(zone:number,page:number,startTime?:number,guild?:number):Promise<ListingPage>;

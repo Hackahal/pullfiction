@@ -49,7 +49,7 @@ Set the public browser client ID and registered redirect URI in [`.env.local`](.
 npm.cmd run callback -- $log 8099 8098
 ```
 
-Connect WCL opens the authorization window. Tokens stay in the library tab's memory. Reloading or closing that tab ends the session. Online history, character results and rankings use the Forever user API. The All reports view requests 20 reports per page for the chosen zone and date range. Boss, class, duration and outcome filters apply to individual fights on that page.
+Connect WCL opens the authorization window. Local development keeps tokens in the library tab's memory. The [hosted site](STATIC.md#warcraft-logs-sessions) remembers the connection for up to 30 days in this browser. Select your account name to disconnect. Online history, character results and rankings use the Forever user API. The All reports view requests 20 reports per page for the chosen zone and date range. Boss, class, duration and outcome filters apply to individual fights on that page.
 
 The served report includes aggregate player totals and all prepared chapters. For other WCL reports, select a fight to fetch combat events. Prepare replay sends the selected pull to the local worker. One import runs at a time, with a 64 MiB input limit. The server keeps up to six imported scenes in memory for two hours, subject to a combined 192 MiB budget. No WCL tokens are sent to the replay worker. Browser plans and exported files are independent of this cache.
 

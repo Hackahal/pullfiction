@@ -1,4 +1,5 @@
 import {importInBrowser} from "./browser-import.ts";
+import {forgetSession,hasSavedSession,hostedWcl,sessionHint} from "./wcl/wcl-auth.ts";
 import {logPickers} from "./library-pickers.ts";
 import {characterPull,compareNights,nights,percentileColor,rosterChange,type Night} from "./library-journal.ts";
 import type {Listing,Ranking} from "./library-wcl.mjs";
@@ -53,6 +54,8 @@ const editorTarget='target="_blank" rel="opener"';
 const actions=(name:string)=>`<button class="gold connect">${icon("logs")}${name}</button>`;
 let data:Catalog,wcl:ReturnType<typeof warcraft>,account:Account|undefined,controller:AbortController;
 let connecting=false,timer=0;
+let restoring:Promise<void>|undefined;
+let restoreFailed=false;
 const reports=new Map<string,Report>();
 let replayCache:{key:string;raw:Replay;url?:string}|undefined;
 function notify(text:string){
@@ -67,24 +70,48 @@ function header(active:string){
         aria-label="Pull Fiction on GitHub (opens in a new tab)" title="Pull Fiction on GitHub">${githubMark}</a>
     </div>
     <button class="finder" aria-label="${active==="logs"?"Search logs, guilds and characters":"Search logs and plans"}">${icon("search")}<span>${active==="plans"?"Boss or plan":"Player, guild or log"}</span><kbd>/</kbd></button>
-    <button class="account ${account?"":"connect"}" ${connecting?"disabled":""}>${icon(account?"person":"logs")}${account?safe(account.name):connecting?"Connecting…":"Connect WCL"}</button>`;
+    <button class="account ${account?"":"connect"}" ${connecting||restoring?"disabled":""}>${icon(account?"person":"logs")}${account?safe(account.name):connecting||restoring?"Connecting…":"Connect WCL"}</button>`;
   $(".finder").onclick=lookup;
   if(account){
     $(".account").title="Disconnect Warcraft Logs";
-    $(".account").onclick=()=>{
-      if(!confirm("Disconnect Warcraft Logs for this tab?"))return;
-      wcl.disconnect();account=undefined;replayCache=undefined;reports.clear();runLinks.clear();categories=undefined;
-      try{sessionStorage.removeItem("forever.currentRun");}catch{}
-      visits?.clear();visits=undefined;expandedStar=undefined;historyRows.clear();guild=0;logTab="recent";go("#home");
+    $(".account").onclick=async()=>{
+      if(!confirm(hostedWcl?"Disconnect Warcraft Logs in all tabs on this browser?":"Disconnect Warcraft Logs for this tab?"))return;
+      try{await forgetSession();}
+      catch{notify("Couldn’t disconnect Warcraft Logs. Check your connection and try again.");return;}
+      clearAccount();
+      go("#home");
     };
   }
+}
+function clearAccount(){
+  attempt++;
+  restoring=undefined;
+  restoreFailed=false;
+  connecting=false;
+  wcl.disconnect();account=undefined;replayCache=undefined;reports.clear();runLinks.clear();categories=undefined;
+  try{sessionStorage.removeItem("forever.currentRun");}catch{}
+  visits?.clear();visits=undefined;expandedStar=undefined;historyRows.clear();guild=0;logTab="recent";
+}
+function restoreAccount(){
+  restoreFailed=false;
+  if(!hasSavedSession())return;
+  const token=++attempt;
+  restoring=wcl.connect(true).then(result=>{
+    if(token!==attempt||!result)return;
+    account=result;
+    visits=runHistory(result.id);
+  }).catch(()=>{
+    if(token===attempt)restoreFailed=hasSavedSession();
+  }).finally(()=>{
+    if(token===attempt){restoring=undefined;header(tab());}
+  });
 }
 function go(hash:string){
   if(location.hash===hash)render();
   else location.hash=hash;
 }
 function connectRequired(){
-  return `<div class="gate">${icon("logs")}<h2>Connect Warcraft Logs</h2><p>Sign in to browse your reports, look up players and guilds, and explore rankings. Keep this tab open while you use the editor.</p>${actions("Connect WCL")}</div>`;
+  return `<div class="gate">${icon("logs")}<h2>Connect Warcraft Logs</h2><p>Sign in to browse your reports, look up players and guilds, and explore rankings.</p>${actions("Connect WCL")}</div>`;
 }
 let previousPage="#home",attempt=0;
 function closeGate(){
@@ -97,6 +124,8 @@ function closeGate(){
   gate.close();
 }
 function requestAccount(required:boolean){
+  if(restoring)return;
+  if(hostedWcl)$("small",gate).textContent="Stay connected for up to 30 days on this browser. Select your account name to disconnect.";
   if(dialog.open)dialog.close();
   const submit=$<HTMLButtonElement>(".gold",gate),failure=$('[role="alert"]',gate);
   const close=$("button",gate);
@@ -2500,7 +2529,17 @@ async function render(){
   header(tab());window.scrollTo(0,0);
   document.title=({rankings:"Rankings",stats:"Statistics"} as Record<string,string>)[path]??(tab()==="logs"?"Raid logs":tab()==="plans"?"Plans":path==="showcases"?"Showcases":"Home");
   document.title+=" · Pull Fiction";
+  if(tab()==="logs"&&restoring){
+    main.innerHTML=message("Restoring Warcraft Logs…");
+    await restoring;
+    if(signal.aborted)return;
+  }
   if(tab()==="logs"&&!account){
+    if(restoreFailed){
+      main.innerHTML=`<div class="wrap">${message("Couldn’t restore your Warcraft Logs connection.")}<button class="soft" id="retry">Retry</button> ${actions("Sign in again")}</div>`;
+      $("#retry").onclick=()=>{restoreAccount();void render();};
+      return;
+    }
     main.innerHTML=`<div class="accessBackdrop" aria-hidden="true"></div>`;
     requestAccount(true);
     return;
@@ -2553,7 +2592,15 @@ async function boot(){
   document.body.insertAdjacentHTML("afterbegin",`<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>${artwork}</defs></svg>`);
   const response=await fetch("/library.json");
   if(!response.ok)throw Error("Raid library unavailable.");
-  data=await response.json();wcl=warcraft(data.clientId);
+  data=await response.json();
+  wcl=warcraft(data.clientId,()=>{clearAccount();void render();});
+  restoreAccount();
+  window.addEventListener("storage",e=>{
+    if(!hostedWcl||e.key!==sessionHint)return;
+    clearAccount();
+    if(e.newValue)restoreAccount();
+    void render();
+  });
   logPickers(main,{portrait,specImage,specs:data.specIcons,safe});
   window.addEventListener("keydown",e=>{
     if(gate.open||dialog.open||main.querySelector("dialog[open]")||/^(INPUT|SELECT|TEXTAREA)$/.test((e.target as Element).tagName))return;

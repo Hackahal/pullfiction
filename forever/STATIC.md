@@ -10,6 +10,12 @@ Configure the GitHub environment `production` for selected branches with one bra
 
 To reproduce the hosted build in a clean checkout, run `npm ci --ignore-scripts` and `npm run build:production` from `forever`. The output is `dist/site`. The production hostnames and the separate game-data deployment are managed outside GitHub. After deployment, run `node tools/check-deployment.ts dist --apex` to check the published bytes and showcases.
 
+## Warcraft Logs sessions
+
+The app Worker handles same-origin POSTs to `/api/wcl/session`. It exchanges the public PKCE grant, restores or renews access, and clears the browser cookie on disconnect. The browser queries WCL directly with the access token in memory. The session is sealed in an authenticated, host-only Secure HttpOnly cookie for at most 30 days. A random version marker in local storage coordinates tabs and skips anonymous restores. It grants no access. Disconnect clears this browser's session. It does not revoke the authorization at WCL or invalidate copies of a stolen cookie.
+
+Set `WCL_SESSION_KEY` once on the existing `pullfiction-forever` Worker using `wrangler secret put WCL_SESSION_KEY -c wrangler.jsonc` with 32 random bytes encoded in base64 on stdin. Keep it exclusively in Cloudflare. Deployments inherit it. Rotating it invalidates existing cookies. Keep the public client ID in `worker/wcl.mjs` aligned with the hosted release. Only the production hostname uses this endpoint. Local development and static previews keep the tab-only flow.
+
 ## Prepare a new game release locally
 
 Prepare the Forever client and [showcases](SHOWCASES.md) locally first. Use an empty release directory outside the source tree on the same filesystem as its output. Supply the matching client build's generated tables. Everything passed as a lookup table is public in this build. The compiled showcase chapters include player names, combat events and positions. Only use recordings intended for publication.
@@ -30,7 +36,7 @@ For app-only updates, reuse the existing pack and start at `build:site`. For gam
 
 ## Publish a new game release
 
-Each game has its own hostname and storage origin. The public website uses Workers Static Assets with no server handler, storage bindings or paid add-ons. The browser service worker downloads hashed game data on demand and verifies the compressed bytes. New imports are reconstructed on the device. Private replays are readable for two hours and expired entries are removed on later saves. The local replay budget is six runs and 384 MiB. Plans stay in the browser. Account sync and community storage require separate infrastructure.
+Each game has its own hostname and storage origin. Workers Static Assets serves the website and game data without storage bindings or paid add-ons. Only the app deployment needs the session handler. The browser service worker downloads hashed game data on demand and verifies the compressed bytes. New imports are reconstructed on the device. Private replays are readable for two hours and expired entries are removed on later saves. The local replay budget is six runs and 384 MiB. Plans stay in the browser. Account sync and community storage require separate infrastructure.
 
 ```sh
 CF=../tools/release/node_modules/wrangler/bin/wrangler.js

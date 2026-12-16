@@ -102,9 +102,7 @@ export function browserQuery(
 ): Query {
   return async (query, variables, version, signal) => {
     const host = gameVersion(version).host;
-    const token = await session.accessToken(signal);
-    signal?.throwIfAborted();
-    const response = await request(`https://${host}/api/v2/user`, {
+    const send = (token:string) => request(`https://${host}/api/v2/user`, {
       method: "POST",
       credentials: "omit",
       cache: "no-store",
@@ -119,7 +117,15 @@ export function browserQuery(
         ? AbortSignal.any([signal, AbortSignal.timeout(45000)])
         : AbortSignal.timeout(45000),
     });
-    if (response.status === 401) session.disconnect();
+    const token = await session.accessToken(signal);
+    signal?.throwIfAborted();
+    let response = await send(token);
+    if (response.status === 401) {
+      const renewed = await session.accessToken(signal, token);
+      signal?.throwIfAborted();
+      if (renewed !== token) response = await send(renewed);
+      if (response.status === 401) session.disconnect();
+    }
     if (!response.ok)
       throw new Error(
         response.status === 429
