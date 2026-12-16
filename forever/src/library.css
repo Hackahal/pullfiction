@@ -231,6 +231,8 @@ nav{height:48px;gap:14px}
 .brand{font-size:15px;letter-spacing:-.03em;gap:9px}
 .crest{color:var(--gold);width:25px;height:25px}
 .tabs{gap:26px}.tabs a{font-size:13px;font-weight:600}
+.tabs .github{justify-content:center;min-width:32px}
+.tabs .github:is(:hover,:focus-visible){color:var(--gold)}
 .tabs a[aria-current]:after{box-shadow:0 -4px 14px #87e8da30}
 .finder,.account,button.gold,a.gold,a.soft,button.soft,select,.tools button[aria-pressed],.tools input,.search,#pager button,.tile,.thumb,.item,.content,.feed,.gate,#encounters,.sheet{border-radius:0}
 .finder,.account{height:30px;font-size:12px;border:0;background:#ffffff0b}
