@@ -1,14 +1,16 @@
 import {WclSession} from "../src/wcl/wcl-auth.ts";
+import {normalizeCallback,registeredCallback} from "../src/wcl/production-callback.ts";
 import {WclParseData} from "../src/wcl/wcl-parse-data.ts";
 import {browserQuery} from "../src/wcl/wcl-browser.ts";
 
-const {origins,code,kills,recording,clientId,redirectUri}=RANKING_CONFIG;
+const {origins,clientId,redirectUri=registeredCallback(location.origin),sources}=RANKING_CONFIG;
+let {code,kills,recording}=RANKING_CONFIG;
 const auth=new WclSession({clientId,redirectUri},sessionStorage);
 const data=new WclParseData(browserQuery(auth));
 const key="pullfiction.forever.rankingRequest";
 const libraryState="pullfiction.forever.libraryState";
 const message=document.querySelector("p"),go=document.querySelector("button");
-const callback=new URL(location.href);
+const callback=normalizeCallback(new URL(location.href));
 const returning=callback.searchParams.has("code")||callback.searchParams.has("error");
 const openerKey="pullfiction.forever.opener";
 // A redirect must return only to the same configured preview that began it.
@@ -24,7 +26,17 @@ function fail(error){
   go.hidden=true;
   send({error:message.textContent});
 }
-function check(request){
+async function check(request){
+  if(sources){
+    if(!/^[a-f0-9]{32}$/.test(request?.run))throw Error("Open a saved replay first.");
+    const r=await fetch("/run/"+request.run+"/raid.json");
+    if(!r.ok)throw Error("Reopen the report to refresh its rankings.");
+    const raid=await r.json();
+    recording=raid.recording;
+    code=raid.reportCode??sources[recording];
+    if(!/^[a-zA-Z0-9]{16}$/.test(code))throw Error("Missing Warcraft Logs report.");
+    kills=raid.chapters.filter(c=>c.kind==="Kill").map(c=>({...c,name:c.title}));
+  }
   const kill=kills.find(k=>k.id===request?.fight&&k.encounterID===request.encounterID);
   const o=request?.options;
   if(!kill||request.recording!==recording||!["Rankings","Parses"].includes(o?.compare)||
@@ -36,7 +48,7 @@ function check(request){
 }
 async function load(request){
   go.hidden=true;
-  const kill=check(request);
+  const kill=await check(request);
   message.textContent="Loading "+kill.name+" from Warcraft Logs…";
   const result=await data.load(code,kill,"forever",request.options,undefined,request.player);
   const packet={version:1,recording,fight:kill.id,options:request.options,data:result};
@@ -84,11 +96,11 @@ if(!origins.includes(origin)){
   const pending=sessionStorage.getItem(key);sessionStorage.removeItem(key);
   auth.finish(callback).then(()=>load(JSON.parse(pending))).catch(fail).finally(()=>auth.disconnect());
 }else{
-  const receive=event=>{
+  const receive=async event=>{
     if(event.source!==window.opener||event.origin!==origin||event.data?.kind!=="pf-rank-query")return;
     window.removeEventListener("message",receive);
     try{
-      const request=event.data.request,kill=check(request);
+      const request=event.data.request,kill=await check(request);
       message.textContent=kill.name+" · "+(request.player?.name||"Raid")+" · "+request.options.compare+" · "+request.options.timeframe+
         ". Sign in to read this pull’s rankings. Only the results are sent back to Pull Fiction.";
       go.hidden=false;go.onclick=async()=>{

@@ -3,6 +3,7 @@
 import {reportData} from "./library-report-data.ts";
 import {BrowserLogs,browserQuery} from "./wcl/wcl-browser.ts";
 import {WclSession} from "./wcl/wcl-auth.ts";
+import {registeredCallback} from "./wcl/production-callback.ts";
 import {raidForZone,resolveFightZone,reportRaids} from "./wcl/raids.mjs";
 import {fullRunFight} from "./wcl/wcl-report.mjs";
 import {characterClass} from "./wcl/identity-model.ts";
@@ -10,7 +11,7 @@ import {readRankings} from "./wcl/wcl-discovery.ts";
 import {bossPages} from "./library-progress.ts";
 import {boardPreview} from "./library-boards.ts";
 
-const login="http://127.0.0.1:8096";
+const login=typeof STATIC_FOREVER!=="undefined"&&STATIC_FOREVER?location.origin:"http://127.0.0.1:8096";
 const version="forever";
 const listingFields=`code title startTime endTime visibility zone{id name} region{slug} owner{name} guild{id name faction{name} server{slug region{slug}}}
   fights{id name encounterID size difficulty startTime endTime kill bossPercentage fightPercentage completeRaid friendlyPlayers gameZone{id name}}
@@ -63,7 +64,7 @@ export function runChapters(fight){
   return {...fight,chapters};
 }
 
-// 8096 owns the registered redirect. The library tab owns the verifier and
+// The popup handles the registered redirect. The library tab owns the verifier and
 // exchanges the one-time authorization code. No access token crosses windows.
 async function authorize(auth,signal){
   const popup=window.open(login+"/?forever-rankings&library&from="+encodeURIComponent(location.origin),"_blank","popup,width=560,height=720");
@@ -91,7 +92,7 @@ async function authorize(auth,signal){
       const poll=setInterval(()=>{
         if(popup.closed)cancel();
         else if(Date.now()-start>(started?600000:15000))
-          reject(Error(started?"Warcraft Logs sign-in expired. Try again.":"No reply from the local sign-in window. Check popups and the callback configuration for port "+location.port+"."));
+          reject(Error(started?"Warcraft Logs sign-in expired. Try again.":"No reply from the sign-in window. Check popups and the registered callback."));
       },350);
       signal.addEventListener("abort",cancel,{once:true});
       window.addEventListener("message",receive);
@@ -125,7 +126,7 @@ export function warcraft(clientId){
       if(!clientId)throw Error("Configure the local Warcraft Logs client before signing in.");
       const controller=new AbortController();
       const pending=new Map();
-      const auth=new WclSession({clientId,redirectUri:login+"/"},{
+      const auth=new WclSession({clientId,redirectUri:registeredCallback(login)},{
         getItem:key=>pending.get(key)??null,
         setItem:(key,value)=>pending.set(key,value),
         removeItem:key=>pending.delete(key),

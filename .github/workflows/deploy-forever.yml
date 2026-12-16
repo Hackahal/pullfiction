@@ -1,0 +1,96 @@
+name: Deploy Forever
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: forever-production
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'Hackahal/pullfiction' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: forever/.node-version
+          package-manager-cache: false
+      - name: Check and build the static application
+        working-directory: forever
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run build:production
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: forever-site
+          path: forever/dist/site/
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: build
+    if: github.repository == 'Hackahal/pullfiction' && github.ref == 'refs/heads/main' && github.event_name == 'push'
+    environment:
+      name: production
+      url: https://forever.pullfiction.com
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/release/package.json
+            /tools/release/package-lock.json
+            /forever/.node-version
+            /forever/wrangler.jsonc
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: forever/.node-version
+          package-manager-cache: false
+      - name: Install locked deployment tools without lifecycle scripts
+        run: npm ci --prefix tools/release --ignore-scripts --no-audit --no-fund
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: forever-site
+          path: forever/dist/site
+      - name: Check static package and prevent stale deployments
+        id: preflight
+        run: |
+          set -eu
+          test -s forever/dist/site/index.html
+          test -s forever/dist/site/replay-cache.js
+          test -s forever/dist/site/_headers
+          test -z "$(find forever/dist/site ! -type f ! -type d -print -quit)"
+          node tools/release/node_modules/wrangler/bin/wrangler.js deploy --dry-run --config forever/wrangler.jsonc
+          head=$(git ls-remote --exit-code origin refs/heads/main | cut -f1)
+          test -n "$head"
+          if [ "$head" = "$GITHUB_SHA" ]; then echo "current=true" >> "$GITHUB_OUTPUT"; fi
+      - name: Publish only the Forever app
+        if: steps.preflight.outputs.current == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          set -eu
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          node tools/release/node_modules/wrangler/bin/wrangler.js deploy --config forever/wrangler.jsonc
+      - name: Verify the deployed service worker
+        if: steps.preflight.outputs.current == 'true'
+        run: |
+          for attempt in 1 2 3 4 5; do
+            if curl -fsS --max-time 20 https://forever.pullfiction.com/replay-cache.js | cmp - forever/dist/site/replay-cache.js; then exit 0; fi
+            sleep 5
+          done
+          exit 1
