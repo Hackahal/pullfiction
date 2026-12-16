@@ -15,7 +15,7 @@ import {showcase,highlights,guidePull,selectedKills,selectedGuideURL,showcaseRun
 import {warcraft,availableRuns,type Account,type Report,type Replay,type ListingPage,type RankingSearch,type RankingRaid} from "./library-wcl.mjs";
 import {progressRows,mergeReports,type BoardPage} from "./library-progress.ts";
 import {specArt,faction,factionColor} from "./library-identity.ts";
-import {icon,crest,githubMark,emblem,seals,landscape} from "./library-art.ts";
+import {icon,crest,discordMark,githubMark,emblem,seals,landscape} from "./library-art.ts";
 import {closestWipe,encounterRows,percentLeft,aggregate,asChapter,clock,encounters,matchingPulls,reportRows,parseReport,type ReportOrder,type Catalog,type Room,type Score} from "./library-data.ts";
 import {classes} from "./hud-data.ts";
 import {packRun} from "./run-payload.ts";
@@ -66,8 +66,12 @@ function header(active:string){
   nav.innerHTML=`<a href="#home" class="brand">${crest}Pull Fiction</a>
     <div class="tabs">${Object.entries({home:"Home",logs:"Raid logs",plans:"Plans"}).map(([id,name])=>
       `<a href="#${id}" ${active===id?'aria-current="page"':""}>${name}</a>`).join("")}
-      <a class="github" href="https://github.com/Hackahal/pullfiction" target="_blank" rel="noopener noreferrer"
-        aria-label="Pull Fiction on GitHub (opens in a new tab)" title="Pull Fiction on GitHub">${githubMark}</a>
+      <div class="communityLinks">
+        <a href="https://discord.gg/dq6Db4pgY4" target="_blank" rel="noopener noreferrer"
+          aria-label="Join Pull Fiction on Discord (opens in a new tab)" title="Join Pull Fiction on Discord">${discordMark}</a>
+        <a href="https://github.com/Hackahal/pullfiction" target="_blank" rel="noopener noreferrer"
+          aria-label="Pull Fiction on GitHub (opens in a new tab)" title="Pull Fiction on GitHub">${githubMark}</a>
+      </div>
     </div>
     <button class="finder" aria-label="${active==="logs"?"Search logs, guilds and characters":"Search logs and plans"}">${icon("search")}<span>${active==="plans"?"Boss or plan":"Player, guild or log"}</span><kbd>/</kbd></button>
     <button class="account ${account?"":"connect"}" ${connecting||restoring?"disabled":""}>${icon(account?"person":"logs")}${account?safe(account.name):connecting||restoring?"Connecting…":"Connect WCL"}</button>`;
