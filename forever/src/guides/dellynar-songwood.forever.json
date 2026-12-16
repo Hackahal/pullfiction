@@ -1,0 +1,576 @@
+{
+  "version": 3,
+  "map": 3052,
+  "encounter": 3487,
+  "name": "Intercept orbs and dodge the advancing images",
+  "layers": [
+    {
+      "name": "Set two soak teams",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            969,
+            -133,
+            523.8693114828005
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "First team",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                974.46,
+                -131.9,
+                523.8693198058928
+              ],
+              [
+                976,
+                -127.5,
+                523.8692858620681
+              ],
+              [
+                973.62,
+                -123.7,
+                523.8692838253046
+              ],
+              [
+                968.3,
+                -123,
+                523.869282419834
+              ],
+              [
+                962.63,
+                -125.3,
+                523.8692839582957
+              ],
+              [
+                962,
+                -129.9,
+                523.8692855834961
+              ],
+              [
+                964.87,
+                -132.2,
+                523.8692856235797
+              ]
+            ]
+          },
+          "ink": "gold",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        },
+        {
+          "point": [
+            954,
+            -125,
+            523.8692855834961
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Backup",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                959.46,
+                -123.9,
+                523.869283757722
+              ],
+              [
+                961,
+                -119.5,
+                523.8692800143692
+              ],
+              [
+                958.62,
+                -115.7,
+                523.869279005241
+              ],
+              [
+                953.3,
+                -115,
+                523.8692768586355
+              ],
+              [
+                947.63,
+                -117.3,
+                523.8692764256906
+              ],
+              [
+                947,
+                -121.9,
+                523.8692785206359
+              ],
+              [
+                949.87,
+                -124.2,
+                523.8692822078992
+              ]
+            ]
+          },
+          "ink": "violet",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        },
+        {
+          "point": [
+            971,
+            -129,
+            523.8692896383247
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Songwood",
+          "marker": 8,
+          "anchor": {
+            "kind": "boss",
+            "entry": 259911
+          }
+        }
+      ],
+      "rule": {
+        "title": "Set two soak teams",
+        "trigger": {
+          "kind": "health",
+          "entry": 259911,
+          "from": 100,
+          "to": 94
+        }
+      }
+    },
+    {
+      "name": "Intercept the orb",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            965,
+            -132,
+            523.8692855834961
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "spell": 1295752,
+          "stamp": 1033906,
+          "anchor": {
+            "kind": "boss",
+            "entry": 259911
+          }
+        },
+        {
+          "point": [
+            965,
+            -130,
+            523.8692855834961
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "radius": 8,
+          "ink": "mint",
+          "roughness": 2,
+          "stroke": 2,
+          "fill": "clear",
+          "replay": "groups"
+        }
+      ],
+      "rule": {
+        "title": "Arcane Orb",
+        "trigger": {
+          "kind": "cast",
+          "subject": {
+            "kind": "boss",
+            "entry": 259911
+          },
+          "spell": 1295752
+        },
+        "tail": 3400
+      }
+    },
+    {
+      "name": "Orb target",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            1000,
+            -104,
+            523.8692723376436
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Target",
+          "marker": 4,
+          "replay": "recipient"
+        }
+      ],
+      "rule": {
+        "title": "Arcane Orb",
+        "trigger": {
+          "kind": "release",
+          "subject": {
+            "kind": "boss",
+            "entry": 259911
+          },
+          "spell": 1295752,
+          "duration": 4200
+        }
+      }
+    },
+    {
+      "name": "Rotate out with Vulnerability",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            965,
+            -130,
+            523.8692855834961
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "spell": 1298674,
+          "stamp": 132860,
+          "anchor": {
+            "kind": "affected",
+            "timer": true
+          }
+        }
+      ],
+      "rule": {
+        "title": "Arcane Vulnerability",
+        "trigger": {
+          "kind": "debuff",
+          "subject": {
+            "kind": "raid"
+          },
+          "spell": 1298674
+        }
+      }
+    },
+    {
+      "name": "Isolate the rune",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            961,
+            -130,
+            523.8692855834961
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "spell": 1295651,
+          "stamp": 610471,
+          "anchor": {
+            "kind": "affected",
+            "timer": true
+          }
+        },
+        {
+          "point": [
+            961,
+            -130,
+            523.8692855834961
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "shape": {
+            "kind": "route",
+            "points": [
+              [
+                953,
+                -115,
+                523.8692767902501
+              ]
+            ]
+          },
+          "ink": "gold",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2,
+          "replay": "paths"
+        }
+      ],
+      "rule": {
+        "title": "Runic Tempest",
+        "trigger": {
+          "kind": "debuff",
+          "subject": {
+            "kind": "raid"
+          },
+          "spell": 1295651
+        }
+      }
+    },
+    {
+      "name": "Pass between blasts",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            939,
+            -101,
+            523.8692702039112
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "spell": 1296945,
+          "stamp": 136243,
+          "anchor": {
+            "kind": "boss",
+            "entry": 259911
+          },
+          "radius": 10,
+          "ink": "coral",
+          "fill": "hatch"
+        },
+        {
+          "point": [
+            992,
+            -83,
+            523.8692525848845
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "radius": 7,
+          "ink": "mint",
+          "roughness": 2,
+          "stroke": 2,
+          "fill": "clear",
+          "replay": "groups"
+        }
+      ],
+      "rule": {
+        "title": "Inexorable Advance",
+        "trigger": {
+          "kind": "release",
+          "subject": {
+            "kind": "boss",
+            "entry": 259911
+          },
+          "spell": 1296945,
+          "duration": 4200
+        },
+        "tail": 8200
+      }
+    },
+    {
+      "name": "Prepare for Time Stop",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            982,
+            -86,
+            523.8692474365234
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "spell": 1297966,
+          "stamp": 985088,
+          "anchor": {
+            "kind": "boss",
+            "entry": 259911
+          }
+        },
+        {
+          "point": [
+            988,
+            -89,
+            523.8692529383543
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "radius": 6,
+          "ink": "mint",
+          "roughness": 2,
+          "stroke": 2,
+          "fill": "clear",
+          "replay": "groups"
+        }
+      ],
+      "rule": {
+        "title": "Time Stop",
+        "trigger": {
+          "kind": "release",
+          "subject": {
+            "kind": "boss",
+            "entry": 259911
+          },
+          "spell": 1297966,
+          "duration": 4200
+        },
+        "lead": 3000,
+        "tail": 7800
+      }
+    }
+  ],
+  "steps": [
+    {
+      "title": "Set two soak teams",
+      "instruction": "Give the orb a clear line. Assign two teams to alternate so players with Arcane Vulnerability never have to take consecutive orbs.",
+      "cue": 0,
+      "layers": [
+        0
+      ],
+      "frame": {
+        "eye": [
+          972,
+          -148.57999999999998,
+          614.8692787901621
+        ],
+        "aim": [
+          972,
+          -114,
+          523.8692787901621
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "1c3e42b19f970bd6f4683debed6d6f82ebce2c0ec63e402afcb668404e1d7499",
+        "fight": 50
+      }
+    },
+    {
+      "title": "Intercept the orb",
+      "instruction": "Have the fresh team step into the path before the orb reaches its target. Each interception drains a charge and reduces the raid hit.",
+      "cue": 1,
+      "layers": [
+        1,
+        2
+      ],
+      "frame": {
+        "eye": [
+          983,
+          -156.9,
+          628.869281057061
+        ],
+        "aim": [
+          983,
+          -117,
+          523.869281057061
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "1c3e42b19f970bd6f4683debed6d6f82ebce2c0ec63e402afcb668404e1d7499",
+        "fight": 50
+      }
+    },
+    {
+      "title": "Rotate out with Vulnerability",
+      "instruction": "Give the next orb to the other team. Stay off its path until your vulnerability expires or the next contact can be lethal.",
+      "cue": 3,
+      "layers": [
+        3
+      ],
+      "frame": {
+        "eye": [
+          983,
+          -156.9,
+          628.869281057061
+        ],
+        "aim": [
+          983,
+          -117,
+          523.869281057061
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "1c3e42b19f970bd6f4683debed6d6f82ebce2c0ec63e402afcb668404e1d7499",
+        "fight": 50
+      }
+    },
+    {
+      "title": "Isolate the rune",
+      "instruction": "Take Runic Tempest to open ground. Keep clear of the orb line so the soak team can stay together without taking the rune damage.",
+      "cue": 4,
+      "layers": [
+        4
+      ],
+      "frame": {
+        "eye": [
+          975,
+          -158.7,
+          638.8692795147144
+        ],
+        "aim": [
+          975,
+          -115,
+          523.8692795147144
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "1c3e42b19f970bd6f4683debed6d6f82ebce2c0ec63e402afcb668404e1d7499",
+        "fight": 50
+      }
+    },
+    {
+      "title": "Pass between blasts",
+      "instruction": "Move between the images as they advance. Stay more than 10 yards from each blast and wait six seconds before crossing its wake.",
+      "cue": 5,
+      "layers": [
+        5
+      ],
+      "frame": {
+        "eye": [
+          983,
+          -160.66,
+          680.8692623833506
+        ],
+        "aim": [
+          983,
+          -101,
+          523.8692623833506
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "1c3e42b19f970bd6f4683debed6d6f82ebce2c0ec63e402afcb668404e1d7499",
+        "fight": 50
+      }
+    },
+    {
+      "title": "Prepare for Time Stop",
+      "instruction": "Top the group before the stun. Keep everyone alive through the portal sequence instead of chasing the images.",
+      "cue": 6,
+      "layers": [
+        6
+      ],
+      "frame": {
+        "eye": [
+          983,
+          -160.66,
+          680.8692623833506
+        ],
+        "aim": [
+          983,
+          -101,
+          523.8692623833506
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "1c3e42b19f970bd6f4683debed6d6f82ebce2c0ec63e402afcb668404e1d7499",
+        "fight": 50
+      }
+    }
+  ]
+}

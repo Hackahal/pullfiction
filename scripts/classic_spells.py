@@ -7,7 +7,7 @@ from pathlib import Path
 import hashlib
 import math
 import re
-from classic_db2 import decode, DB2Error, f32
+from classic_db2 import decode, DB2Error, f32, catalog_product
 from classic_spell_presentations import SUMMON_CUES
 
 DEFINITIONS = Path(__file__).resolve().parent.parent / 'third_party/wowdbdefs'
@@ -376,7 +376,15 @@ def spell_catalog(read, source, read_header=None):
                 kit['unsupported'].append({'type': kind, 'id': ref})
         else:
             kit['unsupported'].append({'type': kind, 'id': ref})
-    visuals = {key: {'events': [], 'missiles': [], 'hasMissile': bool(row['HasMissile']),
+    forever = source.get('product') == 'wowf'
+    if forever:
+        catalog_product(source)
+        if layouts['SpellVisual'] != '4b85c90f':
+            raise DB2Error('Unsupported Forever SpellVisual layout.')
+    # Forever omits the boolean. Keep the referenced set even when a protected
+    # missile table section prevents resolving the individual effects.
+    missile_flag = 'SpellVisualMissileSetID' if forever else 'HasMissile'
+    visuals = {key: {'events': [], 'missiles': [], 'hasMissile': bool(row[missile_flag]),
                      'missileSet': row['SpellVisualMissileSetID'], 'authored': authored_extra(row,
                         {'HasMissile','SpellVisualMissileSetID'})} for key, row in tables['SpellVisual'].items()}
     for row in tables['SpellVisualEvent'].values():
@@ -388,10 +396,13 @@ def spell_catalog(read, source, read_header=None):
                 'kit': row['SpellVisualKitID'], 'delay': row['StartMinOffsetMs'],
                 'maxDelay': row['StartMaxOffsetMs'], 'authored': authored_extra(row,
                     {'StartEvent','EndEvent','TargetType','SpellVisualKitID','SpellVisualID','StartMinOffsetMs','StartMaxOffsetMs'})})
+    by_set = {}
+    for visual in visuals.values():
+        if visual['missileSet']:
+            by_set.setdefault(visual['missileSet'], []).append(visual)
     for missile_id,row in tables['SpellVisualMissile'].items():
-        for v in visuals.values():
-            if row['SpellVisualMissileSetID'] == v['missileSet'] and v['missileSet']:
-                v['missiles'].append({'id':missile_id,'effect': row['SpellVisualEffectNameID'],
+        for v in by_set.get(row['SpellVisualMissileSetID'], ()):
+            v['missiles'].append({'id':missile_id,'effect': row['SpellVisualEffectNameID'],
                     'attachment': row['Attachment'], 'destination': row['DestinationAttachment'],
                     'positioner': row['CastPositionerID'], 'motion': row['SpellMissileMotionID'], 'authored': authored_extra(row,
                         {'SpellVisualEffectNameID','Attachment','DestinationAttachment','CastPositionerID',

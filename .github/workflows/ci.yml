@@ -1,17 +1,6 @@
 name: Pull Fiction checks
 
-on:
-  workflow_call:
-    inputs:
-      ref:
-        type: string
-        required: false
-  workflow_dispatch:
-    inputs:
-      ref:
-        description: 'Commit or tag to check'
-        required: true
-        default: main
+on: [push, pull_request, workflow_dispatch]
 
 permissions:
   contents: read
@@ -21,52 +10,41 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  source:
+  forever:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: forever
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.ref || github.sha }}
-          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
           cache: npm
-          cache-dependency-path: web/editor/package-lock.json
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Python check dependencies
-        run: python3 -m pip install -r requirements-dev.txt
-      - name: Editor dependencies
-        run: npm ci --prefix web/editor
-      - name: Current project source checks
-        run: bash scripts/check.sh --source-only
-      - name: Editor production build
-        run: npm run build --prefix web/editor -- --outDir "$RUNNER_TEMP/pullfiction-editor"
+          cache-dependency-path: forever/package-lock.json
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+      - run: npm run check:bundles
 
-  renderer:
+  assets:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.ref || github.sha }}
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-node@v4
         with:
-          targets: wasm32-unknown-unknown
-      - uses: Swatinem/rust-cache@v2
+          node-version: '24'
+      - uses: actions/setup-python@v5
         with:
-          key: pullfiction-browser
-          cache-directories: tools
-      - name: WebAssembly C toolchain
-        run: scripts/web-setup.sh
-      - name: Rust formatting
-        run: cargo fmt --all -- --check
-      - name: Production renderer check
-        env:
-          CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS: -C target-feature=+simd128
-        run: cargo check --locked --target wasm32-unknown-unknown -p pullfiction-viewer --no-default-features --features browser-static
+          python-version: '3.12'
+      - name: Test asset preparation with fixtures
+        run: |
+          for test in scripts/*-test.py forever/tools/*-test.py; do
+            python -B "$test"
+          done

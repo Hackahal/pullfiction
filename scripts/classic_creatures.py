@@ -7,8 +7,9 @@ import math
 import re
 from collections import defaultdict
 
-from classic_db2 import DB2Error, f32
+from classic_db2 import DB2Error, catalog_product, f32
 from classic_table_strings import named_table
+from classic_bodies import standard_links
 
 LAYOUTS = {
     'CreatureDisplayInfo': 'f75f884c',
@@ -18,6 +19,21 @@ LAYOUTS = {
 }
 ALIAS_LAYOUTS = {'ChrRaces': '47a2e62f', 'ChrRaceXChrModel': 'a203bc29', 'ChrModel': '03fab755'}
 BAKE_LAYOUTS = {'TextureFileData': 'bd7c74c2', 'ComponentTextureFileData': 'b32b030a'}
+
+# Preserve contextual modifiers separately. None is a replacement for the
+# base model/display scale, and a zero scale override differs from one.
+FOREVER_MODEL_FLOATS = (
+    'WalkSpeed', 'RunSpeed', 'FootprintParticleScale', 'WorldEffectScale', 'HoverHeight',
+    'AttachedEffectScale', 'MissileCollisionRadius', 'MissileCollisionPush', 'MissileCollisionRaise',
+    'MountHeight', 'OverrideLootEffectScale', 'OverrideNameScale', 'OverrideSelectionRadius',
+    'TamedPetBaseScale', 'MountScaleSelf',
+)
+FOREVER_DISPLAY_FLOATS = ('PlayerOverrideScale', 'PetInstanceScale', 'MountMaxBankingAngle')
+FOREVER_DISPLAY_IDS = (
+    'PortraitCreatureDisplayInfoID', 'ObjectEffectPackageID', 'AnimReplacementSetID',
+    'StateSpellVisualKitID', 'MountPoofSpellVisualKitID', 'DissolveEffectID', 'DissolveOutEffectID',
+    'ConditionalCreatureModelID',
+)
 
 
 def source_check(source):
@@ -40,9 +56,14 @@ def signed_id(value):
     return value - (1 << 32) if value & (1 << 31) else value
 
 
-def character_paths(tables, displays, models):
+def character_paths(tables, displays, models, *, forever=False):
     candidates = {}
-    for link in tables['ChrRaceXChrModel'].values():
+    links = standard_links(tables) if forever else tables['ChrRaceXChrModel']
+    for link in links.values():
+        if forever and not 1 <= link['ChrRacesID'] <= 8:
+            # Only playable bodies have an established character path. NPCs
+            # still resolve by display ID and numeric model file.
+            continue
         race = tables['ChrRaces'].get(link['ChrRacesID'])
         body = tables['ChrModel'].get(link['ChrModelID'])
         sex = link['Sex']
@@ -51,7 +72,7 @@ def character_paths(tables, displays, models):
         display = displays.get(body['DisplayID'])
         if display is None:
             raise DB2Error('Character model refers to an absent creature display.')
-        if body['DisplayID'] != race['MaleDisplayID' if sex == 0 else 'FemaleDisplayID']:
+        if not forever and body['DisplayID'] != race['MaleDisplayID' if sex == 0 else 'FemaleDisplayID']:
             # NPC-only race/model links do not identify the race's default character body.
             continue
         name = race['ClientFileString']
@@ -65,7 +86,7 @@ def character_paths(tables, displays, models):
     return {next(iter(paths)): file for file, paths in candidates.items() if len(paths) == 1}
 
 
-def npc_bake_files(tables, extras):
+def npc_bake_files(tables, extras, *, forever=False):
     """Resolve normal Classic NPC bakes through their authored material references.
 
     UsageType 0 is the color texture used by the existing character pipeline.
@@ -79,14 +100,18 @@ def npc_bake_files(tables, extras):
             textures[row['MaterialResourcesID']].append(row['FileDataID'])
     resolved = {}
     normal_count = 0
+    hd_only = 0
     for key, row in extras.items():
         resource = row['BakeMaterialResourcesID']
+        if forever and not resource and row['HDBakeMaterialResourcesID']:
+            resource = row['HDBakeMaterialResourcesID']
+            hd_only += 1
         if not resource:
             if row['HDBakeMaterialResourcesID']:
                 raise DB2Error(f'NPC appearance {key} has only an HD bake, outside the Classic model contract.')
             resolved[key] = 0
             continue
-        normal_count += 1
+        normal_count += bool(row['BakeMaterialResourcesID'])
         candidates = []
         for file in textures[resource]:
             profile = tables['ComponentTextureFileData'].get(file, {})
@@ -105,15 +130,19 @@ def npc_bake_files(tables, extras):
             raise DB2Error(f'NPC appearance {key} bake resource {resource} has ambiguous texture files.')
         resolved[key] = files.pop()
     return resolved, {'extraRows':len(extras), 'normalResourceReferences':normal_count,
-        'resolvedNormalReferences':sum(bool(file) for file in resolved.values()),
+        'resolvedNormalReferences':sum(bool(file) for file in resolved.values()) - hd_only,
         'unresolvedNormalReferences':0, 'emptyNormalReferences':len(extras)-normal_count,
-        'hdOnlyReferences':0}
+        'hdOnlyReferences':hd_only}
 
 
 def creature_catalog(read, source, *, include_character_aliases=True):
-    source_check(source)
+    forever = catalog_product(source) == 'wowf'
     tables, layouts = {}, {}
-    for name, expected in (LAYOUTS | BAKE_LAYOUTS).items():
+    expected_layouts = LAYOUTS | BAKE_LAYOUTS
+    if forever:
+        expected_layouts.update(CreatureDisplayInfo='7275f5f6', CreatureModelData='0f5449f8',
+                                CreatureDisplayInfoExtra='4d9fe25c')
+    for name, expected in expected_layouts.items():
         rows, layout = named_table(read('dbfilesclient/' + name.lower() + '.db2'), name)
         if layout != expected:
             raise DB2Error(f'Unsupported {name} creature layout {layout}; expected {expected}.')
@@ -135,6 +164,11 @@ def creature_catalog(read, source, *, include_character_aliases=True):
             'footstepCameraEffectID': row['FootstepCameraEffectID'],
             'deathThudCameraEffectID': row['DeathThudCameraEffectID'],
         }
+        if forever:
+            models[key].update({name[0].lower() + name[1:]: number(row, name) for name in FOREVER_MODEL_FLOATS})
+            models[key].update(creatureGeosetDataID=row['CreatureGeosetDataID'],
+                               mountScaleOtherIndex=row['MountScaleOtherIndex'],
+                               mountScaleOther=[f32(value) for value in row['MountScaleOther']])
     displays, palettes = {}, None
     for key, row in tables['CreatureDisplayInfo'].items():
         displays[key] = {
@@ -146,6 +180,13 @@ def creature_catalog(read, source, *, include_character_aliases=True):
             'alpha': row['CreatureModelAlpha'], 'sizeClass': row['SizeClass'],
             'bloodID': row['BloodID'], 'soundID': row['SoundID'], 'flags': row['Flags'] & 0xffffffff,
         }
+        if forever:
+            displays[key].update({name[0].lower() + name[1:]: number(row, name) for name in FOREVER_DISPLAY_FLOATS})
+            displays[key].update({name[0].lower() + name[1:]: row[name] for name in FOREVER_DISPLAY_IDS if row[name]})
+            displays[key].update(creatureModelMinLod=row['CreatureModelMinLod'],
+                                 unarmedWeaponType=row['UnarmedWeaponType'], gender=row['Gender'])
+            if row['NPCSoundID']:
+                displays[key]['npcSoundID'] = row['NPCSoundID']
         if row['ParticleColorID']:
             if palettes is None:
                 from classic_spells import particle_colors
@@ -159,25 +200,28 @@ def creature_catalog(read, source, *, include_character_aliases=True):
         raise DB2Error('Creature display refers to an absent model record.')
     extras = {key: {
         'race': row['DisplayRaceID'], 'sex': row['DisplaySexID'],
-        'skin': row['SkinID'], 'face': row['FaceID'], 'hairStyle': row['HairStyleID'],
-        'hairColor': row['HairColorID'], 'facialHair': row['FacialHairID'],
+        **({'lookSource': 'baked', 'classID': row['DisplayClassID']} if forever else {
+            'skin': row['SkinID'], 'face': row['FaceID'], 'hairStyle': row['HairStyleID'],
+            'hairColor': row['HairColorID'], 'facialHair': row['FacialHairID'],
+            'customDisplayOption': row['CustomDisplayOption']}),
         'bakeMaterialResourcesID': row['BakeMaterialResourcesID'],
         'hdBakeMaterialResourcesID': row['HDBakeMaterialResourcesID'],
-        'customDisplayOption': row['CustomDisplayOption'], 'flags': row['Flags'] & 0xffffffff,
+        'flags': row['Flags'] & 0xffffffff,
     } for key, row in tables['CreatureDisplayInfoExtra'].items()}
-    bake_files, bake_coverage = npc_bake_files(tables, tables['CreatureDisplayInfoExtra'])
+    bake_files, bake_coverage = npc_bake_files(tables, tables['CreatureDisplayInfoExtra'], forever=forever)
     for key, row in extras.items():
         row['bakeFileDataID'] = bake_files[key]
     if any(row['extraDisplayID'] and row['extraDisplayID'] not in extras for row in displays.values()):
         raise DB2Error('Creature display refers to an absent appearance record.')
     aliases = {}
     if include_character_aliases:
-        for name, expected in ALIAS_LAYOUTS.items():
+        alias_layouts = {**ALIAS_LAYOUTS, 'ChrRaces': '4f44c796'} if forever else ALIAS_LAYOUTS
+        for name, expected in alias_layouts.items():
             rows, layout = named_table(read('dbfilesclient/' + name.lower() + '.db2'), name)
             if layout != expected:
                 raise DB2Error(f'Unsupported {name} character alias layout {layout}.')
             tables[name], layouts[name] = rows, layout
-        aliases = character_paths(tables, displays, models)
+        aliases = character_paths(tables, displays, models, forever=forever)
         by_file = {file: path for path, file in aliases.items()}
         for model in models.values():
             if model['fileDataID'] in by_file:

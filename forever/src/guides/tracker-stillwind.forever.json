@@ -1,0 +1,558 @@
+{
+  "version": 3,
+  "map": 2981,
+  "encounter": 3343,
+  "name": "Turn the volley and run into the wind",
+  "layers": [
+    {
+      "name": "Keep room on every side",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -5567,
+            5340,
+            1408.7946657943726
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Stillwind",
+          "marker": 8,
+          "anchor": {
+            "kind": "boss",
+            "entry": 250074
+          }
+        },
+        {
+          "point": [
+            -5567,
+            5331,
+            1407.8231309890746
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Tank",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                -5563.1,
+                5331.66,
+                1407.820171382904
+              ],
+              [
+                -5562,
+                5334.3,
+                1408.1137681655885
+              ],
+              [
+                -5563.7,
+                5336.58,
+                1408.387228048706
+              ],
+              [
+                -5567.5,
+                5337,
+                1408.5006824493407
+              ],
+              [
+                -5571.55,
+                5335.62,
+                1408.4790368164063
+              ],
+              [
+                -5572,
+                5332.86,
+                1408.2195199226378
+              ],
+              [
+                -5569.95,
+                5331.48,
+                1407.9814664623261
+              ]
+            ]
+          },
+          "ink": "gold",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        },
+        {
+          "point": [
+            -5567,
+            5342,
+            1408.9951468276977
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Raid",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                -5559.98,
+                5342.88,
+                1409.0407541290283
+              ],
+              [
+                -5558,
+                5346.4,
+                1409.4275893249512
+              ],
+              [
+                -5561.06,
+                5349.44,
+                1409.716723135376
+              ],
+              [
+                -5567.9,
+                5350,
+                1409.7543351745605
+              ],
+              [
+                -5575.19,
+                5348.16,
+                1409.7099580123902
+              ],
+              [
+                -5576,
+                5344.48,
+                1409.445943345642
+              ],
+              [
+                -5572.31,
+                5342.64,
+                1409.1727894561768
+              ]
+            ]
+          },
+          "ink": "mint",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        }
+      ],
+      "rule": {
+        "title": "Keep room on every side",
+        "trigger": {
+          "kind": "health",
+          "entry": 250074,
+          "from": 100,
+          "to": 96
+        }
+      }
+    },
+    {
+      "name": "Cross behind Multi-Shot",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -5567,
+            5340,
+            1408.7946657943726
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Volley",
+          "shape": {
+            "kind": "cone",
+            "points": [
+              [
+                -5567,
+                5365,
+                1410.891596069336
+              ]
+            ],
+            "angle": 54
+          },
+          "spell": 1288961,
+          "stamp": 6352451,
+          "ink": "coral",
+          "fill": "hatch",
+          "replay": "caster"
+        },
+        {
+          "point": [
+            -5564,
+            5346,
+            1409.3657129669189
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "to": [
+            -5560,
+            5338,
+            1408.5195739364624
+          ],
+          "ink": "mint",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 3
+        },
+        {
+          "point": [
+            -5571,
+            5346,
+            1409.4381005859375
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "to": [
+            -5574,
+            5338,
+            1408.8082190322878
+          ],
+          "ink": "mint",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 3
+        }
+      ],
+      "rule": {
+        "title": "Multi-Shot",
+        "trigger": {
+          "kind": "channel",
+          "subject": {
+            "kind": "boss",
+            "entry": 250074
+          },
+          "spell": 1288961
+        }
+      }
+    },
+    {
+      "name": "Move off the trap drops",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -5567,
+            5340,
+            1408.7946657943726
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "spell": 1288850,
+          "stamp": 1033903,
+          "anchor": {
+            "kind": "boss",
+            "entry": 250074
+          }
+        },
+        {
+          "point": [
+            -5569,
+            5343,
+            1409.1286819839477
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "to": [
+            -5559,
+            5343,
+            1409.0556338882445
+          ],
+          "ink": "mint",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 3
+        },
+        {
+          "point": [
+            -5567,
+            5343,
+            1409.0920901870727
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "radius": 6,
+          "ink": "mint",
+          "roughness": 2,
+          "stroke": 2,
+          "fill": "clear",
+          "replay": "groups"
+        }
+      ],
+      "rule": {
+        "title": "Freezing Arrow",
+        "trigger": {
+          "kind": "cast",
+          "subject": {
+            "kind": "boss",
+            "entry": 250074
+          },
+          "spell": 1288850
+        },
+        "tail": 3400
+      }
+    },
+    {
+      "name": "Run into the wind",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -5559,
+            5340,
+            1408.7336989974976
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "spell": 1285990,
+          "stamp": 136018,
+          "anchor": {
+            "kind": "boss",
+            "entry": 250074
+          }
+        },
+        {
+          "point": [
+            -5560,
+            5343,
+            1409.0531678009033
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "radius": 6,
+          "ink": "mint",
+          "roughness": 2,
+          "stroke": 2,
+          "fill": "clear",
+          "replay": "groups"
+        },
+        {
+          "point": [
+            -5560,
+            5347,
+            1409.4735261917112
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Into wind",
+          "to": [
+            -5541,
+            5350,
+            1410.441414680481
+          ],
+          "ink": "gold",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 3
+        }
+      ],
+      "rule": {
+        "title": "Howling Wind",
+        "trigger": {
+          "kind": "cast",
+          "subject": {
+            "kind": "boss",
+            "entry": 250074
+          },
+          "spell": 1285990
+        },
+        "tail": 10500
+      }
+    },
+    {
+      "name": "Clear the tank in Fire",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -5553,
+            5325,
+            1407.2006408309935
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Stillwind",
+          "marker": 8,
+          "anchor": {
+            "kind": "boss",
+            "entry": 250074
+          }
+        },
+        {
+          "point": [
+            -5556,
+            5323,
+            1406.8144564247132
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "radius": 6,
+          "ink": "mint",
+          "roughness": 2,
+          "stroke": 2,
+          "fill": "clear",
+          "replay": "groups"
+        },
+        {
+          "point": [
+            -5553,
+            5325,
+            1407.2006408309935
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "spell": 1294270,
+          "stamp": 462326,
+          "anchor": {
+            "kind": "boss",
+            "entry": 250074
+          }
+        }
+      ],
+      "rule": {
+        "title": "Fiery Armaments",
+        "trigger": {
+          "kind": "buff",
+          "subject": {
+            "kind": "boss",
+            "entry": 250074
+          },
+          "spell": 1294270
+        }
+      }
+    }
+  ],
+  "steps": [
+    {
+      "title": "Keep room on every side",
+      "instruction": "Start close to Stillwind with the tank on the opposite side. A short sidestep clears the volley and saves the open floor for wind.",
+      "cue": 0,
+      "layers": [
+        0
+      ],
+      "frame": {
+        "eye": [
+          -5565,
+          5312.64,
+          1480.7644910430909
+        ],
+        "aim": [
+          -5565,
+          5340,
+          1408.7644910430909
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "fc61eac71a8e1a10b3c32cc10bc4955f3a2702e7c004132c37f92a66a965a496",
+        "fight": 50
+      }
+    },
+    {
+      "title": "Cross behind Multi-Shot",
+      "instruction": "Move sideways past the near edge of the firing line. Stay close to the boss so you can get behind him before the next shots.",
+      "cue": 1,
+      "layers": [
+        1
+      ],
+      "frame": {
+        "eye": [
+          -5565,
+          5308.84,
+          1490.7644910430909
+        ],
+        "aim": [
+          -5565,
+          5340,
+          1408.7644910430909
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "fc61eac71a8e1a10b3c32cc10bc4955f3a2702e7c004132c37f92a66a965a496",
+        "fight": 50
+      }
+    },
+    {
+      "title": "Move off the trap drops",
+      "instruction": "Shift together as the arrows land. Leave the traps behind so the next gust cannot push the raid through them.",
+      "cue": 2,
+      "layers": [
+        2
+      ],
+      "frame": {
+        "eye": [
+          -5565,
+          5308.46,
+          1491.7644910430909
+        ],
+        "aim": [
+          -5565,
+          5340,
+          1408.7644910430909
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "fc61eac71a8e1a10b3c32cc10bc4955f3a2702e7c004132c37f92a66a965a496",
+        "fight": 50
+      }
+    },
+    {
+      "title": "Run into the wind",
+      "instruction": "Start toward the incoming gust, then turn as the push changes. Leave space behind you so the stronger gust cannot carry you over the edge.",
+      "cue": 3,
+      "layers": [
+        3
+      ],
+      "frame": {
+        "eye": [
+          -5565,
+          5299,
+          1508.452568283081
+        ],
+        "aim": [
+          -5565,
+          5337,
+          1408.452568283081
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "fc61eac71a8e1a10b3c32cc10bc4955f3a2702e7c004132c37f92a66a965a496",
+        "fight": 50
+      }
+    },
+    {
+      "title": "Clear the tank in Fire",
+      "instruction": "Stay behind the boss and give the tank room. Swap on Pierce Armor and keep moving together when the boss is repositioned.",
+      "cue": 4,
+      "layers": [
+        4
+      ],
+      "frame": {
+        "eye": [
+          -5558,
+          5287.38,
+          1506.0167611312866
+        ],
+        "aim": [
+          -5558,
+          5325,
+          1407.0167611312866
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "fc61eac71a8e1a10b3c32cc10bc4955f3a2702e7c004132c37f92a66a965a496",
+        "fight": 50
+      }
+    }
+  ]
+}

@@ -2,6 +2,7 @@
 from collections import defaultdict
 from classic_spells import read_tables, particle_colors
 from classic_table_strings import named_table
+from classic_db2 import catalog_product
 
 TABLES=['Item','ItemModifiedAppearance','ItemAppearance','ItemDisplayInfo','ModelFileData',
         'TextureFileData','ItemDisplayInfoMaterialRes','ComponentModelFileData','ComponentTextureFileData','ItemRangedDisplayInfo',
@@ -12,10 +13,14 @@ def item_catalog(read, source):
     palettes = None
     models,textures=defaultdict(list),defaultdict(list)
     for key,row in t['ModelFileData'].items():
+        if not row['ModelResourcesID']:
+            continue  # Zero in an item model slot means no attachment.
         component=t['ComponentModelFileData'].get(key,{})
         models[row['ModelResourcesID']].append({'file':key,'race':component.get('RaceID',0),
             'sex':component.get('GenderIndex',-1),'position':component.get('PositionIndex',-1)})
     for key,row in t['TextureFileData'].items():
+        if not row['MaterialResourcesID']:
+            continue
         component=t['ComponentTextureFileData'].get(key,{})
         textures[row['MaterialResourcesID']].append({'file':key,'race':component.get('RaceID',0),'sex':component.get('GenderIndex',-1)})
     displays={}
@@ -49,7 +54,13 @@ def item_catalog(read, source):
             unresolved[key] = {'display':0,'class':item['ClassID'],'subclass':item['SubclassID'],
                 'inventory':item['InventoryType'],'material':item['Material'],'sheath':item['SheatheType'],
                 'iconFile':item['IconFileDataID'], 'reason':'No resolvable authored default item appearance.'}
-    visuals = {key:list(row['Slot']) for key,row in t['ItemVisuals'].items()}
+    forever = source.get('product') == 'wowf'
+    if forever:
+        catalog_product(source)
+        if layouts['ItemVisuals'] != '4d7ef22c':
+            raise ValueError('Unsupported Forever ItemVisuals layout.')
+    slot_field = 'ModelFileID' if forever else 'Slot'
+    visuals = {key:list(row[slot_field]) for key,row in t['ItemVisuals'].items()}
     if any(len(slots) != 5 for slots in visuals.values()):
         raise ValueError('ItemVisuals must retain all five authored attachment slots.')
     names = {}
@@ -66,6 +77,8 @@ def item_catalog(read, source):
     unresolved_visuals += [dict(type='enchantment',id=key,visual=row['visual']) for key,row in enchantments.items()
                            if row['visual'] > 0 and row['visual'] not in visuals]
     return {'schema':1,'source':source,'layouts':layouts,'items':items,'unresolvedItems':unresolved,
+            **({'itemVisualKits': {key: [row['SpellVisualKitId1'], row['SpellVisualKitId2']]
+                                  for key, row in t['ItemVisuals'].items()}} if forever else {}),
             'itemVisuals':visuals,'enchantments':enchantments,'unresolvedVisualReferences':unresolved_visuals,
             'coverage':{'sourceItemRows':len(t['Item']),'defaultAppearanceItems':len(items),
                         'unresolvedDefaultAppearances':len(unresolved), 'itemVisualRows':len(visuals),

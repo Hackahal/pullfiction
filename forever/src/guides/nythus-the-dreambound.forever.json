@@ -1,0 +1,844 @@
+{
+  "version": 3,
+  "map": 2981,
+  "encounter": 3348,
+  "name": "Split the breath from the raid",
+  "layers": [
+    {
+      "name": "Keep the raid on one flank",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -5063,
+            5045,
+            1041.8696284076486
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Active tank",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                -5058.32,
+                5046.1,
+                1041.6725893704354
+              ],
+              [
+                -5057,
+                5050.5,
+                1041.7085934808429
+              ],
+              [
+                -5059.04,
+                5054.3,
+                1022.8029445117783
+              ],
+              [
+                -5063.6,
+                5055,
+                1022.802938767919
+              ],
+              [
+                -5068.46,
+                5052.7,
+                1041.9921135116108
+              ],
+              [
+                -5069,
+                5048.1,
+                1041.6674011104012
+              ],
+              [
+                -5066.54,
+                5045.8,
+                1042.1669122697347
+              ]
+            ]
+          },
+          "ink": "gold",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        },
+        {
+          "point": [
+            -5029,
+            5047,
+            1041.7098083496094
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Raid",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                -5023.54,
+                5048.32,
+                1041.809677941755
+              ],
+              [
+                -5022,
+                5053.6,
+                1041.7098083496094
+              ],
+              [
+                -5024.38,
+                5058.16,
+                1041.7098083496094
+              ],
+              [
+                -5029.7,
+                5059,
+                1041.7098083496094
+              ],
+              [
+                -5035.37,
+                5056.24,
+                1041.7098083496094
+              ],
+              [
+                -5036,
+                5050.72,
+                1041.7098083496094
+              ],
+              [
+                -5033.13,
+                5047.96,
+                1041.7098083496094
+              ]
+            ]
+          },
+          "ink": "mint",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        },
+        {
+          "point": [
+            -5047,
+            5040,
+            1042.087503222218
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Next tank",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                -5043.1,
+                5040.88,
+                1042.1299447208437
+              ],
+              [
+                -5042,
+                5044.4,
+                1041.7098083496094
+              ],
+              [
+                -5043.7,
+                5047.44,
+                1041.7098083496094
+              ],
+              [
+                -5047.5,
+                5048,
+                1041.7033870966072
+              ],
+              [
+                -5051.55,
+                5046.16,
+                1041.6033474448054
+              ],
+              [
+                -5052,
+                5042.48,
+                1042.0567613349772
+              ],
+              [
+                -5049.95,
+                5040.64,
+                1042.0582061219632
+              ]
+            ]
+          },
+          "ink": "violet",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        }
+      ],
+      "rule": {
+        "title": "Keep the raid on one flank",
+        "trigger": {
+          "kind": "health",
+          "entry": 250078,
+          "from": 100,
+          "to": 96
+        }
+      }
+    },
+    {
+      "name": "Aim Breath away",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -5047,
+            5065,
+            1022.8713329658001
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Breath",
+          "shape": {
+            "kind": "cone",
+            "points": [
+              [
+                -5072,
+                5043,
+                1041.6557544868956
+              ]
+            ],
+            "angle": 90
+          },
+          "spell": 1315237,
+          "stamp": 1029009,
+          "ink": "coral",
+          "fill": "hatch",
+          "replay": "caster"
+        },
+        {
+          "point": [
+            -5029,
+            5047,
+            1041.7098083496094
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Raid",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                -5023.54,
+                5048.32,
+                1041.809677941755
+              ],
+              [
+                -5022,
+                5053.6,
+                1041.7098083496094
+              ],
+              [
+                -5024.38,
+                5058.16,
+                1041.7098083496094
+              ],
+              [
+                -5029.7,
+                5059,
+                1041.7098083496094
+              ],
+              [
+                -5035.37,
+                5056.24,
+                1041.7098083496094
+              ],
+              [
+                -5036,
+                5050.72,
+                1041.7098083496094
+              ],
+              [
+                -5033.13,
+                5047.96,
+                1041.7098083496094
+              ]
+            ]
+          },
+          "ink": "mint",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        }
+      ],
+      "rule": {
+        "title": "Breath of Decay",
+        "trigger": {
+          "kind": "cast",
+          "subject": {
+            "kind": "boss",
+            "entry": 250078
+          },
+          "spell": 1315237
+        }
+      }
+    },
+    {
+      "name": "Swap on the breath",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -5063,
+            5050,
+            1041.7012111489335
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "spell": 1315237,
+          "stamp": 1029009,
+          "anchor": {
+            "kind": "affected",
+            "timer": true
+          }
+        },
+        {
+          "point": [
+            -5047,
+            5044,
+            1041.676912217512
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Taunt",
+          "to": [
+            -5061,
+            5049,
+            1041.6902218909675
+          ],
+          "ink": "gold",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 3
+        },
+        {
+          "point": [
+            -5063,
+            5048,
+            1041.697484327995
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "to": [
+            -5049,
+            5042,
+            1041.565236381778
+          ],
+          "ink": "mint",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 3
+        }
+      ],
+      "rule": {
+        "title": "Breath of Decay",
+        "trigger": {
+          "kind": "debuff",
+          "subject": {
+            "kind": "raid"
+          },
+          "spell": 1315237
+        }
+      }
+    },
+    {
+      "name": "Break Brambles first",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -5029,
+            5053,
+            1041.7098083496094
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "spell": 1271000,
+          "stamp": 136100,
+          "anchor": {
+            "kind": "affected",
+            "timer": true
+          }
+        },
+        {
+          "point": [
+            -5029,
+            5047,
+            1041.7098083496094
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Cleave",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                -5023.54,
+                5048.32,
+                1041.809677941755
+              ],
+              [
+                -5022,
+                5053.6,
+                1041.7098083496094
+              ],
+              [
+                -5024.38,
+                5058.16,
+                1041.7098083496094
+              ],
+              [
+                -5029.7,
+                5059,
+                1041.7098083496094
+              ],
+              [
+                -5035.37,
+                5056.24,
+                1041.7098083496094
+              ],
+              [
+                -5036,
+                5050.72,
+                1041.7098083496094
+              ],
+              [
+                -5033.13,
+                5047.96,
+                1041.7098083496094
+              ]
+            ]
+          },
+          "ink": "mint",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        },
+        {
+          "point": [
+            -5037,
+            5047,
+            1042.0168283440105
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Free tank",
+          "to": [
+            -5061,
+            5049,
+            1041.6902218909675
+          ],
+          "ink": "gold",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 3
+        }
+      ],
+      "rule": {
+        "title": "Crushing Brambles",
+        "trigger": {
+          "kind": "debuff",
+          "subject": {
+            "kind": "raid"
+          },
+          "spell": 1271000
+        }
+      }
+    },
+    {
+      "name": "Recover on the same flank",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -5047,
+            5065,
+            1022.8713329658001
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "spell": 1270643,
+          "stamp": 840198,
+          "anchor": {
+            "kind": "boss",
+            "entry": 250078
+          }
+        },
+        {
+          "point": [
+            -5015,
+            5043,
+            1041.7098083496094
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "to": [
+            -5029,
+            5053,
+            1041.7098083496094
+          ],
+          "ink": "mint",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 3
+        },
+        {
+          "point": [
+            -5076,
+            5040,
+            1041.8052413746002
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "to": [
+            -5062,
+            5050,
+            1041.6966482284772
+          ],
+          "ink": "mint",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 3
+        },
+        {
+          "point": [
+            -5063,
+            5045,
+            1041.8696284076486
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Active tank",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                -5058.32,
+                5046.1,
+                1041.6725893704354
+              ],
+              [
+                -5057,
+                5050.5,
+                1041.7085934808429
+              ],
+              [
+                -5059.04,
+                5054.3,
+                1022.8029445117783
+              ],
+              [
+                -5063.6,
+                5055,
+                1022.802938767919
+              ],
+              [
+                -5068.46,
+                5052.7,
+                1041.9921135116108
+              ],
+              [
+                -5069,
+                5048.1,
+                1041.6674011104012
+              ],
+              [
+                -5066.54,
+                5045.8,
+                1042.1669122697347
+              ]
+            ]
+          },
+          "ink": "gold",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        },
+        {
+          "point": [
+            -5029,
+            5047,
+            1041.7098083496094
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Raid",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                -5023.54,
+                5048.32,
+                1041.809677941755
+              ],
+              [
+                -5022,
+                5053.6,
+                1041.7098083496094
+              ],
+              [
+                -5024.38,
+                5058.16,
+                1041.7098083496094
+              ],
+              [
+                -5029.7,
+                5059,
+                1041.7098083496094
+              ],
+              [
+                -5035.37,
+                5056.24,
+                1041.7098083496094
+              ],
+              [
+                -5036,
+                5050.72,
+                1041.7098083496094
+              ],
+              [
+                -5033.13,
+                5047.96,
+                1041.7098083496094
+              ]
+            ]
+          },
+          "ink": "mint",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        }
+      ],
+      "rule": {
+        "title": "Unstable Dream",
+        "trigger": {
+          "kind": "buff",
+          "subject": {
+            "kind": "boss",
+            "entry": 250078
+          },
+          "spell": 1270643
+        }
+      }
+    },
+    {
+      "name": "Burst during Dreamless Waking",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -5047,
+            5065,
+            1022.8713329658001
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "spell": 1270648,
+          "stamp": 1394953,
+          "anchor": {
+            "kind": "boss",
+            "entry": 250078
+          }
+        },
+        {
+          "point": [
+            -5029,
+            5053,
+            1041.7098083496094
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "radius": 6,
+          "ink": "mint",
+          "roughness": 2,
+          "stroke": 2,
+          "fill": "clear",
+          "replay": "groups"
+        }
+      ],
+      "rule": {
+        "title": "Dreamless Waking",
+        "trigger": {
+          "kind": "buff",
+          "subject": {
+            "kind": "boss",
+            "entry": 250078
+          },
+          "spell": 1270648
+        }
+      }
+    }
+  ],
+  "steps": [
+    {
+      "title": "Keep the raid on one flank",
+      "instruction": "Put the active tank alone to the left. Stack tightly on the other flank to group roots for cleave and leave a lane for the tank swap.",
+      "cue": 0,
+      "layers": [
+        0
+      ],
+      "frame": {
+        "eye": [
+          -5047,
+          5016.28,
+          1116.802940184039
+        ],
+        "aim": [
+          -5047,
+          5052,
+          1029.802940184039
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "73823ecdb8db6f966b73aff6ab1c4a6478644c13bdcc516200b41333eca572b5",
+        "fight": 33
+      }
+    },
+    {
+      "title": "Aim Breath away",
+      "instruction": "Hold Nythus facing the active tank through the cast. Keep everyone else out of the frontal to avoid an extra healing debuff.",
+      "cue": 1,
+      "layers": [
+        1
+      ],
+      "frame": {
+        "eye": [
+          -5047,
+          5016.28,
+          1116.802940184039
+        ],
+        "aim": [
+          -5047,
+          5052,
+          1029.802940184039
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "73823ecdb8db6f966b73aff6ab1c4a6478644c13bdcc516200b41333eca572b5",
+        "fight": 33
+      }
+    },
+    {
+      "title": "Swap on the breath",
+      "instruction": "The fresh tank takes the next breath. Trade places after the hit so the previous tank can recover without taking a second stack.",
+      "cue": 2,
+      "layers": [
+        2
+      ],
+      "frame": {
+        "eye": [
+          -5047,
+          5016.28,
+          1116.802940184039
+        ],
+        "aim": [
+          -5047,
+          5052,
+          1029.802940184039
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "73823ecdb8db6f966b73aff6ab1c4a6478644c13bdcc516200b41333eca572b5",
+        "fight": 33
+      }
+    },
+    {
+      "title": "Break Brambles first",
+      "instruction": "Cleave the stacked roots immediately. Send ranged damage to isolated roots, especially the tank, before Crushing Embrace finishes.",
+      "cue": 3,
+      "layers": [
+        3
+      ],
+      "frame": {
+        "eye": [
+          -5047,
+          5016.28,
+          1116.802940184039
+        ],
+        "aim": [
+          -5047,
+          5052,
+          1029.802940184039
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "73823ecdb8db6f966b73aff6ab1c4a6478644c13bdcc516200b41333eca572b5",
+        "fight": 33
+      }
+    },
+    {
+      "title": "Recover on the same flank",
+      "instruction": "Run back in after the knockback without crossing the breath. Spend mana aggressively during the regeneration window.",
+      "cue": 4,
+      "layers": [
+        4
+      ],
+      "frame": {
+        "eye": [
+          -5047,
+          5016.28,
+          1116.802940184039
+        ],
+        "aim": [
+          -5047,
+          5052,
+          1029.802940184039
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "73823ecdb8db6f966b73aff6ab1c4a6478644c13bdcc516200b41333eca572b5",
+        "fight": 33
+      }
+    },
+    {
+      "title": "Burst during Dreamless Waking",
+      "instruction": "Commit damage cooldowns while Nythus is stunned and takes extra damage. Finish any remaining roots before they crush a player.",
+      "cue": 5,
+      "layers": [
+        5
+      ],
+      "frame": {
+        "eye": [
+          -5047,
+          5016.28,
+          1116.802940184039
+        ],
+        "aim": [
+          -5047,
+          5052,
+          1029.802940184039
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "73823ecdb8db6f966b73aff6ab1c4a6478644c13bdcc516200b41333eca572b5",
+        "fight": 33
+      }
+    }
+  ]
+}

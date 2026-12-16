@@ -10,7 +10,7 @@ from classic_db2 import DB2Error
 from classic_sections import EncryptedSectionError, readable_table
 from classic_table_strings import named_table
 from classic_talents import TABLE_IDS
-from classic_talents import talent_catalog, LAYOUTS
+from classic_talents import talent_catalog, LAYOUTS, TRAIT_LAYOUTS
 
 SOURCE = {'product': 'wow_classic_era', 'version': '1.15.9.70003', 'buildKey': 'a'*32}
 
@@ -24,16 +24,55 @@ def fixture():
                         'SpellRank': [11113, 0, 0, 0, 0, 0, 0, 0, 0], 'PrereqTalent': [29, 0, 0], 'PrereqRank': [1, 0, 0]}]}
 
 
-def convert(tables, locked=(), partial=()):
+def convert(tables, locked=(), partial=(), source=SOURCE):
     def table(name):
         if name in locked:
             raise EncryptedSectionError('Missing local key')
-        return {'rows': tables[name], 'layout': LAYOUTS[name],
-                'coverage': {'complete': name not in partial, 'includedRecords': len(tables[name])}}
-    return talent_catalog(None, SOURCE, table)
+        return {'rows': tables.get(name, []), 'layout': (LAYOUTS | TRAIT_LAYOUTS)[name],
+                'coverage': {'complete': name not in partial, 'includedRecords': len(tables.get(name, []))}}
+    return talent_catalog(None, source, table)
 
 
 class TalentTests(unittest.TestCase):
+    def test_forever_tree_membership_uses_spend_groups_and_not_legacy_spell_ids(self):
+        source = {**SOURCE, 'product': 'wowf', 'version': '1.60.1.71346'}
+        tables = fixture()
+        for key, name, order in [(40, 'Arcane', 0), (42, 'Frost', 2)]:
+            tables['TalentTab'].append(dict(tables['TalentTab'][0], ID=key, Name_lang=name, OrderIndex=order))
+        tables.update({name: [] for name in TRAIT_LAYOUTS})
+        tables['SkillLineXTraitTree'] = [dict(ID=1, SkillLineID=237, TraitTreeID=1112)]
+        tables['SkillRaceClassInfo'] = [dict(ID=1, SkillID=237, ClassMask=128)]
+        for k in (3, 1, 2):
+            tables['TraitNode'].append(dict(ID=k, TraitTreeID=1112, PosX=k*4000, PosY=2130))
+            tables['TraitNodeEntry'].append(dict(ID=k+100, TraitDefinitionID=k+200, MaxRanks=2))
+            tables['TraitDefinition'].append(dict(ID=k+200, SpellID=11365+k, OverrideName_lang='', OverrideIcon=0))
+            tables['TraitNodeXTraitNodeEntry'].append(dict(ID=k, TraitNodeID=k, TraitNodeEntryID=k+100))
+            tables['TraitNodeGroupXTraitNode'].append(dict(ID=k, TraitNodeGroupID=20-k, TraitNodeID=k))
+            tables['TraitCond'].append(dict(ID=k, TraitTreeID=1112, CondType=0,
+                                            SpentAmountRequired=30, TraitNodeGroupID=20-k))
+        result = convert(tables, source=source)
+        self.assertEqual([(t['name'], t['traits'][0]['id']) for t in result['trees']],
+                         [('Arcane',101), ('Fire',102), ('Frost',103)])
+        self.assertNotIn('traits',convert(tables)['trees'][0])
+        partial = convert(tables, source=source, locked=['TraitDefinition'])
+        self.assertTrue(partial['partial'])
+        self.assertNotIn('traits',partial['trees'][0])
+        tables['TraitNodeGroupXTraitNode'].append(dict(ID=9, TraitNodeGroupID=19, TraitNodeID=2))
+        with self.assertRaisesRegex(DB2Error,'overlapping'):
+            convert(tables, source=source)
+
+    def test_forever_resolves_unset_node_class_from_the_tab_only(self):
+        source = {**SOURCE, 'product': 'wowf', 'version': '1.60.1.71346'}
+        tables = fixture()
+        for node in tables['Talent']:
+            node['ClassID'] = 0
+        self.assertEqual(convert(tables, source=source)['trees'], convert(fixture())['trees'])
+        with self.assertRaises(DB2Error):
+            convert(tables)
+        tables['Talent'][0]['ClassID'] = 1
+        with self.assertRaises(DB2Error):
+            convert(tables, source=source)
+
     def test_grid_rank_spells_local_icon_and_one_based_prerequisite(self):
         result = convert(fixture())
         self.assertTrue(result['readable'])

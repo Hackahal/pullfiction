@@ -6,6 +6,29 @@ from classic_compat import CompatError
 
 
 class TerrainTest(unittest.TestCase):
+    def test_predominant_texture_extension_survives_conversion(self):
+        tex = chunk('MCNK', chunk('MCLY', bytes(16*5))) + chunk('MCNK', b'') * 255
+        def convert(mask):
+            root = chunk('MCNK', bytes(128) + chunk('MPTX', mask)) + chunk('MCNK', bytes(128)) * 255
+            data = next(b for t, b in chunks(adapt_adt(root, tex, b'')) if t == 'MCNK')
+            return dict(chunks(data[128:]))['MPTX']
+        self.assertEqual(convert(bytes([0x55])*16), bytes([0x55])*16)
+        with self.assertRaisesRegex(CompatError, 'MPTX'):
+            convert(bytes(15))
+
+    def test_raw_mask_sizes_follow_layer_boundaries_even_without_big_alpha_flag(self):
+        root = chunk('MCNK', bytes(128)) * 256
+        layers = bytes(16) + struct.pack('<8I', 1, 256, 0, 0, 2, 256, 4096, 0)
+        wide = bytes(range(256)) * 16
+        def convert(alpha):
+            tex = chunk('MCNK', chunk('MCLY', layers) + chunk('MCAL', alpha)) + chunk('MCNK', b'') * 255
+            data = next(b for t, b in chunks(adapt_adt(root, tex, b'', False)) if t == 'MCNK')
+            return dict(chunks(data[128:]))['MCAL']
+        self.assertEqual(convert(wide + b'\xf1' * 2048),
+                         rle_literal(wide) + rle_literal(bytes([17, 255]) * 2048))
+        with self.assertRaisesRegex(CompatError, 'terrain alpha size'):
+            convert(wide + bytes(4095))
+
     def test_authored_bgra_vertex_colors_survive_without_consuming_hole_metadata(self):
         colors = bytes([0, 127, 255, 91]) + bytes([127, 127, 127, 255]) * 144
         def inputs(payload):

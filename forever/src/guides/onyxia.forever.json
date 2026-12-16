@@ -1,0 +1,1288 @@
+{
+  "version": 3,
+  "map": 249,
+  "encounter": 251084,
+  "name": "From the north wall to Deep Breath",
+  "layers": [
+    {
+      "name": "Give the tank the north wall",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -21,
+            -210,
+            -89.02740883395583
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Pull",
+          "to": [
+            23,
+            -223,
+            -84.9636251959963
+          ],
+          "ink": "gold",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 3
+        },
+        {
+          "point": [
+            27,
+            -231,
+            -84.10158229642353
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Tank",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                31.68,
+                -229.68,
+                -83.63104668332427
+              ],
+              [
+                33,
+                -224.4,
+                -83.36424087225876
+              ],
+              [
+                30.96,
+                -219.84,
+                -83.95036399609623
+              ],
+              [
+                26.4,
+                -219,
+                -84.68260842088095
+              ],
+              [
+                21.54,
+                -221.76,
+                -85.13259003144937
+              ],
+              [
+                21,
+                -227.28,
+                -85.00920436456187
+              ],
+              [
+                23.46,
+                -230.04,
+                -84.53654413436338
+              ]
+            ]
+          },
+          "ink": "gold",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        },
+        {
+          "point": [
+            18,
+            -210,
+            -85.50831943071249
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Melee",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                24.240000000000002,
+                -208.9,
+                -84.9270427869934
+              ],
+              [
+                26,
+                -204.5,
+                -84.49484894207802
+              ],
+              [
+                23.28,
+                -200.7,
+                -84.67993600019278
+              ],
+              [
+                17.200000000000003,
+                -200,
+                -85.29709332710647
+              ],
+              [
+                10.719999999999999,
+                -202.3,
+                -85.95240539288933
+              ],
+              [
+                10,
+                -206.9,
+                -86.12792065821088
+              ],
+              [
+                13.280000000000001,
+                -209.2,
+                -85.93063636000062
+              ]
+            ]
+          },
+          "ink": "mint",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        },
+        {
+          "point": [
+            12,
+            -196,
+            -85.740102968209
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Ranged + heals",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                22.92,
+                -194.46,
+                -84.5103237913847
+              ],
+              [
+                26,
+                -188.3,
+                -84.38635285444818
+              ],
+              [
+                21.240000000000002,
+                -182.98,
+                -85.37980475185755
+              ],
+              [
+                10.600000000000001,
+                -182,
+                -85.88837977208775
+              ],
+              [
+                -0.740000000000002,
+                -185.22,
+                -86.89566554228696
+              ],
+              [
+                -2,
+                -191.66,
+                -87.20924670678264
+              ],
+              [
+                3.740000000000002,
+                -194.88,
+                -86.66562621747217
+              ]
+            ]
+          },
+          "ink": "violet",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        },
+        {
+          "point": [
+            -22,
+            -210,
+            -89.08391261124261
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Onyxia",
+          "marker": 8,
+          "anchor": {
+            "kind": "boss",
+            "entry": 10184
+          }
+        }
+      ],
+      "rule": {
+        "title": "Give the tank the north wall",
+        "trigger": {
+          "kind": "health",
+          "entry": 10184,
+          "from": 100,
+          "to": 96
+        }
+      }
+    },
+    {
+      "name": "Stay level with her shoulder",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            16,
+            -221,
+            -85.65107156009259
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Breath",
+          "shape": {
+            "kind": "cone",
+            "points": [
+              [
+                32,
+                -227,
+                -83.35664285952816
+              ]
+            ],
+            "angle": 70
+          },
+          "spell": 18435,
+          "stamp": 135805,
+          "ink": "coral",
+          "fill": "hatch",
+          "replay": "caster"
+        },
+        {
+          "point": [
+            18,
+            -210,
+            -85.50831943071249
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Flank",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                25.020000000000003,
+                -208.9,
+                -84.85438319875178
+              ],
+              [
+                27,
+                -204.5,
+                -84.33269594423079
+              ],
+              [
+                23.939999999999998,
+                -200.7,
+                -84.5729150216136
+              ],
+              [
+                17.1,
+                -200,
+                -85.30609875342151
+              ],
+              [
+                9.810000000000002,
+                -202.3,
+                -86.03379608109222
+              ],
+              [
+                9,
+                -206.9,
+                -86.14986068207281
+              ],
+              [
+                12.689999999999998,
+                -209.2,
+                -85.98340614685743
+              ]
+            ]
+          },
+          "ink": "mint",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        },
+        {
+          "point": [
+            14,
+            -196,
+            -85.51985462159948
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Ranged + heals",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                21.799999999999997,
+                -194.68,
+                -84.64994155323755
+              ],
+              [
+                24,
+                -189.4,
+                -84.61960016378646
+              ],
+              [
+                20.6,
+                -184.84,
+                -85.36015124548786
+              ],
+              [
+                13,
+                -184,
+                -85.85459247254516
+              ],
+              [
+                4.899999999999999,
+                -186.76,
+                -86.48402573436088
+              ],
+              [
+                4,
+                -192.28,
+                -86.65882788292993
+              ],
+              [
+                8.100000000000001,
+                -195.04,
+                -86.18321373932542
+              ]
+            ]
+          },
+          "ink": "violet",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        }
+      ],
+      "rule": {
+        "title": "Flame Breath",
+        "trigger": {
+          "kind": "cast",
+          "subject": {
+            "kind": "boss",
+            "entry": 10184
+          },
+          "spell": 18435
+        },
+        "tail": 1800
+      }
+    },
+    {
+      "name": "Collect both waves of whelps",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -38,
+            -254,
+            -88.5859280798935
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "to": [
+            -68,
+            -216,
+            -84.09690759075407
+          ],
+          "ink": "mint",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 3
+        },
+        {
+          "point": [
+            -34,
+            -177,
+            -89.25728051847798
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "to": [
+            -68,
+            -207,
+            -84.148881103885
+          ],
+          "ink": "mint",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 3
+        },
+        {
+          "point": [
+            -71,
+            -220,
+            -83.81639507479778
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Gather",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                -63.2,
+                -218.02,
+                -84.54572660927003
+              ],
+              [
+                -61,
+                -210.1,
+                -84.75143672891369
+              ],
+              [
+                -64.4,
+                -203.26,
+                -84.58682613958028
+              ],
+              [
+                -72,
+                -202,
+                -83.77012350630287
+              ],
+              [
+                -80.1,
+                -206.14,
+                -82.79035846234025
+              ],
+              [
+                -81,
+                -214.42,
+                -82.93624015587714
+              ],
+              [
+                -76.9,
+                -218.56,
+                -83.29292708059718
+              ]
+            ]
+          },
+          "ink": "gold",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        },
+        {
+          "point": [
+            -37,
+            -256,
+            -88.96420162597465
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "radius": 2,
+          "ink": "gold",
+          "roughness": 2,
+          "stroke": 2,
+          "fill": "clear",
+          "replay": "adds"
+        }
+      ],
+      "rule": {
+        "title": "Collect both waves of whelps",
+        "trigger": {
+          "kind": "add",
+          "entry": 11262
+        }
+      }
+    },
+    {
+      "name": "Spread for Fireball",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            25,
+            -216,
+            -84.85624586355452
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "spell": 18392,
+          "stamp": 135812,
+          "anchor": {
+            "kind": "boss",
+            "entry": 10184
+          }
+        },
+        {
+          "point": [
+            -22,
+            -206,
+            -89.03179483127937
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "to": [
+            -32,
+            -191,
+            -89.049311069103
+          ],
+          "ink": "mint",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 3
+        },
+        {
+          "point": [
+            -21,
+            -212,
+            -89.0274088189973
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "to": [
+            -15,
+            -232,
+            -87.94126498233021
+          ],
+          "ink": "mint",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 3
+        },
+        {
+          "point": [
+            -27,
+            -205,
+            -89.24602350982299
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "radius": 5,
+          "ink": "mint",
+          "roughness": 2,
+          "stroke": 2,
+          "fill": "clear",
+          "replay": "groups"
+        }
+      ],
+      "rule": {
+        "title": "Fireball",
+        "trigger": {
+          "kind": "cast",
+          "subject": {
+            "kind": "boss",
+            "entry": 10184
+          },
+          "spell": 18392
+        },
+        "tail": 1700
+      }
+    },
+    {
+      "name": "Take the guards away",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -66,
+            -213,
+            -84.28391601145654
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "radius": 4,
+          "ink": "gold",
+          "roughness": 2,
+          "stroke": 2,
+          "fill": "clear",
+          "replay": "adds"
+        },
+        {
+          "point": [
+            -48,
+            -205,
+            -86.09257193870954
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Intercept",
+          "to": [
+            -67,
+            -209,
+            -84.19707694981139
+          ],
+          "ink": "gold",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 3
+        },
+        {
+          "point": [
+            -69,
+            -215,
+            -84.00340369783036
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Out",
+          "to": [
+            -52,
+            -234,
+            -85.81229316765175
+          ],
+          "ink": "mint",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 3
+        }
+      ],
+      "rule": {
+        "title": "Take the guards away",
+        "trigger": {
+          "kind": "add",
+          "entry": 267197
+        }
+      }
+    },
+    {
+      "name": "Clear the entire breath lane",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            12,
+            -180,
+            -85.81357287987804
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "spell": 1297517,
+          "stamp": 135805,
+          "anchor": {
+            "kind": "boss",
+            "entry": 10184
+          }
+        },
+        {
+          "point": [
+            19,
+            -188,
+            -85.31239816486993
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Deep Breath",
+          "replay": "crossing",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                -58,
+                -244,
+                -85.33080019207969
+              ],
+              [
+                -71,
+                -227,
+                -83.91659205369446
+              ],
+              [
+                5,
+                -171,
+                -83.97337613879506
+              ]
+            ]
+          },
+          "ink": "coral",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        },
+        {
+          "point": [
+            -51,
+            -223,
+            -85.87761313567707
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Out",
+          "replay": "crossing",
+          "to": [
+            -65,
+            -198,
+            -84.63742873928209
+          ],
+          "ink": "mint",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 3
+        },
+        {
+          "point": [
+            -4,
+            -194,
+            -87.29077111877031
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Out",
+          "replay": "crossing",
+          "to": [
+            12,
+            -218,
+            -86.06723213601725
+          ],
+          "ink": "mint",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 3
+        }
+      ],
+      "rule": {
+        "title": "Breath",
+        "trigger": {
+          "kind": "cast",
+          "subject": {
+            "kind": "boss",
+            "entry": 10184
+          },
+          "spell": 1297517
+        },
+        "tail": 6100
+      }
+    },
+    {
+      "name": "Stop damage as she lands",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -57,
+            -207,
+            -85.19773403291424
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Onyxia",
+          "marker": 8,
+          "anchor": {
+            "kind": "boss",
+            "entry": 10184
+          }
+        },
+        {
+          "point": [
+            -53,
+            -210,
+            -85.64320021322266
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Return",
+          "to": [
+            21,
+            -208,
+            -85.20412264930842
+          ],
+          "ink": "gold",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 3
+        },
+        {
+          "point": [
+            27,
+            -211,
+            -84.58626126099665
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Tank",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                32.46,
+                -209.9,
+                -83.70889111109466
+              ],
+              [
+                34,
+                -205.5,
+                -83.25449659435176
+              ],
+              [
+                31.619999999999997,
+                -201.7,
+                -83.41701395045914
+              ],
+              [
+                26.299999999999997,
+                -201,
+                -84.21044203322278
+              ],
+              [
+                20.630000000000003,
+                -203.3,
+                -85.09208148276095
+              ],
+              [
+                20,
+                -207.9,
+                -85.2905600938717
+              ],
+              [
+                22.869999999999997,
+                -210.2,
+                -85.05466275948201
+              ]
+            ]
+          },
+          "ink": "gold",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        },
+        {
+          "point": [
+            11,
+            -196,
+            -85.85022714151377
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Regroup",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                21.14,
+                -194.46,
+                -84.72008696566323
+              ],
+              [
+                24,
+                -188.3,
+                -84.67158764041658
+              ],
+              [
+                19.58,
+                -182.98,
+                -85.51581427302155
+              ],
+              [
+                9.7,
+                -182,
+                -85.86369251612201
+              ],
+              [
+                -0.8299999999999983,
+                -185.22,
+                -86.90314409526309
+              ],
+              [
+                -2,
+                -191.66,
+                -87.20924670678264
+              ],
+              [
+                3.3299999999999983,
+                -194.88,
+                -86.71077712852713
+              ]
+            ]
+          },
+          "ink": "mint",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        }
+      ],
+      "rule": {
+        "title": "Stop damage as she lands",
+        "trigger": {
+          "kind": "health",
+          "entry": 10184,
+          "from": 41,
+          "to": 37
+        }
+      }
+    },
+    {
+      "name": "Protect the tank from fear",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            20,
+            -207,
+            -85.26353424458303
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "spell": 22686,
+          "stamp": 136129,
+          "anchor": {
+            "kind": "boss",
+            "entry": 10184
+          }
+        },
+        {
+          "point": [
+            28,
+            -210,
+            -84.42489784330759
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Tank",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                31.9,
+                -208.9,
+                -83.79928093796183
+              ],
+              [
+                33,
+                -204.5,
+                -83.35494135142716
+              ],
+              [
+                31.299999999999997,
+                -200.7,
+                -83.53435963454184
+              ],
+              [
+                27.5,
+                -200,
+                -83.94849814737721
+              ],
+              [
+                23.450000000000003,
+                -202.3,
+                -84.76014645204495
+              ],
+              [
+                23,
+                -206.9,
+                -84.9919702735604
+              ],
+              [
+                25.049999999999997,
+                -209.2,
+                -84.85158858223659
+              ]
+            ]
+          },
+          "ink": "gold",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        },
+        {
+          "point": [
+            -3,
+            -195,
+            -87.18167297107412
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "to": [
+            15,
+            -192,
+            -85.43883321449906
+          ],
+          "ink": "mint",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 3
+        },
+        {
+          "point": [
+            14,
+            -197,
+            -85.50566035573713
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Flank",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                21.799999999999997,
+                -195.46,
+                -84.71962231929116
+              ],
+              [
+                24,
+                -189.3,
+                -84.62432629802555
+              ],
+              [
+                20.6,
+                -183.98,
+                -85.40146001568472
+              ],
+              [
+                13,
+                -183,
+                -85.80729120548001
+              ],
+              [
+                4.899999999999999,
+                -186.22,
+                -86.46403304836593
+              ],
+              [
+                4,
+                -192.66,
+                -86.65735295635452
+              ],
+              [
+                8.100000000000001,
+                -195.88,
+                -86.17129055600107
+              ]
+            ]
+          },
+          "ink": "mint",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        }
+      ],
+      "rule": {
+        "title": "Bellowing Roar",
+        "trigger": {
+          "kind": "cast",
+          "subject": {
+            "kind": "boss",
+            "entry": 10184
+          },
+          "spell": 22686
+        },
+        "lead": 2500,
+        "tail": 3500
+      }
+    }
+  ],
+  "steps": [
+    {
+      "title": "Give the tank the north wall",
+      "instruction": "Let the tank turn Onyxia into the wall before opening up. Approach along her side so a tail sweep cannot knock you into the eggs.",
+      "cue": 0,
+      "layers": [
+        0
+      ],
+      "frame": {
+        "eye": [
+          -5,
+          -243.96,
+          5.251771560447452
+        ],
+        "aim": [
+          -5,
+          -209,
+          -86.74822843955255
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "c6a47e00f09bc95fb8340e9736ab64e92f99942961adef3e0e76c0147af6d835",
+        "fight": 1
+      }
+    },
+    {
+      "title": "Stay level with her shoulder",
+      "instruction": "Only the tank takes Flame Breath. Keep your back to the wall for Wing Buffet and leave the tail clear when she adjusts.",
+      "cue": 1,
+      "layers": [
+        1
+      ],
+      "frame": {
+        "eye": [
+          11,
+          -242.3,
+          -1.0783228125291515
+        ],
+        "aim": [
+          11,
+          -210,
+          -86.07832281252915
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "c6a47e00f09bc95fb8340e9736ab64e92f99942961adef3e0e76c0147af6d835",
+        "fight": 1
+      }
+    },
+    {
+      "title": "Collect both waves of whelps",
+      "instruction": "Pick up whelps from both egg tunnels and bring them together. Let tanks secure threat before the raid uses area damage.",
+      "cue": 2,
+      "layers": [
+        2
+      ],
+      "frame": {
+        "eye": [
+          -50,
+          -260.98,
+          35.02282719055066
+        ],
+        "aim": [
+          -50,
+          -215,
+          -85.97717280944934
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "c6a47e00f09bc95fb8340e9736ab64e92f99942961adef3e0e76c0147af6d835",
+        "fight": 1
+      }
+    },
+    {
+      "title": "Spread for Fireball",
+      "instruction": "Give each other room to limit splash. Keep ranged attacks on Onyxia while melee finish the adds. Fireball also clears its target’s threat.",
+      "cue": 3,
+      "layers": [
+        3
+      ],
+      "frame": {
+        "eye": [
+          -22,
+          -260.54,
+          43.91608738875739
+        ],
+        "aim": [
+          -22,
+          -210,
+          -89.08391261124261
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "c6a47e00f09bc95fb8340e9736ab64e92f99942961adef3e0e76c0147af6d835",
+        "fight": 1
+      }
+    },
+    {
+      "title": "Take the guards away",
+      "instruction": "Intercept both guards at the entrance. Face them away and step out for Blast Nova so its damage stays away from the ranged group.",
+      "cue": 4,
+      "layers": [
+        4
+      ],
+      "frame": {
+        "eye": [
+          -54,
+          -248.1,
+          9.477644991070477
+        ],
+        "aim": [
+          -54,
+          -212,
+          -85.52235500892952
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "c6a47e00f09bc95fb8340e9736ab64e92f99942961adef3e0e76c0147af6d835",
+        "fight": 1
+      }
+    },
+    {
+      "title": "Clear the entire breath lane",
+      "instruction": "Find her head and run sideways out of the line across the chamber. Stay clear of the flames until the floor is safe again.",
+      "cue": 5,
+      "layers": [
+        5
+      ],
+      "frame": {
+        "eye": [
+          -22,
+          -260.54,
+          43.91608738875739
+        ],
+        "aim": [
+          -22,
+          -210,
+          -89.08391261124261
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "c6a47e00f09bc95fb8340e9736ab64e92f99942961adef3e0e76c0147af6d835",
+        "fight": 1
+      }
+    },
+    {
+      "title": "Stop damage as she lands",
+      "instruction": "Let the tank regain threat and turn her back toward the wall. If she follows you, run to the tank to keep the raid out of her breath.",
+      "cue": 6,
+      "layers": [
+        6
+      ],
+      "frame": {
+        "eye": [
+          -22,
+          -260.54,
+          43.91608738875739
+        ],
+        "aim": [
+          -22,
+          -210,
+          -89.08391261124261
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "c6a47e00f09bc95fb8340e9736ab64e92f99942961adef3e0e76c0147af6d835",
+        "fight": 1
+      }
+    },
+    {
+      "title": "Protect the tank from fear",
+      "instruction": "Cover the tank with Fear Ward or a fear break so Onyxia stays facing the wall. Move onto solid rock before the roar. Lava erupts from the cracks.",
+      "cue": 7,
+      "layers": [
+        7
+      ],
+      "frame": {
+        "eye": [
+          9,
+          -231.78,
+          -5.067015338958441
+        ],
+        "aim": [
+          9,
+          -201,
+          -86.06701533895844
+        ]
+      },
+      "example": {
+        "wave": 3,
+        "recording": "c6a47e00f09bc95fb8340e9736ab64e92f99942961adef3e0e76c0147af6d835",
+        "fight": 1
+      }
+    }
+  ]
+}

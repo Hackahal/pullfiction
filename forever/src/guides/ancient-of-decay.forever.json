@@ -1,0 +1,467 @@
+{
+  "version": 3,
+  "map": 2981,
+  "encounter": 3344,
+  "name": "Ancient of Decay",
+  "layers": [
+    {
+      "name": "Positions",
+      "visible": true,
+      "marks": [
+        {
+          "point": [-5034.407669902913, 4495.165436893204, 1125.9234266710819],
+          "roughness": 2,
+          "start": 0,
+          "end": 0,
+          "note": "1 · Ranged + heals",
+          "radius": 9,
+          "ink": "mint"
+        },
+        {
+          "point": [-5076.349417475729, 4485.165436893204, 1126.1837825608634],
+          "roughness": 2,
+          "start": 0,
+          "end": 0,
+          "note": "2 · Ranged + heals",
+          "radius": 9,
+          "ink": "mint"
+        },
+        {
+          "point": [-5035.37854368932, 4464.68, 1126.8284615649177],
+          "roughness": 2,
+          "start": 0,
+          "end": 0,
+          "note": "1 · Boss",
+          "radius": 4,
+          "ink": "violet"
+        },
+        {
+          "point": [-5067.320291262136, 4458.660582524272, 1126.6388329670285],
+          "roughness": 2,
+          "start": 0,
+          "end": 0,
+          "note": "2 · Boss",
+          "radius": 4,
+          "ink": "violet"
+        },
+        {
+          "point": [-5035.37854368932, 4457.883883495146, 1127.804634707938],
+          "roughness": 2,
+          "start": 0,
+          "end": 0,
+          "note": "1 · Tank",
+          "radius": 3.5,
+          "ink": "gold"
+        },
+        {
+          "point": [-5067.320291262136, 4452.1557281553405, 1127.6518274873456],
+          "roughness": 2,
+          "start": 0,
+          "end": 0,
+          "note": "2 · Tank",
+          "radius": 3.5,
+          "ink": "gold"
+        },
+        {
+          "point": [-5036.155242718447, 4473.029514563107, 1125.3368589102217],
+          "roughness": 2,
+          "start": 0,
+          "end": 0,
+          "note": "1 · Melee",
+          "radius": 5,
+          "ink": "mint"
+        },
+        {
+          "point": [-5069.164951456311, 4467.010097087379, 1125.073205295748],
+          "roughness": 2,
+          "start": 0,
+          "end": 0,
+          "note": "2 · Melee",
+          "radius": 5,
+          "ink": "mint"
+        }
+      ],
+      "rule": {
+        "trigger": {
+          "kind": "health",
+          "entry": 250076,
+          "from": 100,
+          "to": 0
+        },
+        "title": "Boss health",
+        "until": {
+          "trigger": {
+            "kind": "debuff",
+            "subject": {
+              "kind": "raid"
+            },
+            "spell": 1258971
+          },
+          "title": "Mycosis"
+        }
+      }
+    },
+    {
+      "name": "Crossing",
+      "visible": true,
+      "marks": [
+        {
+          "point": [-5034.407669902913, 4495.165436893204, 1125.9234266710819],
+          "roughness": 2,
+          "start": 0,
+          "end": 0,
+          "note": "1 · Ranged + heals",
+          "radius": 9,
+          "ink": "mint"
+        },
+        {
+          "point": [-5076.349417475729, 4485.165436893204, 1126.1837825608634],
+          "roughness": 2,
+          "start": 0,
+          "end": 0,
+          "note": "2 · Ranged + heals",
+          "radius": 9,
+          "ink": "mint"
+        },
+        {
+          "point": [-5035.37854368932, 4464.68, 1126.8284615649177],
+          "roughness": 2,
+          "start": 0,
+          "end": 0,
+          "note": "1 · Boss",
+          "radius": 4,
+          "ink": "violet"
+        },
+        {
+          "point": [-5067.320291262136, 4458.660582524272, 1126.6388329670285],
+          "roughness": 2,
+          "start": 0,
+          "end": 0,
+          "note": "2 · Boss",
+          "radius": 4,
+          "ink": "violet"
+        },
+        {
+          "point": [-5035.37854368932, 4457.883883495146, 1127.804634707938],
+          "roughness": 2,
+          "start": 0,
+          "end": 0,
+          "note": "1 · Tank",
+          "radius": 3.5,
+          "ink": "gold"
+        },
+        {
+          "point": [-5067.320291262136, 4452.1557281553405, 1127.6518274873456],
+          "roughness": 2,
+          "start": 0,
+          "end": 0,
+          "note": "2 · Tank",
+          "radius": 3.5,
+          "ink": "gold"
+        },
+        {
+          "point": [-5036.155242718447, 4473.029514563107, 1125.3368589102217],
+          "roughness": 2,
+          "start": 0,
+          "end": 0,
+          "note": "1 · Melee",
+          "radius": 5,
+          "ink": "mint"
+        },
+        {
+          "point": [-5069.164951456311, 4467.010097087379, 1125.073205295748],
+          "roughness": 2,
+          "start": 0,
+          "end": 0,
+          "note": "2 · Melee",
+          "radius": 5,
+          "ink": "mint"
+        }
+      ],
+      "rule": {
+        "trigger": {
+          "kind": "buff",
+          "subject": {
+            "kind": "boss",
+            "entry": 250076
+          },
+          "spell": 1258974
+        },
+        "title": "Putrefaction",
+        "tail": 7000
+      }
+    },
+    {
+      "name": "Mycosis",
+      "visible": true,
+      "marks": [
+        {
+          "point": [-5034.561517849858, 4482.9211216913955, 1126.3188249012044],
+          "start": 0,
+          "end": 0,
+          "note": "Mycosis",
+          "spell": 1258971,
+          "stamp": 134530,
+          "radius": 5,
+          "anchor": {
+            "kind": "affected",
+            "range": true
+          }
+        },
+        {
+          "point": [-5021.770576230492, 4504.223817527011, 1126.7417890550612],
+          "roughness": 2,
+          "curved": true,
+          "start": 0,
+          "end": 0,
+          "note": "Drop 1 · Mycosis",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [-5002.754969987995, 4501.198607442977, 1128.6085790586956],
+              [-5001.026278511404, 4476.6727971188475, 1128.559733894925],
+              [-5018.745366146459, 4466.840864345739, 1128.307939613267],
+              [-5025.444045618247, 4468.3534693877555, 1127.7338426776569],
+              [-5030.95424969988, 4480.238223289316, 1126.5195612187454],
+              [-5024.471656662665, 4497.525138055222, 1126.5188382494794]
+            ]
+          },
+          "ink": "coral"
+        },
+        {
+          "point": [-5086.812593037214, 4494.932100840336, 1125.549374424304],
+          "roughness": 2,
+          "curved": true,
+          "start": 0,
+          "end": 0,
+          "note": "Drop 2 · Mycosis",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [-5082.382821128452, 4481.966914765906, 1126.1759343560364],
+              [-5078.493265306122, 4468.029339735895, 1126.525505161918],
+              [-5081.3023889555825, 4461.222617046818, 1127.6900961384238],
+              [-5090.378019207683, 4461.978919567827, 1128.3518747284008],
+              [-5115.552088835534, 4470.946506602641, 1128.329564285011],
+              [-5113.931440576231, 4499.686002400961, 1127.694050735294]
+            ]
+          },
+          "ink": "coral"
+        }
+      ],
+      "rule": {
+        "trigger": {
+          "kind": "debuff",
+          "subject": {
+            "kind": "raid"
+          },
+          "spell": 1258971
+        },
+        "title": "Mycosis"
+      }
+    },
+    {
+      "name": "1 → 2",
+      "visible": true,
+      "marks": [
+        {
+          "point": [-5045.864213685474, 4492.122977190877, 1125.017140585088],
+          "roughness": 2,
+          "curved": true,
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "to": [-5064.231560624249, 4488.233421368548, 1125.026632027398],
+          "ink": "mint"
+        },
+        {
+          "point": [-5043.271176470588, 4471.918895558224, 1124.7208700518236],
+          "roughness": 2,
+          "curved": true,
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "to": [-5060.882220888355, 4468.3534693877555, 1124.528395822258],
+          "ink": "mint"
+        },
+        {
+          "point": [-5044.243565426171, 4456.468715486195, 1127.1626025643686],
+          "roughness": 2,
+          "curved": true,
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "to": [-5061.314393757503, 4453.551548619448, 1127.0757773934024],
+          "ink": "gold"
+        }
+      ],
+      "rule": {
+        "trigger": {
+          "kind": "buff",
+          "subject": {
+            "kind": "boss",
+            "entry": 250076
+          },
+          "spell": 1258974
+        },
+        "title": "Putrefaction",
+        "everyOther": true,
+        "tail": 5000
+      }
+    },
+    {
+      "name": "2 → 1",
+      "visible": true,
+      "marks": [
+        {
+          "point": [-5064.231560624249, 4488.233421368548, 1125.026632027398],
+          "roughness": 2,
+          "curved": true,
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "to": [-5045.864213685474, 4492.122977190877, 1125.017140585088],
+          "ink": "mint"
+        },
+        {
+          "point": [-5060.882220888355, 4468.3534693877555, 1124.528395822258],
+          "roughness": 2,
+          "curved": true,
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "to": [-5043.271176470588, 4471.918895558224, 1124.7208700518236],
+          "ink": "mint"
+        },
+        {
+          "point": [-5061.314393757503, 4453.551548619448, 1127.0757773934024],
+          "roughness": 2,
+          "curved": true,
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "to": [-5044.243565426171, 4456.468715486195, 1127.1626025643686],
+          "ink": "gold"
+        }
+      ],
+      "rule": {
+        "trigger": {
+          "kind": "buff",
+          "subject": {
+            "kind": "boss",
+            "entry": 250076
+          },
+          "spell": 1258974
+        },
+        "title": "Putrefaction",
+        "everyOther": "even",
+        "tail": 5000
+      }
+    },
+    {
+      "name": "Rotting Breath",
+      "visible": true,
+      "marks": [
+        {
+          "point": [-5035.49206482593, 4464.68, 1126.8071530711013],
+          "start": 0,
+          "end": 0,
+          "note": "Rotting Breath",
+          "spell": 1258572,
+          "stamp": 1029009,
+          "bands": [
+            0.6666666666666666
+          ],
+          "ink": "mint",
+          "stroke": 2,
+          "fill": "solid",
+          "shape": {
+            "kind": "cone",
+            "points": [
+              [-5020.49206482593, 4464.68, 1128.157740102948]
+            ],
+            "angle": 120
+          },
+          "replay": "caster"
+        }
+      ],
+      "rule": {
+        "trigger": {
+          "kind": "release",
+          "subject": {
+            "kind": "boss",
+            "entry": 250076
+          },
+          "spell": 1258572,
+          "duration": 1000
+        },
+        "title": "Rotting Breath",
+        "lead": 2000
+      }
+    }
+  ],
+  "steps": [
+    {
+      "title": "Start at 1 in two groups",
+      "instruction": "Stack melee behind the Ancient and healers with ranged. Leave the middle clear so both groups can move together when mushrooms spawn.",
+      "layers": [
+        0
+      ],
+      "cue": 0,
+      "frame": {
+        "eye": [-5062.1286546885585, 4492.519243521308, 1254.6642528445598],
+        "aim": [-5061.476318926099, 4485.367053073322, 1127.5813765354615]
+      }
+    },
+    {
+      "title": "Face Breath away from the raid",
+      "instruction": "Only the tank should take Rotting Breath. Each stack cuts healing received by 25%, so be ready for the next Putrid Strike.",
+      "layers": [
+        5
+      ],
+      "cue": 5,
+      "frame": {
+        "eye": [-5062.1286546885585, 4492.519243521308, 1254.6642528445598],
+        "aim": [-5061.476318926099, 4485.367053073322, 1127.5813765354615]
+      }
+    },
+    {
+      "title": "Drop Mycosis on the outside",
+      "instruction": "Run to the outer edge on your side. Dispel once clear of the group so the spore patch stays out of the return path.",
+      "layers": [
+        2
+      ],
+      "cue": 2,
+      "example": {
+        "recording": "d9a01c506dc91f8cd1500cf13c062298b1594fa8b288447b0cf504fad1a8c10f",
+        "fight": 7,
+        "wave": 1
+      },
+      "frame": {
+        "eye": [-5062.1286546885585, 4492.519243521308, 1254.6642528445598],
+        "aim": [-5061.476318926099, 4485.367053073322, 1127.5813765354615]
+      }
+    },
+    {
+      "title": "Swap sides on Putrefaction",
+      "instruction": "Move from 1 to 2, then back on the next wave. Stay with your group and keep moving so the mushrooms explode behind you.",
+      "layers": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "cue": 1,
+      "example": {
+        "recording": "d9a01c506dc91f8cd1500cf13c062298b1594fa8b288447b0cf504fad1a8c10f",
+        "fight": 7,
+        "wave": 1
+      },
+      "frame": {
+        "eye": [-5062.1286546885585, 4492.519243521308, 1254.6642528445598],
+        "aim": [-5061.476318926099, 4485.367053073322, 1127.5813765354615]
+      }
+    }
+  ]
+}

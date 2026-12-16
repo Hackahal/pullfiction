@@ -1,0 +1,771 @@
+{
+  "version": 3,
+  "map": 3052,
+  "encounter": 3485,
+  "name": "Split the pair and control the charms",
+  "layers": [
+    {
+      "name": "Separate the Novas",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            558,
+            -133,
+            523.7900619506836
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Ravus",
+          "marker": 8,
+          "anchor": {
+            "kind": "boss",
+            "entry": 259905
+          }
+        },
+        {
+          "point": [
+            605,
+            -82,
+            523.7900390625
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Darlissa",
+          "marker": 7,
+          "anchor": {
+            "kind": "boss",
+            "entry": 259906
+          }
+        },
+        {
+          "point": [
+            558,
+            -139,
+            523.7900676638801
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Ravus tank",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                564.24,
+                -137.46,
+                523.7900538432158
+              ],
+              [
+                566,
+                -131.3,
+                523.7900608816835
+              ],
+              [
+                563.28,
+                -125.98,
+                523.7900617998913
+              ],
+              [
+                557.2,
+                -125,
+                523.7900619506836
+              ],
+              [
+                550.72,
+                -128.22,
+                523.7900615125471
+              ],
+              [
+                550,
+                -134.66,
+                523.7900619506836
+              ],
+              [
+                553.28,
+                -137.88,
+                523.7900619506836
+              ]
+            ]
+          },
+          "ink": "gold",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        },
+        {
+          "point": [
+            603,
+            -88,
+            523.790041252512
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Darlissa tank",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                607.68,
+                -87.12,
+                523.7900427987815
+              ],
+              [
+                609,
+                -83.6,
+                523.7900404583119
+              ],
+              [
+                606.96,
+                -80.56,
+                523.7900390625
+              ],
+              [
+                602.4,
+                -80,
+                523.7900412670215
+              ],
+              [
+                597.54,
+                -81.84,
+                523.7891494496316
+              ],
+              [
+                597,
+                -85.52,
+                523.7900414056782
+              ],
+              [
+                599.46,
+                -87.36,
+                523.790039686952
+              ]
+            ]
+          },
+          "ink": "violet",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        },
+        {
+          "point": [
+            564,
+            -90,
+            523.7900472106198
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "to": [
+            558,
+            -122,
+            523.7900619506836
+          ],
+          "ink": "mint",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 3
+        },
+        {
+          "point": [
+            586,
+            -88,
+            523.7893867530801
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "to": [
+            598,
+            -84,
+            523.7898312254919
+          ],
+          "ink": "mint",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 3
+        }
+      ],
+      "rule": {
+        "title": "Separate the Novas",
+        "trigger": {
+          "kind": "health",
+          "entry": 259905,
+          "from": 100,
+          "to": 96
+        }
+      }
+    },
+    {
+      "name": "Cover both tanks",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            558,
+            -133,
+            523.7900619506836
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Ravus",
+          "marker": 8,
+          "anchor": {
+            "kind": "boss",
+            "entry": 259905
+          }
+        },
+        {
+          "point": [
+            605,
+            -82,
+            523.7900390625
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Darlissa",
+          "marker": 7,
+          "anchor": {
+            "kind": "boss",
+            "entry": 259906
+          }
+        },
+        {
+          "point": [
+            557,
+            -132,
+            523.7900619506836
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Ravish",
+          "spell": 1292465,
+          "stamp": 133802,
+          "anchor": {
+            "kind": "boss",
+            "entry": 259905
+          }
+        }
+      ],
+      "rule": {
+        "title": "Ravish",
+        "trigger": {
+          "kind": "release",
+          "subject": {
+            "kind": "boss",
+            "entry": 259905
+          },
+          "spell": 1292465,
+          "duration": 4200
+        },
+        "lead": 1200
+      }
+    },
+    {
+      "name": "Carry both bombs out",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            558,
+            -130,
+            523.7900619506836
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "spell": 1292397,
+          "stamp": 1391776,
+          "anchor": {
+            "kind": "affected",
+            "timer": true,
+            "range": true
+          },
+          "radius": 15,
+          "ink": "coral",
+          "fill": "clear"
+        },
+        {
+          "point": [
+            558,
+            -130,
+            523.7900619506836
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "shape": {
+            "kind": "route",
+            "points": [
+              [
+                543,
+                -127,
+                523.7900527326161
+              ]
+            ]
+          },
+          "ink": "gold",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2,
+          "replay": "paths"
+        },
+        {
+          "point": [
+            545,
+            -136,
+            523.7900619506836
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Drop",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                548.12,
+                -134.24,
+                523.7900619506836
+              ],
+              [
+                549,
+                -127.2,
+                523.7900542447471
+              ],
+              [
+                547.64,
+                -121.12,
+                523.7900378344199
+              ],
+              [
+                544.6,
+                -120,
+                523.7900261997072
+              ],
+              [
+                541.36,
+                -123.68,
+                523.7900388242473
+              ],
+              [
+                541,
+                -131.04,
+                523.7900619506836
+              ],
+              [
+                542.64,
+                -134.72,
+                523.7900619506836
+              ]
+            ]
+          },
+          "ink": "coral",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        },
+        {
+          "point": [
+            604,
+            -113,
+            523.7900237293081
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Drop",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                607.9,
+                -111.24000000000001,
+                523.7900125585645
+              ],
+              [
+                609,
+                -104.2,
+                523.7900389844774
+              ],
+              [
+                607.3,
+                -98.12,
+                523.7900503295614
+              ],
+              [
+                603.5,
+                -97,
+                523.7900469535168
+              ],
+              [
+                599.45,
+                -100.68,
+                523.7900490743802
+              ],
+              [
+                599,
+                -108.03999999999999,
+                523.7900443988228
+              ],
+              [
+                601.05,
+                -111.72,
+                523.7900342208897
+              ]
+            ]
+          },
+          "ink": "coral",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        }
+      ],
+      "rule": {
+        "title": "Out With a Bang",
+        "trigger": {
+          "kind": "debuff",
+          "subject": {
+            "kind": "raid"
+          },
+          "spell": 1292397
+        }
+      }
+    },
+    {
+      "name": "Out With a Bang - Darlissa",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            602,
+            -85,
+            523.7900390625
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "spell": 1292407,
+          "stamp": 1391776,
+          "anchor": {
+            "kind": "affected",
+            "timer": true,
+            "range": true
+          },
+          "radius": 15,
+          "ink": "coral",
+          "fill": "clear"
+        },
+        {
+          "point": [
+            602,
+            -85,
+            523.7900390625
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "shape": {
+            "kind": "route",
+            "points": [
+              [
+                607,
+                -103,
+                523.7900409781815
+              ]
+            ]
+          },
+          "ink": "gold",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2,
+          "replay": "paths"
+        }
+      ],
+      "rule": {
+        "title": "Out With a Bang",
+        "trigger": {
+          "kind": "debuff",
+          "subject": {
+            "kind": "raid"
+          },
+          "spell": 1292407
+        }
+      }
+    },
+    {
+      "name": "Stop the charmed pair",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            602,
+            -84,
+            523.7900390625
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "spell": 1292375,
+          "stamp": 135455,
+          "anchor": {
+            "kind": "affected",
+            "timer": true
+          }
+        },
+        {
+          "point": [
+            602,
+            -84,
+            523.7900390625
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "shape": {
+            "kind": "route",
+            "points": [
+              [
+                591,
+                -97,
+                523.7900454165767
+              ]
+            ]
+          },
+          "ink": "gold",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2,
+          "replay": "paths"
+        },
+        {
+          "point": [
+            584,
+            -111,
+            523.7900543212891
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Control",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                591.8,
+                -109.46000000000001,
+                523.7900543212891
+              ],
+              [
+                594,
+                -103.3,
+                523.7900530931611
+              ],
+              [
+                590.6,
+                -97.98,
+                523.7900465350192
+              ],
+              [
+                583,
+                -97,
+                523.7900495365014
+              ],
+              [
+                574.9,
+                -100.22,
+                523.7900393450764
+              ],
+              [
+                574,
+                -106.66,
+                523.7900446759019
+              ],
+              [
+                578.1,
+                -109.88,
+                523.7900522438314
+              ]
+            ]
+          },
+          "ink": "gold",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        }
+      ],
+      "rule": {
+        "title": "Primal Attraction",
+        "trigger": {
+          "kind": "debuff",
+          "subject": {
+            "kind": "raid"
+          },
+          "spell": 1292375
+        }
+      }
+    },
+    {
+      "name": "Primal Attraction - Darlissa",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            572,
+            -118,
+            523.7900543212891
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "spell": 1292376,
+          "stamp": 135456,
+          "anchor": {
+            "kind": "affected",
+            "timer": true
+          }
+        },
+        {
+          "point": [
+            572,
+            -118,
+            523.7900543212891
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "shape": {
+            "kind": "route",
+            "points": [
+              [
+                599,
+                -89,
+                523.7900403697616
+              ]
+            ]
+          },
+          "ink": "gold",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2,
+          "replay": "paths"
+        }
+      ],
+      "rule": {
+        "title": "Primal Attraction",
+        "trigger": {
+          "kind": "debuff",
+          "subject": {
+            "kind": "raid"
+          },
+          "spell": 1292376
+        }
+      }
+    }
+  ],
+  "steps": [
+    {
+      "title": "Separate the Novas",
+      "instruction": "Assign a tank to each boss. Pull them well over 30 yards apart so the raid takes only one Nova. Damage on either side counts toward the kill.",
+      "cue": 0,
+      "layers": [
+        0
+      ],
+      "frame": {
+        "eye": [
+          577,
+          -163.48000000000002,
+          669.7900479081783
+        ],
+        "aim": [
+          577,
+          -108,
+          523.7900479081783
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "b46f30889c79aa4fbdb0539726293d78f859922c4eb24d12a8c31dc1f5fed6dc",
+        "fight": 37
+      }
+    },
+    {
+      "title": "Cover both tanks",
+      "instruction": "Keep a healer in reach of each tank. Use a defensive before Ravish lands so a heavy hit cannot cost you a tank.",
+      "cue": 1,
+      "layers": [
+        1
+      ],
+      "frame": {
+        "eye": [
+          577,
+          -163.48000000000002,
+          669.7900479081783
+        ],
+        "aim": [
+          577,
+          -108,
+          523.7900479081783
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "b46f30889c79aa4fbdb0539726293d78f859922c4eb24d12a8c31dc1f5fed6dc",
+        "fight": 37
+      }
+    },
+    {
+      "title": "Carry both bombs out",
+      "instruction": "Both marked players move 15 yards clear of teammates before detonation. Drop the pools off the route between camps so the next pair can cross safely.",
+      "cue": 2,
+      "layers": [
+        2,
+        3
+      ],
+      "frame": {
+        "eye": [
+          577,
+          -163.48000000000002,
+          669.7900479081783
+        ],
+        "aim": [
+          577,
+          -108,
+          523.7900479081783
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "b46f30889c79aa4fbdb0539726293d78f859922c4eb24d12a8c31dc1f5fed6dc",
+        "fight": 37
+      }
+    },
+    {
+      "title": "Stop the charmed pair",
+      "instruction": "Root or stun both players before they meet. Slow them early to buy time and keep them away from the opposite boss.",
+      "cue": 4,
+      "layers": [
+        4,
+        5
+      ],
+      "frame": {
+        "eye": [
+          577,
+          -163.48000000000002,
+          669.7900479081783
+        ],
+        "aim": [
+          577,
+          -108,
+          523.7900479081783
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "b46f30889c79aa4fbdb0539726293d78f859922c4eb24d12a8c31dc1f5fed6dc",
+        "fight": 37
+      }
+    }
+  ]
+}

@@ -1,0 +1,39 @@
+// SpellVisualEffectName's optional bounds are raw DB2 float bits in the
+// catalog. The attachment's scale already includes the effect's own scale.
+export type ScaleRange = [number, number];
+const bits = new DataView(new ArrayBuffer(4));
+function bound(value: unknown, fallback: number) {
+  if (typeof value !== "number" || !Number.isInteger(value) || value <= 0 || value > 0xffffffff) return fallback;
+  bits.setUint32(0,value,true);
+  const scale=bits.getFloat32(0,true);
+  return Number.isFinite(scale) && scale>0 ? scale : fallback;
+}
+
+// https://github.com/wowdev/WoWDBDefs/blob/master/meta/flags/SpellVisualKitFlags.dbdf
+const ABSOLUTE_SCALE=0x20000, UNLIMITED_IMPACT=0x8000000;
+export function effectRange(flags:number, impact:boolean, scale:number, fields?:Record<string,unknown>):ScaleRange|undefined {
+  const min=bound(fields?.MinAllowedScale,0);
+  const max=bound(fields?.MaxAllowedScale,Number.MAX_VALUE);
+  if (min>max) return;
+  // Limit the inherited enlargement. Preserve a kit authored larger than
+  // the normal impact size, and respect tighter per-effect limits.
+  const upper=impact && !(flags & UNLIMITED_IMPACT) ? Math.max(min,Math.min(max,1.5*scale)) : max;
+  if (flags & ABSOLUTE_SCALE) {
+    const fixed=Math.max(min,Math.min(upper,scale));
+    return [fixed,fixed];
+  }
+  if (!min && upper===Number.MAX_VALUE) return;
+  return [min,upper];
+}
+
+// Return the multiplier in socket space. Leave translation and orientation
+// intact. Historical births and the live renderer must use the same basis.
+export function attachmentScale(part:{scale:number;scaleRange?:ScaleRange;ground?:unknown}, basis:ArrayLike<number>, host=1) {
+  // A world anchor has no actor size to inherit. Clamping the authored
+  // multiplier itself turns a 0.07 Mycosis patch into a 0.5 room-wide cloud.
+  if (part.ground || !part.scaleRange) return part.scale;
+  const inherited=host*Math.sqrt(basis[0]**2+basis[1]**2+basis[2]**2);
+  if (!(inherited>0)) return part.scale;
+  const [min,max]=part.scaleRange, total=part.scale*inherited;
+  return total>max ? max/inherited : total<min ? min/inherited : part.scale;
+}

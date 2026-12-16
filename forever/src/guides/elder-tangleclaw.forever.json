@@ -1,0 +1,549 @@
+{
+  "version": 3,
+  "map": 3052,
+  "encounter": 3486,
+  "name": "Keep the tank alive through four totems",
+  "layers": [
+    {
+      "name": "Leave gaps for Chain Lightning",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            418,
+            -30,
+            639.3175659179688
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "spell": 1302131,
+          "stamp": 136015,
+          "anchor": {
+            "kind": "boss",
+            "entry": 259904
+          }
+        },
+        {
+          "point": [
+            415,
+            -23,
+            639.3175659179688
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "radius": 5,
+          "ink": "mint",
+          "roughness": 2,
+          "stroke": 2,
+          "fill": "clear",
+          "anchor": {
+            "kind": "density"
+          }
+        },
+        {
+          "point": [
+            414,
+            -35,
+            639.3175659179688
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Spread",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                425.7,
+                -33.46,
+                639.3175659179688
+              ],
+              [
+                429,
+                -27.3,
+                639.3175659179688
+              ],
+              [
+                423.9,
+                -21.98,
+                639.3175659179688
+              ],
+              [
+                412.5,
+                -21,
+                639.317596826834
+              ],
+              [
+                400.35,
+                -24.22,
+                639.3178242470511
+              ],
+              [
+                399,
+                -30.66,
+                639.317654441424
+              ],
+              [
+                405.15,
+                -33.88,
+                639.317464222762
+              ]
+            ]
+          },
+          "ink": "violet",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        }
+      ],
+      "rule": {
+        "title": "Chain Lightning",
+        "trigger": {
+          "kind": "cast",
+          "subject": {
+            "kind": "boss",
+            "entry": 259904
+          },
+          "spell": 1302131
+        },
+        "lead": 3000
+      }
+    },
+    {
+      "name": "Stop the Wind stacks",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            413,
+            -32,
+            639.3175659179688
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Wind",
+          "radius": 3,
+          "ink": "coral",
+          "roughness": 2,
+          "stroke": 2,
+          "fill": "clear",
+          "replay": "adds"
+        },
+        {
+          "point": [
+            418,
+            -30,
+            639.3175659179688
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Tank",
+          "marker": 8,
+          "anchor": {
+            "kind": "boss",
+            "entry": 259904
+          }
+        }
+      ],
+      "rule": {
+        "title": "Stop the Wind stacks",
+        "trigger": {
+          "kind": "add",
+          "entry": 267489
+        }
+      }
+    },
+    {
+      "name": "Collect the Rumblers",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            423,
+            -37,
+            639.3175659179688
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "radius": 2,
+          "ink": "gold",
+          "roughness": 2,
+          "stroke": 2,
+          "fill": "clear",
+          "replay": "adds"
+        },
+        {
+          "point": [
+            419,
+            -30,
+            639.3175659179688
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Gather here",
+          "marker": 8,
+          "anchor": {
+            "kind": "boss",
+            "entry": 259904
+          }
+        }
+      ],
+      "rule": {
+        "title": "Collect the Rumblers",
+        "trigger": {
+          "kind": "add",
+          "entry": 267629
+        }
+      }
+    },
+    {
+      "name": "Break Crushing Waters",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            415,
+            -34,
+            639.3175659179688
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "spell": 1301177,
+          "stamp": 132852,
+          "anchor": {
+            "kind": "affected",
+            "timer": true
+          }
+        },
+        {
+          "point": [
+            425,
+            -34,
+            639.3175659179688
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Tangleclaw",
+          "marker": 8,
+          "anchor": {
+            "kind": "boss",
+            "entry": 259904
+          }
+        }
+      ],
+      "rule": {
+        "title": "Crushing Waters",
+        "trigger": {
+          "kind": "debuff",
+          "subject": {
+            "kind": "raid"
+          },
+          "spell": 1301177
+        }
+      }
+    },
+    {
+      "name": "Burn Fire first at 30%",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            430,
+            -41,
+            639.3175659179688
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "spell": 1302496,
+          "stamp": 538574,
+          "anchor": {
+            "kind": "boss",
+            "entry": 259904
+          }
+        },
+        {
+          "point": [
+            432,
+            -35,
+            639.3175659179688
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "radius": 5,
+          "ink": "mint",
+          "roughness": 2,
+          "stroke": 2,
+          "fill": "clear",
+          "replay": "groups"
+        }
+      ],
+      "rule": {
+        "title": "Totemic Resurgence",
+        "trigger": {
+          "kind": "release",
+          "subject": {
+            "kind": "boss",
+            "entry": 259904
+          },
+          "spell": 1302496,
+          "duration": 4200
+        },
+        "lead": 2200,
+        "tail": 15000
+      }
+    },
+    {
+      "name": "1 Fire",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            423,
+            -40,
+            639.3175659179688
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "1 Fire",
+          "radius": 3,
+          "ink": "coral",
+          "roughness": 2,
+          "stroke": 2,
+          "fill": "clear",
+          "replay": "adds"
+        }
+      ],
+      "rule": {
+        "title": "1 Fire",
+        "trigger": {
+          "kind": "add",
+          "entry": 267487
+        }
+      }
+    },
+    {
+      "name": "2 Water",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            430,
+            -26,
+            639.3175659179688
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "2 Water",
+          "radius": 3,
+          "ink": "violet",
+          "roughness": 2,
+          "stroke": 2,
+          "fill": "clear",
+          "replay": "adds"
+        }
+      ],
+      "rule": {
+        "title": "2 Water",
+        "trigger": {
+          "kind": "add",
+          "entry": 267488
+        }
+      }
+    },
+    {
+      "name": "3 Wind",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            433,
+            -37,
+            639.3175659179688
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "3 Wind",
+          "radius": 3,
+          "ink": "gold",
+          "roughness": 2,
+          "stroke": 2,
+          "fill": "clear",
+          "replay": "adds"
+        }
+      ],
+      "rule": {
+        "title": "3 Wind",
+        "trigger": {
+          "kind": "add",
+          "entry": 267489
+        }
+      }
+    },
+    {
+      "name": "4 Earth",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            419,
+            -30,
+            639.3175659179688
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "4 Earth",
+          "radius": 3,
+          "ink": "mint",
+          "roughness": 2,
+          "stroke": 2,
+          "fill": "clear",
+          "replay": "adds"
+        }
+      ],
+      "rule": {
+        "title": "4 Earth",
+        "trigger": {
+          "kind": "add",
+          "entry": 267484
+        }
+      }
+    }
+  ],
+  "steps": [
+    {
+      "title": "Leave gaps for Chain Lightning",
+      "instruction": "Spread roughly five yards apart to limit jumps. Stay close enough to switch to totems immediately when they appear.",
+      "cue": 0,
+      "layers": [
+        0
+      ],
+      "frame": {
+        "eye": [
+          421,
+          -65.68,
+          725.3175659179688
+        ],
+        "aim": [
+          421,
+          -33,
+          639.3175659179688
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "883c2f615aba7f5b4406466fc96061b319f012737961429bcab6fab8a5bc6d9f",
+        "fight": 9
+      }
+    },
+    {
+      "title": "Stop the Wind stacks",
+      "instruction": "Single-target Wind to stop the boss gaining attack speed. Use a tank cooldown if the stacks climb while Fire is still up.",
+      "cue": 1,
+      "layers": [
+        1
+      ],
+      "frame": {
+        "eye": [
+          421,
+          -65.68,
+          725.3175659179688
+        ],
+        "aim": [
+          421,
+          -33,
+          639.3175659179688
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "883c2f615aba7f5b4406466fc96061b319f012737961429bcab6fab8a5bc6d9f",
+        "fight": 9
+      }
+    },
+    {
+      "title": "Collect the Rumblers",
+      "instruction": "Pick up the small adds before they reach healers. Cleave them on the boss and finish Earth once the urgent totems are down.",
+      "cue": 2,
+      "layers": [
+        2
+      ],
+      "frame": {
+        "eye": [
+          421,
+          -65.68,
+          725.3175659179688
+        ],
+        "aim": [
+          421,
+          -33,
+          639.3175659179688
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "883c2f615aba7f5b4406466fc96061b319f012737961429bcab6fab8a5bc6d9f",
+        "fight": 9
+      }
+    },
+    {
+      "title": "Break Crushing Waters",
+      "instruction": "Free the trapped player immediately if a healer is caught. Kill Water to prevent another prison.",
+      "cue": 3,
+      "layers": [
+        3
+      ],
+      "frame": {
+        "eye": [
+          421,
+          -65.68,
+          725.3175659179688
+        ],
+        "aim": [
+          421,
+          -33,
+          639.3175659179688
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "883c2f615aba7f5b4406466fc96061b319f012737961429bcab6fab8a5bc6d9f",
+        "fight": 9
+      }
+    },
+    {
+      "title": "Burn Fire first at 30%",
+      "instruction": "Use cooldowns on Fire to stop raid damage. Free trapped healers, then kill Water while the tank covers Wind with a defensive. Finish Earth last.",
+      "cue": 4,
+      "layers": [
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "frame": {
+        "eye": [
+          421,
+          -65.68,
+          725.3175659179688
+        ],
+        "aim": [
+          421,
+          -33,
+          639.3175659179688
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "883c2f615aba7f5b4406466fc96061b319f012737961429bcab6fab8a5bc6d9f",
+        "fight": 9
+      }
+    }
+  ]
+}

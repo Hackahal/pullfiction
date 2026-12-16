@@ -1,0 +1,659 @@
+{
+  "version": 3,
+  "map": 2981,
+  "encounter": 3339,
+  "name": "Time-Lost Battalion",
+  "layers": [
+    {
+      "name": "Chaos Brand",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -5043.21387703073,
+            4202.446856140167,
+            1144.3781255152428
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Chaos Brand",
+          "spell": 1290793,
+          "stamp": 1344647,
+          "anchor": {
+            "kind": "affected"
+          }
+        },
+        {
+          "point": [
+            -5047.291546933643,
+            4204.971127984827,
+            1144.2965121334948
+          ],
+          "roughness": 2,
+          "curved": true,
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "shape": {
+            "kind": "route",
+            "points": [
+              [
+                -5038.068245962769,
+                4203.320642547934,
+                1145.01680664521
+              ],
+              [
+                -5030.883779943351,
+                4199.922584295507,
+                1145.8983844803665
+              ],
+              [
+                -5022.631352758885,
+                4191.573069732401,
+                1144.6318292518376
+              ]
+            ]
+          },
+          "ink": "gold",
+          "replay": "paths"
+        }
+      ],
+      "rule": {
+        "trigger": {
+          "kind": "debuff",
+          "subject": {
+            "kind": "raid"
+          },
+          "spell": 1290793
+        },
+        "title": "Chaos Brand"
+      }
+    },
+    {
+      "name": "Fel Kindling",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -5053.105115096894,
+            4181.489102060224,
+            1144.2958984375
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Fel Kindling",
+          "spell": 1290729,
+          "stamp": 135802,
+          "radius": 5,
+          "anchor": {
+            "kind": "affected",
+            "range": true
+          }
+        }
+      ],
+      "rule": {
+        "trigger": {
+          "kind": "debuff",
+          "subject": {
+            "kind": "raid"
+          },
+          "spell": 1290729
+        },
+        "title": "Fel Kindling"
+      }
+    },
+    {
+      "name": "Metamorphosis",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -5018.095616893343,
+            4165.815735246169,
+            1144.2958984375
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Metamorphosis",
+          "spell": 1291019,
+          "stamp": 136200,
+          "anchor": {
+            "kind": "boss",
+            "entry": 250081
+          }
+        },
+        {
+          "point": [
+            -5036.978302344148,
+            4166.920932789327,
+            1144.3006656979092
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Raid density",
+          "anchor": {
+            "kind": "density"
+          },
+          "radius": 10
+        }
+      ],
+      "rule": {
+        "trigger": {
+          "kind": "buff",
+          "subject": {
+            "kind": "boss",
+            "entry": 250081
+          },
+          "spell": 1291019
+        },
+        "title": "Metamorphosis"
+      }
+    },
+    {
+      "name": "Boulder Toss",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -5021.028571428572,
+            4145.061776710684,
+            1144.2958984375
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "to": [
+            -5046.863078595091,
+            4170.133239361736,
+            1144.0994864321888
+          ],
+          "ink": "coral",
+          "replay": "facing"
+        }
+      ],
+      "rule": {
+        "trigger": {
+          "kind": "cast",
+          "subject": {
+            "kind": "boss",
+            "entry": 250080
+          },
+          "spell": 1291080
+        },
+        "title": "Boulder Toss"
+      }
+    },
+    {
+      "name": "Decurse",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -5016.382713085234,
+            4153.705234093637,
+            1144.2958984375
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Curse of the Mountain",
+          "spell": 1313152,
+          "stamp": 136100,
+          "anchor": {
+            "kind": "affected"
+          }
+        }
+      ],
+      "rule": {
+        "trigger": {
+          "kind": "debuff",
+          "subject": {
+            "kind": "raid"
+          },
+          "spell": 1313152
+        },
+        "title": "Curse of the Mountain"
+      }
+    },
+    {
+      "name": "Arcane Bloom",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -5033.129411764707,
+            4156.406314525811,
+            1144.5176488170857
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Arcane Bloom",
+          "spell": 1313330,
+          "stamp": 1033906,
+          "radius": 10,
+          "anchor": {
+            "kind": "affected",
+            "range": true
+          }
+        },
+        {
+          "point": [
+            -5033.129411764707,
+            4156.406314525811,
+            1144.5176488170857
+          ],
+          "roughness": 2,
+          "curved": true,
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "shape": {
+            "kind": "route",
+            "points": [
+              [
+                -5038.207442977191,
+                4161.484345738295,
+                1144.7161192526369
+              ],
+              [
+                -5042.853301320529,
+                4168.831284513805,
+                1144.3247112214399
+              ],
+              [
+                -5046.418727490996,
+                4177.474741896759,
+                1144.2789396810122
+              ]
+            ]
+          },
+          "ink": "gold",
+          "replay": "paths"
+        }
+      ],
+      "rule": {
+        "trigger": {
+          "kind": "debuff",
+          "subject": {
+            "kind": "raid"
+          },
+          "spell": 1313330
+        },
+        "title": "Arcane Bloom"
+      }
+    },
+    {
+      "name": "Prismatic Aegis",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -5026.646818727491,
+            4137.066578631452,
+            1144.365247642838
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Prismatic Aegis",
+          "spell": 1291148,
+          "stamp": 135733,
+          "anchor": {
+            "kind": "boss",
+            "entry": 261790
+          }
+        }
+      ],
+      "rule": {
+        "trigger": {
+          "kind": "buff",
+          "subject": {
+            "kind": "boss",
+            "entry": 261790
+          },
+          "spell": 1291148
+        },
+        "title": "Prismatic Aegis"
+      }
+    },
+    {
+      "name": "Finish Vaelorian",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -5046.764417767107,
+            4120.8604801920765,
+            1144.2961988155726
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Finish Vaelorian",
+          "creature": 250081,
+          "anchor": {
+            "kind": "boss",
+            "entry": 250081
+          }
+        }
+      ],
+      "rule": {
+        "trigger": {
+          "kind": "health",
+          "entry": 250081,
+          "from": 10,
+          "to": 1
+        },
+        "title": "Boss health",
+        "tail": 0
+      }
+    },
+    {
+      "name": "First handoff",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -5020.812484993998,
+            4145.061776710684,
+            1144.2958984375
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Push to 40%",
+          "creature": 250080,
+          "anchor": {
+            "kind": "boss",
+            "entry": 250080
+          }
+        },
+        {
+          "point": [
+            -5036.478751500601,
+            4147.222641056423,
+            1145.2793308807836
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Pick up Astraea",
+          "creature": 261790,
+          "anchor": {
+            "kind": "boss",
+            "entry": 261790
+          }
+        }
+      ],
+      "rule": {
+        "trigger": {
+          "kind": "health",
+          "entry": 250080,
+          "from": 50,
+          "to": 40
+        },
+        "title": "Boss health"
+      }
+    },
+    {
+      "name": "Astraea pickup",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -5040.044177671069,
+            4156.946530612245,
+            1145.373258832533
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Pick up Astraea",
+          "creature": 261790,
+          "anchor": {
+            "kind": "boss",
+            "entry": 261790
+          }
+        }
+      ],
+      "rule": {
+        "trigger": {
+          "kind": "health",
+          "entry": 250080,
+          "from": 40,
+          "to": 1
+        },
+        "title": "Boss health",
+        "until": {
+          "title": "Arcane Bloom",
+          "trigger": {
+            "kind": "release",
+            "subject": {
+              "kind": "boss",
+              "entry": 261790
+            },
+            "spell": 1313321,
+            "duration": 5000
+          }
+        }
+      }
+    },
+    {
+      "name": "Final pickup",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -5038.012917166867,
+            4129.50393757503,
+            1144.485741880916
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Pick up Basaltus",
+          "creature": 250080,
+          "anchor": {
+            "kind": "boss",
+            "entry": 250080
+          }
+        }
+      ],
+      "rule": {
+        "trigger": {
+          "kind": "health",
+          "entry": 250081,
+          "from": 10,
+          "to": 1
+        },
+        "title": "Boss health",
+        "tail": 6000
+      }
+    }
+  ],
+  "steps": [
+    {
+      "title": "Take Chaos Brand around the edge",
+      "instruction": "Tank, keep moving along the outside. Leave Fel Fire behind you so melee can follow on the inside.",
+      "layers": [
+        0
+      ],
+      "cue": 0,
+      "example": {
+        "recording": "d250ce8a8327910411ed7b728a14053c0bdb6bf8557b6447ee8b98071e74cce2",
+        "fight": 12,
+        "wave": 1
+      },
+      "frame": {
+        "eye": [
+          -5140.055292762707,
+          4200.66,
+          1256.4087464079344
+        ],
+        "aim": [
+          -5045.88,
+          4200.66,
+          1146.2960964084625
+        ]
+      }
+    },
+    {
+      "title": "Dispel Fel Kindling immediately",
+      "instruction": "Stay 5 yards apart and dispel every marked player. Each tick also burns nearby allies.",
+      "layers": [
+        1
+      ],
+      "cue": 1,
+      "example": {
+        "recording": "d250ce8a8327910411ed7b728a14053c0bdb6bf8557b6447ee8b98071e74cce2",
+        "fight": 12,
+        "wave": 1
+      },
+      "frame": {
+        "eye": [
+          -5146.9616189268845,
+          4178.651840623494,
+          1256.4087464079346
+        ],
+        "aim": [
+          -5052.786326164178,
+          4178.651840623494,
+          1146.2960964084627
+        ]
+      }
+    },
+    {
+      "title": "Spread for Metamorphosis",
+      "instruction": "Each missile hits everyone within 10 yards. Spread out to limit splash. Taunt Vaelorian as he changes back and drops threat.",
+      "layers": [
+        2
+      ],
+      "cue": 2,
+      "frame": {
+        "eye": [
+          -5135.819412715348,
+          4174.0476231807115,
+          1256.4087464079346
+        ],
+        "aim": [
+          -5041.644119952642,
+          4174.0476231807115,
+          1146.2960964084627
+        ]
+      }
+    },
+    {
+      "title": "Decurse and sidestep the boulder",
+      "instruction": "Clear Curse of the Mountain so rooted players can move. Step out of the throw’s path before Basaltus releases it.",
+      "layers": [
+        3,
+        4
+      ],
+      "cue": 3,
+      "example": {
+        "recording": "d250ce8a8327910411ed7b728a14053c0bdb6bf8557b6447ee8b98071e74cce2",
+        "fight": 12,
+        "wave": 2
+      },
+      "frame": {
+        "eye": [
+          -5132.13603876112,
+          4153.973235130172,
+          1256.4087464079341
+        ],
+        "aim": [
+          -5037.960745998414,
+          4153.973235130172,
+          1146.2960964084623
+        ]
+      }
+    },
+    {
+      "title": "Push Basaltus to 40%",
+      "instruction": "At 50%, the free tank takes Astraea. Stay on Basaltus until he retreats at 40% to shorten the overlap.",
+      "layers": [
+        8,
+        9
+      ],
+      "cue": 8,
+      "through": 9,
+      "frame": {
+        "eye": [
+          -5132.13603876112,
+          4153.973235130172,
+          1256.4087464079341
+        ],
+        "aim": [
+          -5037.960745998414,
+          4153.973235130172,
+          1146.2960964084623
+        ]
+      }
+    },
+    {
+      "title": "Take Arcane Bloom 10 yards out",
+      "instruction": "Wait to dispel until the carrier is clear. Even an early dispel triggers the blast and knocks nearby players into the air.",
+      "layers": [
+        5
+      ],
+      "cue": 5,
+      "example": {
+        "recording": "d250ce8a8327910411ed7b728a14053c0bdb6bf8557b6447ee8b98071e74cce2",
+        "fight": 12,
+        "wave": 2
+      },
+      "frame": {
+        "eye": [
+          -5132.13603876112,
+          4153.973235130172,
+          1256.4087464079341
+        ],
+        "aim": [
+          -5037.960745998414,
+          4153.973235130172,
+          1146.2960964084623
+        ]
+      }
+    },
+    {
+      "title": "Break Prismatic Aegis",
+      "instruction": "Burn through Astraea’s shield while dodging the orbs. The longer it holds, the more damage the raid takes.",
+      "layers": [
+        6
+      ],
+      "cue": 6,
+      "example": {
+        "recording": "d250ce8a8327910411ed7b728a14053c0bdb6bf8557b6447ee8b98071e74cce2",
+        "fight": 12,
+        "wave": 1
+      },
+      "frame": {
+        "eye": [
+          -5132.13603876112,
+          4153.973235130172,
+          1256.4087464079341
+        ],
+        "aim": [
+          -5037.960745998414,
+          4153.973235130172,
+          1146.2960964084623
+        ]
+      }
+    },
+    {
+      "title": "Finish each boss on the return",
+      "instruction": "At 10%, the free tank takes the next boss. Finish Vaelorian, then Basaltus, then Astraea to minimize the overlap.",
+      "layers": [
+        7,
+        10
+      ],
+      "cue": 7,
+      "through": 10,
+      "frame": {
+        "eye": [
+          -5132.13603876112,
+          4153.973235130172,
+          1256.4087464079341
+        ],
+        "aim": [
+          -5037.960745998414,
+          4153.973235130172,
+          1146.2960964084623
+        ]
+      }
+    }
+  ]
+}

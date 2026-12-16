@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0c1118">
+<meta name="description" content="Watch WoW Forever boss mechanics in 3D, replay Warcraft Logs from any angle and draw a plan for your raid. Explore 22 boss showcases without signing in.">
+<title>Pull Fiction · WoW Forever raid logs and plans</title>
+<link rel="stylesheet" href="/library.css">
+<link rel="preload" href="/summit.svg" as="image">
+<link rel="preload" href="/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+</head>
+<body>
+<header><nav class="wrap" aria-label="Main"></nav></header>
+<main><p class="wrap message" role="status">Opening the raid library…</p></main>
+<dialog aria-label="Search"><form id="lookup"></form><section id="matches"></section></dialog>
+<dialog id="connectGate" aria-labelledby="gateTitle" aria-describedby="gateCopy">
+  <div class="gateArt"><button type="button" aria-label="Close"></button></div>
+  <div class="gateBody">
+    <h2 id="gateTitle">Connect Warcraft Logs</h2>
+    <p id="gateCopy">Warcraft Logs provides the combat logs and rankings you see in Pull Fiction. Connect your account to browse reports, compare players and replay fights in 3D.</p>
+    <p role="alert" hidden></p>
+    <button class="gold" type="button" autofocus>Connect WCL</button>
+    <small>Your connection lasts for this tab.</small>
+  </div>
+</dialog>
+<div id="notice" role="status" hidden></div>
+<script type="module" src="/library.js"></script>
+</body></html>

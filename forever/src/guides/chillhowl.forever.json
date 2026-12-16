@@ -1,0 +1,623 @@
+{
+  "version": 3,
+  "map": 3052,
+  "encounter": 3491,
+  "name": "Bait the snow and rotate along the wall",
+  "layers": [
+    {
+      "name": "Leave the center clear",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            827,
+            208,
+            595.3283271298939
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Tank here",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                833.24,
+                209.32,
+                595.1617318025827
+              ],
+              [
+                835,
+                214.6,
+                594.9525165091653
+              ],
+              [
+                832.28,
+                219.16,
+                595.0171306576209
+              ],
+              [
+                826.2,
+                220,
+                595.1387709951667
+              ],
+              [
+                819.72,
+                217.24,
+                595.1863453368377
+              ],
+              [
+                819,
+                211.72,
+                595.0333578712291
+              ],
+              [
+                822.28,
+                208.96,
+                595.2471052593337
+              ]
+            ]
+          },
+          "ink": "gold",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        },
+        {
+          "point": [
+            826,
+            219,
+            595.1400486342251
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Melee",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                832.24,
+                219.88,
+                595.0235060773783
+              ],
+              [
+                834,
+                223.4,
+                595.0146675703263
+              ],
+              [
+                831.28,
+                226.44,
+                595.0771175168778
+              ],
+              [
+                825.2,
+                227,
+                595.1636411184378
+              ],
+              [
+                818.72,
+                225.16,
+                595.2334631146695
+              ],
+              [
+                818,
+                221.48,
+                595.2091995579425
+              ],
+              [
+                821.28,
+                219.64,
+                595.2043513281976
+              ]
+            ]
+          },
+          "ink": "mint",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        },
+        {
+          "point": [
+            823,
+            230,
+            595.1992573973887
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Spread",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                837.04,
+                232.2,
+                595.5556488039496
+              ],
+              [
+                841,
+                241,
+                596.3558208301403
+              ],
+              [
+                834.88,
+                248.6,
+                596.2351285439896
+              ],
+              [
+                821.2,
+                250,
+                595.8718425758138
+              ],
+              [
+                806.62,
+                245.4,
+                595.5576185525069
+              ],
+              [
+                805,
+                236.2,
+                595.4504917138022
+              ],
+              [
+                812.38,
+                231.6,
+                595.2954053097889
+              ]
+            ]
+          },
+          "ink": "violet",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        },
+        {
+          "point": [
+            806,
+            235,
+            595.4192613532815
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "to": [
+            824,
+            217,
+            595.165146310128
+          ],
+          "ink": "mint",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 3
+        }
+      ],
+      "rule": {
+        "title": "Leave the center clear",
+        "trigger": {
+          "kind": "health",
+          "entry": 259867,
+          "from": 100,
+          "to": 92
+        }
+      }
+    },
+    {
+      "name": "Spread for Upheaval",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            825,
+            235,
+            595.4276852615545
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "radius": 5,
+          "ink": "mint",
+          "roughness": 2,
+          "stroke": 2,
+          "fill": "clear",
+          "anchor": {
+            "kind": "density"
+          }
+        },
+        {
+          "point": [
+            827,
+            214,
+            595.1299933417167
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "spell": 1302987,
+          "stamp": 135855,
+          "anchor": {
+            "kind": "boss",
+            "entry": 259867
+          }
+        }
+      ],
+      "rule": {
+        "title": "Stalagmite Upheaval",
+        "trigger": {
+          "kind": "release",
+          "subject": {
+            "kind": "boss",
+            "entry": 259867
+          },
+          "spell": 1302987,
+          "duration": 4200
+        }
+      }
+    },
+    {
+      "name": "Dodge Snowlder Toss",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            827,
+            214,
+            595.1299933417167
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "spell": 1302770,
+          "stamp": 132387,
+          "anchor": {
+            "kind": "boss",
+            "entry": 259867
+          }
+        },
+        {
+          "point": [
+            832,
+            237,
+            595.6155000772034
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "radius": 5,
+          "ink": "mint",
+          "roughness": 2,
+          "stroke": 2,
+          "fill": "clear",
+          "anchor": {
+            "kind": "density"
+          }
+        }
+      ],
+      "rule": {
+        "title": "Snowlder Toss",
+        "trigger": {
+          "kind": "cast",
+          "subject": {
+            "kind": "boss",
+            "entry": 259867
+          },
+          "spell": 1302770
+        },
+        "tail": 2200
+      }
+    },
+    {
+      "name": "Run against the pull",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            827,
+            214,
+            595.1299933417167
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Get out",
+          "spell": 1302882,
+          "stamp": 136213,
+          "anchor": {
+            "kind": "boss",
+            "entry": 259867
+          },
+          "radius": 20,
+          "ink": "coral",
+          "fill": "hatch"
+        },
+        {
+          "point": [
+            822,
+            224,
+            595.2041054320154
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "to": [
+            809,
+            239,
+            595.4602018014147
+          ],
+          "ink": "mint",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 3
+        },
+        {
+          "point": [
+            829,
+            226,
+            595.1085627630306
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "to": [
+            829,
+            244,
+            595.857064392761
+          ],
+          "ink": "mint",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 3
+        }
+      ],
+      "rule": {
+        "title": "Frigid Squall",
+        "trigger": {
+          "kind": "buff",
+          "subject": {
+            "kind": "boss",
+            "entry": 259867
+          },
+          "spell": 1302882
+        }
+      }
+    },
+    {
+      "name": "Rotate after Smash",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            827,
+            214,
+            595.1299933417167
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "spell": 1304936,
+          "stamp": 458718,
+          "anchor": {
+            "kind": "boss",
+            "entry": 259867
+          },
+          "radius": 20,
+          "ink": "coral",
+          "fill": "clear"
+        },
+        {
+          "point": [
+            821,
+            214,
+            595.1222433807332
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Relocate",
+          "to": [
+            798,
+            213,
+            594.9007055797832
+          ],
+          "ink": "mint",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 3
+        },
+        {
+          "point": [
+            798,
+            208,
+            594.7868748001107
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Next tank spot",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                803.46,
+                209.1,
+                594.7669155885591
+              ],
+              [
+                805,
+                213.5,
+                594.9343706274624
+              ],
+              [
+                802.62,
+                217.3,
+                595.0644169327172
+              ],
+              [
+                797.3,
+                218,
+                595.0818229070546
+              ],
+              [
+                791.63,
+                215.7,
+                595.049565659837
+              ],
+              [
+                791,
+                211.1,
+                595.0082945741982
+              ],
+              [
+                793.87,
+                208.8,
+                594.9613561750111
+              ]
+            ]
+          },
+          "ink": "gold",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        }
+      ],
+      "rule": {
+        "title": "Furious Smash",
+        "trigger": {
+          "kind": "cast",
+          "subject": {
+            "kind": "boss",
+            "entry": 259867
+          },
+          "spell": 1304936
+        },
+        "tail": 6000
+      }
+    }
+  ],
+  "steps": [
+    {
+      "title": "Leave the center clear",
+      "instruction": "Take Chillhowl to the wall. Keep ranged and healers spread toward the middle and leave the far end of the wall free for the next pull.",
+      "cue": 0,
+      "layers": [
+        0
+      ],
+      "frame": {
+        "eye": [
+          812,
+          181.26,
+          718.237629853493
+        ],
+        "aim": [
+          812,
+          228,
+          595.237629853493
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "c87bb9a62868186b7edc64582286a400aa2ad3220b9f1b4c3a2acfeb5e664d30",
+        "fight": 24
+      }
+    },
+    {
+      "title": "Spread for Upheaval",
+      "instruction": "Stay at least five yards apart. A stalagmite under one player should not splash a second player.",
+      "cue": 1,
+      "layers": [
+        1
+      ],
+      "frame": {
+        "eye": [
+          828,
+          188,
+          654
+        ],
+        "aim": [
+          828,
+          227,
+          596
+        ]
+      },
+      "example": {
+        "wave": 3,
+        "recording": "c87bb9a62868186b7edc64582286a400aa2ad3220b9f1b4c3a2acfeb5e664d30",
+        "fight": 24
+      }
+    },
+    {
+      "title": "Dodge Snowlder Toss",
+      "instruction": "Step at least five yards from the targeted spot before the snowball lands. Re-establish spacing after impact.",
+      "cue": 2,
+      "layers": [
+        2
+      ],
+      "frame": {
+        "eye": [
+          812,
+          181.26,
+          718.237629853493
+        ],
+        "aim": [
+          812,
+          228,
+          595.237629853493
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "c87bb9a62868186b7edc64582286a400aa2ad3220b9f1b4c3a2acfeb5e664d30",
+        "fight": 24
+      }
+    },
+    {
+      "title": "Run against the pull",
+      "instruction": "Move away as soon as the squall starts. Be more than 20 yards out by the end so you avoid the smash that follows.",
+      "cue": 3,
+      "layers": [
+        3
+      ],
+      "frame": {
+        "eye": [
+          812,
+          181.26,
+          718.237629853493
+        ],
+        "aim": [
+          812,
+          228,
+          595.237629853493
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "c87bb9a62868186b7edc64582286a400aa2ad3220b9f1b4c3a2acfeb5e664d30",
+        "fight": 24
+      }
+    },
+    {
+      "title": "Rotate after Smash",
+      "instruction": "Wait for the impact before coming back in. Take the boss along the wall so the frozen patch stays behind and the center remains usable.",
+      "cue": 4,
+      "layers": [
+        4
+      ],
+      "frame": {
+        "eye": [
+          812,
+          181.26,
+          718.237629853493
+        ],
+        "aim": [
+          812,
+          228,
+          595.237629853493
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "c87bb9a62868186b7edc64582286a400aa2ad3220b9f1b4c3a2acfeb5e664d30",
+        "fight": 24
+      }
+    }
+  ]
+}

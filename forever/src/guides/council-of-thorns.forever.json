@@ -1,0 +1,935 @@
+{
+  "version": 3,
+  "map": 2981,
+  "encounter": 3347,
+  "name": "Separate the council and cleave the treants",
+  "layers": [
+    {
+      "name": "Split the four auras",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -5074,
+            5028,
+            1042.1669108763247
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Starsong",
+          "marker": 3,
+          "anchor": {
+            "kind": "boss",
+            "entry": 250083
+          }
+        },
+        {
+          "point": [
+            -5047,
+            5039,
+            1042.1018133939244
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Mave",
+          "marker": 6,
+          "anchor": {
+            "kind": "boss",
+            "entry": 250085
+          }
+        },
+        {
+          "point": [
+            -5022,
+            5022,
+            1042.1669006347656
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Baelin",
+          "marker": 4,
+          "anchor": {
+            "kind": "boss",
+            "entry": 250084
+          }
+        },
+        {
+          "point": [
+            -5035,
+            4997,
+            1042.280494639057
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Sendariel",
+          "marker": 8,
+          "anchor": {
+            "kind": "boss",
+            "entry": 250082
+          }
+        },
+        {
+          "point": [
+            -5074,
+            5022,
+            1042.16690261446
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "West",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                -5068.54,
+                5023.32,
+                1042.166900815722
+              ],
+              [
+                -5067,
+                5028.6,
+                1042.1669109166291
+              ],
+              [
+                -5069.38,
+                5033.16,
+                1042.1669158935547
+              ],
+              [
+                -5074.7,
+                5034,
+                1042.1669158935547
+              ],
+              [
+                -5080.37,
+                5031.24,
+                1042.166915359207
+              ],
+              [
+                -5081,
+                5025.72,
+                1042.1669089300344
+              ],
+              [
+                -5078.13,
+                5022.96,
+                1042.1669052286138
+              ]
+            ]
+          },
+          "ink": "violet",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        },
+        {
+          "point": [
+            -5047,
+            5033,
+            1042.1474567008243
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "North",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                -5042.32,
+                5034.32,
+                1042.1669006347656
+              ],
+              [
+                -5041,
+                5039.6,
+                1042.0465083744652
+              ],
+              [
+                -5043.04,
+                5044.16,
+                1041.7098083496094
+              ],
+              [
+                -5047.6,
+                5045,
+                1041.6579488405478
+              ],
+              [
+                -5052.46,
+                5042.24,
+                1042.0655207295827
+              ],
+              [
+                -5053,
+                5036.72,
+                1042.159060587739
+              ],
+              [
+                -5050.54,
+                5033.96,
+                1042.163047189925
+              ]
+            ]
+          },
+          "ink": "gold",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        },
+        {
+          "point": [
+            -5022,
+            5016,
+            1042.1669119150104
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "East",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                -5017.32,
+                5017.32,
+                1042.1669158935547
+              ],
+              [
+                -5016,
+                5022.6,
+                1042.1669032024502
+              ],
+              [
+                -5018.04,
+                5027.16,
+                1042.1669006347656
+              ],
+              [
+                -5022.6,
+                5028,
+                1042.1669006347656
+              ],
+              [
+                -5027.46,
+                5025.24,
+                1042.1669006347656
+              ],
+              [
+                -5028,
+                5019.72,
+                1042.1669045489523
+              ],
+              [
+                -5025.54,
+                5016.96,
+                1042.1669067238267
+              ]
+            ]
+          },
+          "ink": "violet",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        },
+        {
+          "point": [
+            -5035,
+            4990,
+            1043.7407385199365
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Cleave",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                -5027.98,
+                4991.54,
+                1043.889066681518
+              ],
+              [
+                -5026,
+                4997.7,
+                1043.024726525518
+              ],
+              [
+                -5029.06,
+                5003.02,
+                1041.921643094485
+              ],
+              [
+                -5035.9,
+                5004,
+                1042.1669158935547
+              ],
+              [
+                -5043.19,
+                5000.78,
+                1042.1669084049406
+              ],
+              [
+                -5044,
+                4994.34,
+                1042.6354247690672
+              ],
+              [
+                -5040.31,
+                4991.12,
+                1043.3234426683275
+              ]
+            ]
+          },
+          "ink": "mint",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        },
+        {
+          "point": [
+            -5049,
+            5020,
+            1042.1669006347656
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "to": [
+            -5036,
+            4999,
+            1042.1781701631633
+          ],
+          "ink": "mint",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 3
+        },
+        {
+          "point": [
+            -5061,
+            5021,
+            1042.1669006347656
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "to": [
+            -5072,
+            5027,
+            1042.1669095233863
+          ],
+          "ink": "mint",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 3
+        },
+        {
+          "point": [
+            -5040,
+            5028,
+            1042.1669006347656
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "to": [
+            -5046,
+            5038,
+            1042.1498394423425
+          ],
+          "ink": "mint",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 3
+        },
+        {
+          "point": [
+            -5035,
+            5027,
+            1042.1669006347656
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "to": [
+            -5023,
+            5022,
+            1042.1669006347656
+          ],
+          "ink": "mint",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 3
+        }
+      ],
+      "rule": {
+        "title": "Split the four auras",
+        "trigger": {
+          "kind": "health",
+          "entry": 250082,
+          "from": 100,
+          "to": 96
+        }
+      }
+    },
+    {
+      "name": "Keep Starsong at range",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -5078,
+            5023,
+            1042.1669052126247
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "spell": 1280468,
+          "stamp": 136096,
+          "anchor": {
+            "kind": "affected",
+            "timer": true
+          }
+        },
+        {
+          "point": [
+            -5074,
+            5028,
+            1042.1669108763247
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Starsong",
+          "marker": 3,
+          "anchor": {
+            "kind": "boss",
+            "entry": 250083
+          }
+        },
+        {
+          "point": [
+            -5078,
+            5040,
+            1041.7300186778943
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Ranged tank",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                -5070.2,
+                5041.32,
+                1042.1669158935547
+              ],
+              [
+                -5068,
+                5046.6,
+                1042.1669153994367
+              ],
+              [
+                -5071.4,
+                5051.16,
+                1041.9921100458646
+              ],
+              [
+                -5079,
+                5052,
+                1041.5710917411632
+              ],
+              [
+                -5087.1,
+                5049.24,
+                1041.950171213013
+              ],
+              [
+                -5088,
+                5043.72,
+                1042.1169241876985
+              ],
+              [
+                -5083.9,
+                5040.96,
+                1042.1668748114125
+              ]
+            ]
+          },
+          "ink": "gold",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        }
+      ],
+      "rule": {
+        "title": "Moonfire",
+        "trigger": {
+          "kind": "debuff",
+          "subject": {
+            "kind": "raid"
+          },
+          "spell": 1280468
+        }
+      }
+    },
+    {
+      "name": "Kick every Tranquility",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -5047,
+            5039,
+            1042.1018133939244
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "spell": 1280634,
+          "stamp": 136107,
+          "anchor": {
+            "kind": "boss",
+            "entry": 250085
+          }
+        },
+        {
+          "point": [
+            -5044,
+            5039,
+            1042.133161358484
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Kick",
+          "marker": 4,
+          "replay": "kick"
+        }
+      ],
+      "rule": {
+        "title": "Tranquility",
+        "trigger": {
+          "kind": "cast",
+          "subject": {
+            "kind": "boss",
+            "entry": 250085
+          },
+          "spell": 1280634
+        },
+        "lead": 1800,
+        "tail": 1200
+      }
+    },
+    {
+      "name": "Cleave treants on Sendariel",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -5035,
+            4997,
+            1042.280494639057
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Sendariel",
+          "marker": 8,
+          "anchor": {
+            "kind": "boss",
+            "entry": 250082
+          }
+        },
+        {
+          "point": [
+            -5032,
+            4998,
+            1042.206715499187
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "radius": 2.7,
+          "ink": "gold",
+          "roughness": 2,
+          "stroke": 2,
+          "fill": "clear",
+          "replay": "adds"
+        },
+        {
+          "point": [
+            -5035,
+            4989,
+            1044.0195817209997
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Cleave",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                -5028.76,
+                4990.54,
+                1044.079682269508
+              ],
+              [
+                -5027,
+                4996.7,
+                1043.0065982857323
+              ],
+              [
+                -5029.72,
+                5002.02,
+                1041.952182960508
+              ],
+              [
+                -5035.8,
+                5003,
+                1042.1669158935547
+              ],
+              [
+                -5042.28,
+                4999.78,
+                1042.1669117798208
+              ],
+              [
+                -5043,
+                4993.34,
+                1042.8430872995577
+              ],
+              [
+                -5039.72,
+                4990.12,
+                1043.5142271028185
+              ]
+            ]
+          },
+          "ink": "mint",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        }
+      ],
+      "rule": {
+        "title": "Cleave treants on Sendariel",
+        "trigger": {
+          "kind": "add",
+          "entry": 275929
+        }
+      }
+    },
+    {
+      "name": "Move together out of Hurricane",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -5035,
+            4997,
+            1042.280494639057
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "spell": 1289129,
+          "stamp": 136018,
+          "anchor": {
+            "kind": "boss",
+            "entry": 250082
+          }
+        },
+        {
+          "point": [
+            -5037,
+            4999,
+            1042.1584751695925
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Rotate",
+          "to": [
+            -5063,
+            4999,
+            1042.1540623761741
+          ],
+          "ink": "mint",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 3
+        },
+        {
+          "point": [
+            -5064,
+            4993,
+            1043.79352102918
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Next pocket",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                -5057.76,
+                4994.32,
+                1043.1187696401782
+              ],
+              [
+                -5056,
+                4999.6,
+                1042.1669068401472
+              ],
+              [
+                -5058.72,
+                5004.16,
+                1042.1669018449018
+              ],
+              [
+                -5064.8,
+                5005,
+                1042.1669006347656
+              ],
+              [
+                -5071.28,
+                5002.24,
+                1041.7402659517547
+              ],
+              [
+                -5072,
+                4996.72,
+                1042.5145304038865
+              ],
+              [
+                -5068.72,
+                4993.96,
+                1043.435604674103
+              ]
+            ]
+          },
+          "ink": "mint",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        }
+      ],
+      "rule": {
+        "title": "Hurricane",
+        "trigger": {
+          "kind": "cast",
+          "subject": {
+            "kind": "boss",
+            "entry": 250082
+          },
+          "spell": 1289129
+        },
+        "tail": 4500
+      }
+    },
+    {
+      "name": "Soothe Tiger's Fury",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -5022,
+            5022,
+            1042.1669006347656
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Tranq",
+          "spell": 1289238,
+          "stamp": 132242,
+          "anchor": {
+            "kind": "boss",
+            "entry": 250084
+          }
+        },
+        {
+          "point": [
+            -5022,
+            5022,
+            1042.1669006347656
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Tank",
+          "radius": 7,
+          "ink": "gold",
+          "roughness": 2,
+          "stroke": 2,
+          "fill": "clear"
+        }
+      ],
+      "rule": {
+        "title": "Tiger's Fury",
+        "trigger": {
+          "kind": "buff",
+          "subject": {
+            "kind": "boss",
+            "entry": 250084
+          },
+          "spell": 1289238
+        }
+      }
+    }
+  ],
+  "steps": [
+    {
+      "title": "Split the four auras",
+      "instruction": "Pull each boss into a separate pocket to limit overlapping buffs. Keep healers between their tank and the middle so they can reach both.",
+      "cue": 0,
+      "layers": [
+        0
+      ],
+      "frame": {
+        "eye": [
+          -5049,
+          4976.68,
+          1156.1669006347656
+        ],
+        "aim": [
+          -5049,
+          5020,
+          1042.1669006347656
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "e55e4c23d65d17257ff8432c37ab791b000387a4387448f0ab25ce0a027fffbe",
+        "fight": 62
+      }
+    },
+    {
+      "title": "Keep Starsong at range",
+      "instruction": "Keep the ranged tank on the outside and a dispeller within reach. Clear Moonfire promptly so the next spell does not land on top of its ticks.",
+      "cue": 1,
+      "layers": [
+        1
+      ],
+      "frame": {
+        "eye": [
+          -5049,
+          4976.68,
+          1156.1669006347656
+        ],
+        "aim": [
+          -5049,
+          5020,
+          1042.1669006347656
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "e55e4c23d65d17257ff8432c37ab791b000387a4387448f0ab25ce0a027fffbe",
+        "fight": 62
+      }
+    },
+    {
+      "title": "Kick every Tranquility",
+      "instruction": "Leave a kick rotation on Mave. Stop every heal to protect the damage already dealt to the shared health pool.",
+      "cue": 2,
+      "layers": [
+        2
+      ],
+      "frame": {
+        "eye": [
+          -5047,
+          5010.54,
+          1109.1447439090439
+        ],
+        "aim": [
+          -5047,
+          5036,
+          1042.1447439090439
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "e55e4c23d65d17257ff8432c37ab791b000387a4387448f0ab25ce0a027fffbe",
+        "fight": 62
+      }
+    },
+    {
+      "title": "Cleave treants on Sendariel",
+      "instruction": "Let the tank collect the wave first. Cleave the treants on Sendariel and save burst for overlapping waves so adds never reach the healers.",
+      "cue": 3,
+      "layers": [
+        3
+      ],
+      "frame": {
+        "eye": [
+          -5043,
+          4968.9,
+          1137.166908232358
+        ],
+        "aim": [
+          -5043,
+          5005,
+          1042.166908232358
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "e55e4c23d65d17257ff8432c37ab791b000387a4387448f0ab25ce0a027fffbe",
+        "fight": 62
+      }
+    },
+    {
+      "title": "Move together out of Hurricane",
+      "instruction": "Move the boss and melee out of the storm together. Stay on the same side of the room to keep the four auras separated.",
+      "cue": 4,
+      "layers": [
+        4
+      ],
+      "frame": {
+        "eye": [
+          -5048,
+          4967.2,
+          1152.1669012994203
+        ],
+        "aim": [
+          -5048,
+          5009,
+          1042.1669012994203
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "e55e4c23d65d17257ff8432c37ab791b000387a4387448f0ab25ce0a027fffbe",
+        "fight": 62
+      }
+    },
+    {
+      "title": "Soothe Tiger's Fury",
+      "instruction": "Keep a hunter assigned to Baelin. Remove Tiger's Fury with Tranquilizing Shot to cut the damage on his tank.",
+      "cue": 5,
+      "layers": [
+        5
+      ],
+      "frame": {
+        "eye": [
+          -5032,
+          4991.36,
+          1120.1669050786577
+        ],
+        "aim": [
+          -5032,
+          5021,
+          1042.1669050786577
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "e55e4c23d65d17257ff8432c37ab791b000387a4387448f0ab25ce0a027fffbe",
+        "fight": 62
+      }
+    }
+  ]
+}

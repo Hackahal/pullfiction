@@ -1,0 +1,772 @@
+{
+  "version": 3,
+  "map": 2981,
+  "encounter": 3342,
+  "name": "Split the huntresses and protect Ala'ro",
+  "layers": [
+    {
+      "name": "Split the huntresses",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -5658,
+            5126,
+            1334.5009765625
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Sylandris",
+          "radius": 6,
+          "ink": "gold",
+          "roughness": 2,
+          "stroke": 2,
+          "fill": "clear",
+          "replay": "adds"
+        },
+        {
+          "point": [
+            -5649,
+            5167,
+            1334.5009765625
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Aelandra",
+          "marker": 7,
+          "anchor": {
+            "kind": "boss",
+            "entry": 254160
+          }
+        },
+        {
+          "point": [
+            -5675,
+            5149,
+            1334.5009765625
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Heal last",
+          "marker": 5,
+          "anchor": {
+            "kind": "boss",
+            "entry": 250073
+          }
+        },
+        {
+          "point": [
+            -5654,
+            5107,
+            1334.5009765625
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "South",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                -5645.42,
+                5109.86,
+                1334.5009765625
+              ],
+              [
+                -5643,
+                5121.3,
+                1334.5009765625
+              ],
+              [
+                -5646.74,
+                5131.18,
+                1334.5009765625
+              ],
+              [
+                -5655.1,
+                5133,
+                1334.5009765625
+              ],
+              [
+                -5664.01,
+                5127.02,
+                1334.5009765625
+              ],
+              [
+                -5665,
+                5115.06,
+                1334.5009765625
+              ],
+              [
+                -5660.49,
+                5109.08,
+                1334.5009765625
+              ]
+            ]
+          },
+          "ink": "mint",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        },
+        {
+          "point": [
+            -5647,
+            5160,
+            1334.5009765625
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "North",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                -5638.42,
+                5162.2,
+                1334.5009765625
+              ],
+              [
+                -5636,
+                5171,
+                1334.5009765625
+              ],
+              [
+                -5639.74,
+                5178.6,
+                1333.9526634254455
+              ],
+              [
+                -5648.1,
+                5180,
+                1334.5009765625
+              ],
+              [
+                -5657.01,
+                5175.4,
+                1334.5009765625
+              ],
+              [
+                -5658,
+                5166.2,
+                1334.5009765625
+              ],
+              [
+                -5653.49,
+                5161.6,
+                1334.5009765625
+              ]
+            ]
+          },
+          "ink": "violet",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        },
+        {
+          "point": [
+            -5663,
+            5096,
+            1334.5009765625
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "to": [
+            -5656,
+            5115,
+            1334.5009765625
+          ],
+          "ink": "mint",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 3
+        },
+        {
+          "point": [
+            -5649,
+            5201,
+            1334.5009765625
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "to": [
+            -5647,
+            5180,
+            1334.5009765625
+          ],
+          "ink": "mint",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 3
+        }
+      ],
+      "rule": {
+        "title": "Split the huntresses",
+        "trigger": {
+          "kind": "add",
+          "entry": 254161
+        }
+      }
+    },
+    {
+      "name": "Stop the Claw before it connects",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -5636,
+            5182,
+            1330.7750892829895
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Slow + stun",
+          "radius": 5,
+          "ink": "coral",
+          "roughness": 2,
+          "stroke": 2,
+          "fill": "clear",
+          "replay": "adds"
+        },
+        {
+          "point": [
+            -5622,
+            5148,
+            1334.5009765625
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Ranged + heals",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                -5614.2,
+                5149.76,
+                1334.5009765625
+              ],
+              [
+                -5612,
+                5156.8,
+                1334.5009765625
+              ],
+              [
+                -5615.4,
+                5162.88,
+                1334.5009765625
+              ],
+              [
+                -5623,
+                5164,
+                1334.5009765625
+              ],
+              [
+                -5631.1,
+                5160.32,
+                1334.5009765625
+              ],
+              [
+                -5632,
+                5152.96,
+                1334.5009765625
+              ],
+              [
+                -5627.9,
+                5149.28,
+                1334.5009765625
+              ]
+            ]
+          },
+          "ink": "mint",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        },
+        {
+          "point": [
+            -5637,
+            5176,
+            1333.6219933128357
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Kite",
+          "to": [
+            -5621,
+            5174,
+            1326.5481591796868
+          ],
+          "ink": "gold",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 3
+        }
+      ],
+      "rule": {
+        "title": "Stop the Claw before it connects",
+        "trigger": {
+          "kind": "add",
+          "entry": 270765
+        }
+      }
+    },
+    {
+      "name": "Sidestep Cyclone",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -5641,
+            5159,
+            1334.5009765625
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Cyclone",
+          "shape": {
+            "kind": "cone",
+            "points": [
+              [
+                -5640,
+                5137,
+                1334.5009765625
+              ]
+            ],
+            "angle": 20
+          },
+          "spell": 1289916,
+          "stamp": 132119,
+          "ink": "coral",
+          "fill": "hatch",
+          "replay": "caster"
+        },
+        {
+          "point": [
+            -5634,
+            5159,
+            1334.5009765625
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "radius": 6,
+          "ink": "mint",
+          "roughness": 2,
+          "stroke": 2,
+          "fill": "clear",
+          "replay": "groups"
+        },
+        {
+          "point": [
+            -5640,
+            5151,
+            1334.5009765625
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "to": [
+            -5628,
+            5152,
+            1334.5009765625
+          ],
+          "ink": "mint",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 3
+        }
+      ],
+      "rule": {
+        "title": "Cyclone",
+        "trigger": {
+          "kind": "cast",
+          "subject": {
+            "kind": "boss",
+            "entry": 253861
+          },
+          "spell": 1289916
+        },
+        "tail": 2000
+      }
+    },
+    {
+      "name": "Decurse the raid",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -5642,
+            5159,
+            1334.5009765625
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "spell": 1286043,
+          "stamp": 237556,
+          "anchor": {
+            "kind": "boss",
+            "entry": 253861
+          }
+        },
+        {
+          "point": [
+            -5640,
+            5152,
+            1334.5009765625
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Melee",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                -5634.54,
+                5153.32,
+                1334.5009765625
+              ],
+              [
+                -5633,
+                5158.6,
+                1334.5009765625
+              ],
+              [
+                -5635.38,
+                5163.16,
+                1334.5009765625
+              ],
+              [
+                -5640.7,
+                5164,
+                1334.5009765625
+              ],
+              [
+                -5646.37,
+                5161.24,
+                1334.5009765625
+              ],
+              [
+                -5647,
+                5155.72,
+                1334.5009765625
+              ],
+              [
+                -5644.13,
+                5152.96,
+                1334.5009765625
+              ]
+            ]
+          },
+          "ink": "mint",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        },
+        {
+          "point": [
+            -5624,
+            5152,
+            1334.5009765625
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Ranged",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                -5617.76,
+                5153.54,
+                1334.5009765625
+              ],
+              [
+                -5616,
+                5159.7,
+                1334.5009765625
+              ],
+              [
+                -5618.72,
+                5165.02,
+                1334.5009765625
+              ],
+              [
+                -5624.8,
+                5166,
+                1334.5009765625
+              ],
+              [
+                -5631.28,
+                5162.78,
+                1334.5009765625
+              ],
+              [
+                -5632,
+                5156.34,
+                1334.5009765625
+              ],
+              [
+                -5628.72,
+                5153.12,
+                1334.5009765625
+              ]
+            ]
+          },
+          "ink": "violet",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        }
+      ],
+      "rule": {
+        "title": "Prismatic Affliction",
+        "trigger": {
+          "kind": "cast",
+          "subject": {
+            "kind": "boss",
+            "entry": 253861
+          },
+          "spell": 1286043
+        },
+        "tail": 3500
+      }
+    },
+    {
+      "name": "Keep adds off the finish",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -5638,
+            5155,
+            1334.5009765625
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Minderel",
+          "marker": 8,
+          "anchor": {
+            "kind": "boss",
+            "entry": 253861
+          }
+        },
+        {
+          "point": [
+            -5634,
+            5149,
+            1334.5009765625
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Burn",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                -5626.98,
+                5150.76,
+                1334.5009765625
+              ],
+              [
+                -5625,
+                5157.8,
+                1334.5009765625
+              ],
+              [
+                -5628.06,
+                5163.88,
+                1334.5009765625
+              ],
+              [
+                -5634.9,
+                5165,
+                1334.5009765625
+              ],
+              [
+                -5642.19,
+                5161.32,
+                1334.5009765625
+              ],
+              [
+                -5643,
+                5153.96,
+                1334.5009765625
+              ],
+              [
+                -5639.31,
+                5150.28,
+                1334.5009765625
+              ]
+            ]
+          },
+          "ink": "mint",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        },
+        {
+          "point": [
+            -5620,
+            5156,
+            1334.5009765625
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "to": [
+            -5630,
+            5156,
+            1334.5009765625
+          ],
+          "ink": "mint",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 3
+        }
+      ],
+      "rule": {
+        "title": "Keep adds off the finish",
+        "trigger": {
+          "kind": "health",
+          "entry": 253861,
+          "from": 20,
+          "to": 0
+        }
+      }
+    }
+  ],
+  "steps": [
+    {
+      "title": "Split the huntresses",
+      "instruction": "Keep Sylandris and Aelandra at least 30 yards apart. Switch targets during Lunar Rage and finish both before healing Ala'ro to full.",
+      "cue": 0,
+      "layers": [
+        0
+      ],
+      "frame": {
+        "eye": [
+          -5640,
+          5080.6,
+          1514.5009765625
+        ],
+        "aim": [
+          -5640,
+          5149,
+          1334.5009765625
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "e55e4c23d65d17257ff8432c37ab791b000387a4387448f0ab25ce0a027fffbe",
+        "fight": 48
+      }
+    },
+    {
+      "title": "Stop the Claw before it connects",
+      "instruction": "Assign a kiter to slow the bear as it arrives. Stun and focus it before it reaches the healers. Keep the middle open for the kite.",
+      "cue": 1,
+      "layers": [
+        1
+      ],
+      "frame": {
+        "eye": [
+          -5635,
+          5122.72,
+          1440.5009765625
+        ],
+        "aim": [
+          -5635,
+          5163,
+          1334.5009765625
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "e55e4c23d65d17257ff8432c37ab791b000387a4387448f0ab25ce0a027fffbe",
+        "fight": 48
+      }
+    },
+    {
+      "title": "Sidestep Cyclone",
+      "instruction": "Move across Minderel's facing as the cast starts. Shift him off the outgoing line so the returning cyclone misses the group.",
+      "cue": 2,
+      "layers": [
+        2
+      ],
+      "frame": {
+        "eye": [
+          -5636,
+          5121.8,
+          1424.5009765625
+        ],
+        "aim": [
+          -5636,
+          5156,
+          1334.5009765625
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "e55e4c23d65d17257ff8432c37ab791b000387a4387448f0ab25ce0a027fffbe",
+        "fight": 48
+      }
+    },
+    {
+      "title": "Decurse the raid",
+      "instruction": "Spread decursers across melee and ranged. Clear Prismatic Affliction immediately so its curses cannot compound the next wave of damage.",
+      "cue": 3,
+      "layers": [
+        3
+      ],
+      "frame": {
+        "eye": [
+          -5634,
+          5126.08,
+          1418.5009765625
+        ],
+        "aim": [
+          -5634,
+          5158,
+          1334.5009765625
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "e55e4c23d65d17257ff8432c37ab791b000387a4387448f0ab25ce0a027fffbe",
+        "fight": 48
+      }
+    },
+    {
+      "title": "Keep adds off the finish",
+      "instruction": "Bring the two groups into healing range. Pick up incoming adds so the healers can sustain the final burn.",
+      "cue": 4,
+      "layers": [
+        4
+      ],
+      "frame": {
+        "eye": [
+          -5634,
+          5125.46,
+          1417.5009765625
+        ],
+        "aim": [
+          -5634,
+          5157,
+          1334.5009765625
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "e55e4c23d65d17257ff8432c37ab791b000387a4387448f0ab25ce0a027fffbe",
+        "fight": 48
+      }
+    }
+  ]
+}

@@ -1,0 +1,1020 @@
+{
+  "version": 3,
+  "map": 2981,
+  "encounter": 3349,
+  "name": "Break the cocoons and kite the spirits",
+  "layers": [
+    {
+      "name": "Hold one side of the arena",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -4799,
+            14275,
+            916.5632117390633
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Valdrus",
+          "marker": 8,
+          "anchor": {
+            "kind": "boss",
+            "entry": 250079
+          }
+        },
+        {
+          "point": [
+            -4805,
+            14271,
+            916.5632117390633
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Tank",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                -4801.88,
+                14271.88,
+                916.5632117390633
+              ],
+              [
+                -4801,
+                14275.4,
+                916.5632117390633
+              ],
+              [
+                -4802.36,
+                14278.44,
+                916.5632117390633
+              ],
+              [
+                -4805.4,
+                14279,
+                916.5632117390633
+              ],
+              [
+                -4808.64,
+                14277.16,
+                916.5632117390633
+              ],
+              [
+                -4809,
+                14273.48,
+                916.5632117390633
+              ],
+              [
+                -4807.36,
+                14271.64,
+                916.5632117390633
+              ]
+            ]
+          },
+          "ink": "gold",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        },
+        {
+          "point": [
+            -4794,
+            14271,
+            916.5632117390633
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Melee",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                -4790.1,
+                14271.88,
+                916.5632117390633
+              ],
+              [
+                -4789,
+                14275.4,
+                916.5632117390633
+              ],
+              [
+                -4790.7,
+                14278.44,
+                916.5632117390633
+              ],
+              [
+                -4794.5,
+                14279,
+                916.5632117390633
+              ],
+              [
+                -4798.55,
+                14277.16,
+                916.5632117390633
+              ],
+              [
+                -4799,
+                14273.48,
+                916.5632117390633
+              ],
+              [
+                -4796.95,
+                14271.64,
+                916.5632117390633
+              ]
+            ]
+          },
+          "ink": "mint",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        },
+        {
+          "point": [
+            -4786,
+            14269,
+            916.5632117390633
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Ranged + heals",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                -4781.32,
+                14270.32,
+                916.5632117390633
+              ],
+              [
+                -4780,
+                14275.6,
+                916.5632117390633
+              ],
+              [
+                -4782.04,
+                14280.16,
+                916.5632117390633
+              ],
+              [
+                -4786.6,
+                14281,
+                916.5632117390633
+              ],
+              [
+                -4791.46,
+                14278.24,
+                916.5632117390633
+              ],
+              [
+                -4792,
+                14272.72,
+                916.5632117390633
+              ],
+              [
+                -4789.54,
+                14269.96,
+                916.5632117390633
+              ]
+            ]
+          },
+          "ink": "violet",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        }
+      ],
+      "rule": {
+        "title": "Hold one side of the arena",
+        "trigger": {
+          "kind": "health",
+          "entry": 250079,
+          "from": 100,
+          "to": 96
+        }
+      }
+    },
+    {
+      "name": "Stack for Silken Tomb",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -4799,
+            14275,
+            916.5632117390633
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Valdrus",
+          "marker": 8,
+          "anchor": {
+            "kind": "boss",
+            "entry": 250079
+          }
+        },
+        {
+          "point": [
+            -4794,
+            14270,
+            916.5632117390633
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Cocoons",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                -4790.1,
+                14271.1,
+                916.5632117390633
+              ],
+              [
+                -4789,
+                14275.5,
+                916.5632117390633
+              ],
+              [
+                -4790.7,
+                14279.3,
+                916.5632117390633
+              ],
+              [
+                -4794.5,
+                14280,
+                916.5632117390633
+              ],
+              [
+                -4798.55,
+                14277.7,
+                916.5632117390633
+              ],
+              [
+                -4799,
+                14273.1,
+                916.5632117390633
+              ],
+              [
+                -4796.95,
+                14270.8,
+                916.5632117390633
+              ]
+            ]
+          },
+          "ink": "mint",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        },
+        {
+          "point": [
+            -4805,
+            14271,
+            916.5632117390633
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Tank",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                -4801.88,
+                14271.88,
+                916.5632117390633
+              ],
+              [
+                -4801,
+                14275.4,
+                916.5632117390633
+              ],
+              [
+                -4802.36,
+                14278.44,
+                916.5632117390633
+              ],
+              [
+                -4805.4,
+                14279,
+                916.5632117390633
+              ],
+              [
+                -4808.64,
+                14277.16,
+                916.5632117390633
+              ],
+              [
+                -4809,
+                14273.48,
+                916.5632117390633
+              ],
+              [
+                -4807.36,
+                14271.64,
+                916.5632117390633
+              ]
+            ]
+          },
+          "ink": "gold",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        }
+      ],
+      "rule": {
+        "title": "Spider Form",
+        "trigger": {
+          "kind": "buff",
+          "subject": {
+            "kind": "boss",
+            "entry": 250079
+          },
+          "spell": 1268815
+        }
+      }
+    },
+    {
+      "name": "Give the Lizard tank space",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -4802,
+            14275,
+            916.5632117390633
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "spell": 1268826,
+          "stamp": 2027952,
+          "anchor": {
+            "kind": "boss",
+            "entry": 250079
+          }
+        },
+        {
+          "point": [
+            -4806,
+            14270,
+            916.5632117390633
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Tank",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                -4802.1,
+                14271.1,
+                916.5632117390633
+              ],
+              [
+                -4801,
+                14275.5,
+                916.5632117390633
+              ],
+              [
+                -4802.7,
+                14279.3,
+                916.5632117390633
+              ],
+              [
+                -4806.5,
+                14280,
+                916.5632117390633
+              ],
+              [
+                -4810.55,
+                14277.7,
+                916.5632117390633
+              ],
+              [
+                -4811,
+                14273.1,
+                916.5632117390633
+              ],
+              [
+                -4808.95,
+                14270.8,
+                916.5632117390633
+              ]
+            ]
+          },
+          "ink": "gold",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        },
+        {
+          "point": [
+            -4791,
+            14274,
+            916.5632117390633
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "radius": 6,
+          "ink": "mint",
+          "roughness": 2,
+          "stroke": 2,
+          "fill": "clear",
+          "replay": "groups"
+        }
+      ],
+      "rule": {
+        "title": "Thunder Lizard Form",
+        "trigger": {
+          "kind": "buff",
+          "subject": {
+            "kind": "boss",
+            "entry": 250079
+          },
+          "spell": 1268826
+        }
+      }
+    },
+    {
+      "name": "Clear Savage Slam",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -4796,
+            14256,
+            916.5632117390633
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "spell": 1269868,
+          "stamp": 132337,
+          "anchor": {
+            "kind": "boss",
+            "entry": 250079
+          },
+          "radius": 15,
+          "ink": "coral",
+          "fill": "hatch"
+        },
+        {
+          "point": [
+            -4790,
+            14274,
+            916.5632117390633
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "radius": 6,
+          "ink": "mint",
+          "roughness": 2,
+          "stroke": 2,
+          "fill": "clear",
+          "replay": "groups"
+        }
+      ],
+      "rule": {
+        "title": "Savage Slam",
+        "trigger": {
+          "kind": "cast",
+          "subject": {
+            "kind": "boss",
+            "entry": 250079
+          },
+          "spell": 1269868
+        },
+        "tail": 800
+      }
+    },
+    {
+      "name": "Kite the spirit through cleave",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -4790,
+            14272,
+            916.5632117390633
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "spell": 1327369,
+          "stamp": 841379,
+          "anchor": {
+            "kind": "affected",
+            "timer": true
+          }
+        },
+        {
+          "point": [
+            -4790,
+            14272,
+            916.5632117390633
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "shape": {
+            "kind": "route",
+            "points": [
+              [
+                -4775,
+                14278,
+                916.5632117390633
+              ]
+            ]
+          },
+          "ink": "gold",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2,
+          "replay": "paths"
+        },
+        {
+          "point": [
+            -4792,
+            14265,
+            916.5632117390633
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Cleave",
+          "marker": 8,
+          "anchor": {
+            "kind": "boss",
+            "entry": 250079
+          }
+        }
+      ],
+      "rule": {
+        "title": "Fixate",
+        "trigger": {
+          "kind": "debuff",
+          "subject": {
+            "kind": "raid"
+          },
+          "spell": 1327369
+        }
+      }
+    },
+    {
+      "name": "Swap after Dire Laceration",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -4799,
+            14265,
+            916.5632117390633
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "spell": 1269603,
+          "stamp": 1035041,
+          "anchor": {
+            "kind": "affected",
+            "timer": true
+          }
+        },
+        {
+          "point": [
+            -4792,
+            14265,
+            916.5632117390633
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Valdrus",
+          "marker": 8,
+          "anchor": {
+            "kind": "boss",
+            "entry": 250079
+          }
+        }
+      ],
+      "rule": {
+        "title": "Dire Laceration",
+        "trigger": {
+          "kind": "debuff",
+          "subject": {
+            "kind": "raid"
+          },
+          "spell": 1269603
+        }
+      }
+    },
+    {
+      "name": "Keep two lanes in Wild Form",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -4798,
+            14275,
+            916.5632117390633
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "spell": 1269150,
+          "stamp": 2011150,
+          "anchor": {
+            "kind": "boss",
+            "entry": 250079
+          }
+        },
+        {
+          "point": [
+            -4793,
+            14262,
+            916.5632117390633
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Raid",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                -4788.32,
+                14263.32,
+                916.5632117390633
+              ],
+              [
+                -4787,
+                14268.6,
+                916.5632117390633
+              ],
+              [
+                -4789.04,
+                14273.16,
+                916.5632117390633
+              ],
+              [
+                -4793.6,
+                14274,
+                916.5632117390633
+              ],
+              [
+                -4798.46,
+                14271.24,
+                916.5632117390633
+              ],
+              [
+                -4799,
+                14265.72,
+                916.5632117390633
+              ],
+              [
+                -4796.54,
+                14262.96,
+                916.5632117390633
+              ]
+            ]
+          },
+          "ink": "mint",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        },
+        {
+          "point": [
+            -4804,
+            14275,
+            916.5632117390633
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Tank",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                -4800.1,
+                14275.88,
+                916.5632117390633
+              ],
+              [
+                -4799,
+                14279.4,
+                916.5632117390633
+              ],
+              [
+                -4800.7,
+                14282.44,
+                916.5632117390633
+              ],
+              [
+                -4804.5,
+                14283,
+                916.5632117390633
+              ],
+              [
+                -4808.55,
+                14281.16,
+                916.5632117390633
+              ],
+              [
+                -4809,
+                14277.48,
+                916.5632117390633
+              ],
+              [
+                -4806.95,
+                14275.64,
+                916.5632117390633
+              ]
+            ]
+          },
+          "ink": "gold",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        },
+        {
+          "point": [
+            -4818,
+            14275,
+            916.5632117390633
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Kite",
+          "to": [
+            -4783,
+            14275,
+            916.5632117390633
+          ],
+          "ink": "mint",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 3
+        }
+      ],
+      "rule": {
+        "title": "Wild Form",
+        "trigger": {
+          "kind": "cast",
+          "subject": {
+            "kind": "boss",
+            "entry": 250079
+          },
+          "spell": 1269150
+        }
+      }
+    },
+    {
+      "name": "Silken Tomb",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -4801,
+            14271,
+            916.5632117390633
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Silken Tomb",
+          "radius": 2.2,
+          "ink": "gold",
+          "stroke": 2,
+          "fill": "clear",
+          "replay": "adds"
+        }
+      ],
+      "rule": {
+        "title": "Silken Tomb",
+        "trigger": {
+          "kind": "add",
+          "entry": 256746
+        }
+      }
+    },
+    {
+      "name": "Wild Spirit",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -4794,
+            14271,
+            916.5632117390633
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Wild Spirit",
+          "radius": 2.5,
+          "ink": "coral",
+          "stroke": 2,
+          "fill": "clear",
+          "replay": "adds"
+        }
+      ],
+      "rule": {
+        "title": "Wild Spirit",
+        "trigger": {
+          "kind": "add",
+          "entry": 256654
+        }
+      }
+    }
+  ],
+  "steps": [
+    {
+      "title": "Hold one side of the arena",
+      "instruction": "Face Valdrus away from the raid. Stay close to his back and leave an open lane through the middle for charges and spirits.",
+      "cue": 0,
+      "layers": [
+        0
+      ],
+      "frame": {
+        "eye": [
+          -4796,
+          14242.08,
+          1000.5632117390633
+        ],
+        "aim": [
+          -4796,
+          14274,
+          916.5632117390633
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "c6a47e00f09bc95fb8340e9736ab64e92f99942961adef3e0e76c0147af6d835",
+        "fight": 63
+      }
+    },
+    {
+      "title": "Stack for Silken Tomb",
+      "instruction": "Stack on the rear flank in Spider Form. Keep the cocoons together so melee can break them with cleave while healers remove poison.",
+      "cue": 1,
+      "layers": [
+        1,
+        7
+      ],
+      "frame": {
+        "eye": [
+          -4799,
+          14247.64,
+          988.5632117390633
+        ],
+        "aim": [
+          -4799,
+          14275,
+          916.5632117390633
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "c6a47e00f09bc95fb8340e9736ab64e92f99942961adef3e0e76c0147af6d835",
+        "fight": 63
+      },
+      "through": 7
+    },
+    {
+      "title": "Give the Lizard tank space",
+      "instruction": "Keep the tank alone on one flank. Leave room for the charge and avoid giving Chain Lightning nearby targets to jump to.",
+      "cue": 2,
+      "layers": [
+        2
+      ],
+      "frame": {
+        "eye": [
+          -4802,
+          14231.24,
+          1018.5632117390633
+        ],
+        "aim": [
+          -4802,
+          14270,
+          916.5632117390633
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "c6a47e00f09bc95fb8340e9736ab64e92f99942961adef3e0e76c0147af6d835",
+        "fight": 63
+      }
+    },
+    {
+      "title": "Clear Savage Slam",
+      "instruction": "Leave the impact as soon as the charge ends. Reconnect after the slam to avoid the stun without losing extra uptime.",
+      "cue": 3,
+      "layers": [
+        3
+      ],
+      "frame": {
+        "eye": [
+          -4802,
+          14231.24,
+          1018.5632117390633
+        ],
+        "aim": [
+          -4802,
+          14270,
+          916.5632117390633
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "c6a47e00f09bc95fb8340e9736ab64e92f99942961adef3e0e76c0147af6d835",
+        "fight": 63
+      }
+    },
+    {
+      "title": "Kite the spirit through cleave",
+      "instruction": "Run past the boss with the spirit trailing behind you. Slow and kill it before it reaches its target so melee can keep attacking the boss.",
+      "cue": 4,
+      "layers": [
+        4,
+        8
+      ],
+      "frame": {
+        "eye": [
+          -4802,
+          14231.24,
+          1018.5632117390633
+        ],
+        "aim": [
+          -4802,
+          14270,
+          916.5632117390633
+        ]
+      },
+      "example": {
+        "wave": 2,
+        "recording": "c6a47e00f09bc95fb8340e9736ab64e92f99942961adef3e0e76c0147af6d835",
+        "fight": 63
+      }
+    },
+    {
+      "title": "Swap after Dire Laceration",
+      "instruction": "Have the fresh tank taunt while healing is reduced on the bleeding tank. Use defensives to bridge the swap.",
+      "cue": 5,
+      "layers": [
+        5
+      ],
+      "frame": {
+        "eye": [
+          -4802,
+          14231.24,
+          1018.5632117390633
+        ],
+        "aim": [
+          -4802,
+          14270,
+          916.5632117390633
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "c6a47e00f09bc95fb8340e9736ab64e92f99942961adef3e0e76c0147af6d835",
+        "fight": 63
+      }
+    },
+    {
+      "title": "Keep two lanes in Wild Form",
+      "instruction": "Keep the tank clear of the group. Kite spirits through the boss so the raid can cleave them without crossing the tank’s lane.",
+      "cue": 6,
+      "layers": [
+        6,
+        8
+      ],
+      "frame": {
+        "eye": [
+          -4802,
+          14231.24,
+          1018.5632117390633
+        ],
+        "aim": [
+          -4802,
+          14270,
+          916.5632117390633
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "c6a47e00f09bc95fb8340e9736ab64e92f99942961adef3e0e76c0147af6d835",
+        "fight": 63
+      }
+    }
+  ]
+}

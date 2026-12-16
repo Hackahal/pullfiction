@@ -41,6 +41,29 @@ class FakeStorage:
 
 
 class ClassicAssetsTest(unittest.TestCase):
+    def test_variant_lookup_matches_file_locale_and_content_flags(self):
+        def group(variant, value, locale=2, flags=0x10000000):
+            return struct.pack('<4IBI', 1, locale, variant, flags, 4, 42) + value * 16
+        def root(*groups):
+            return struct.pack('<4s5I', b'TSFM', 24, 2, len(groups), 0, 0) + b''.join(groups)
+        first, second = group(1, b'a'), group(0, b'b')
+        self.assertEqual(assets.standard_variants(root(first, second)), {42:(b'a'*16, b'b'*16)})
+        self.assertEqual(assets.standard_variants(root(second, first)), {42:(b'a'*16, b'b'*16)})
+        for other in (group(0, b'b', 6), group(0, b'b', flags=0x12000000), group(128, b'b')):
+            self.assertFalse(assets.standard_variants(root(first, other)))
+        self.assertFalse(assets.standard_variants(root(first, second, group(0, b'c'))))
+        with self.assertRaises(assets.AssetError):
+            assets.standard_variants(root(first, second)[:-1])
+
+    def test_forever_model_inspector_preserves_source_version(self):
+        data = bytearray(model())
+        put(data, 12, 272)
+        info, deps = assets.inspect_asset(data)
+        self.assertEqual((info['version'], deps), (272, ['id:42', 'id:43']))
+        put(data, 12, 273)
+        with self.assertRaises(assets.AssetError):
+            assets.inspect_asset(data)
+
     def test_build_selects_active_era_among_other_products(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
@@ -71,6 +94,15 @@ class ClassicAssetsTest(unittest.TestCase):
                 assets.inspect_asset(data)
         with self.assertRaisesRegex(assets.AssetError, 'Duplicate'):
             assets.chunks(chunk('TEST', b'') * 2)
+
+    def test_group_can_repeat_vertex_layers_but_not_geometry(self):
+        def world_group(children):
+            return chunk('MVER', bytes(4), True) + chunk('MOGP', bytes(68) + children, True)
+        layers = (chunk('MOTV', bytes(8), True) + chunk('MOCV', bytes(4), True)) * 2
+        vertices = chunk('MOVT', bytes(12), True)
+        self.assertEqual(assets.inspect_asset(world_group(layers + vertices))[0]['vertices'], 1)
+        with self.assertRaisesRegex(assets.AssetError, 'Duplicate chunk MOVT'):
+            assets.inspect_asset(world_group(vertices * 2))
 
     def test_global_wmo_and_world_material_dependencies(self):
         flags = struct.pack('<I', 0x201)

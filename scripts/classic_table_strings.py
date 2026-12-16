@@ -3,6 +3,7 @@
 Uses the repository's fixed-record decoder and pinned WoWDBDefs schemas. It does
 not interpret client data, replace missing tables, or read outside the callback.
 """
+from bisect import bisect_right
 from classic_db2 import DB2Error, decode, unpack
 from classic_spells import DEFINITIONS, schema
 
@@ -36,7 +37,17 @@ def named_table(data, name):
     storage = 204 + section_count * 40 + total_fields * 4
     offsets = {field: unpack(data, '<HH5I', storage + index * 24)
                for field, index in text_fields.items()}
-    walked, string_prefix, copies, resolved = 0, 0, [], set()
+    # Relative strings can refer to any section's block. Physical trailers
+    # and discontiguous sections are excluded from the logical address space.
+    starts, blocks, total = [], [], 0
+    for section in range(section_count):
+        _, offset, count, size, *_ = unpack(data, '<Q8I', 204 + section * 40)
+        if size:
+            begin = offset + count * record_size
+            starts.append(total)
+            blocks.append((begin, begin + size))
+            total += size
+    walked, copies, resolved = 0, [], set()
     row_ids = list(raw)
     for section in range(section_count):
         key, offset, count, string_size, sparse, id_size, _, sparse_count, copy_count = unpack(data, '<Q8I', 204 + section * 40)
@@ -58,10 +69,12 @@ def named_table(data, name):
                         strings.append('')
                         continue
                     logical = (record_prefix + index) * record_size + bit_offset // 8 + element * 4 + relative
-                    start = begin + logical - header[0] * record_size - string_prefix
-                    if not begin <= start < end:
+                    logical -= header[0] * record_size
+                    if not 0 <= logical < total:
                         raise DB2Error(f'{name}.{field} is outside its string table.')
-                    stop = data.find(b'\0', start, end)
+                    block = bisect_right(starts, logical) - 1
+                    start = blocks[block][0] + logical - starts[block]
+                    stop = data.find(b'\0', start, blocks[block][1])
                     if stop < 0:
                         raise DB2Error(f'Unterminated {name}.{field}.')
                     try:
@@ -70,7 +83,6 @@ def named_table(data, name):
                         raise DB2Error(f'Invalid UTF-8 in {name}.{field}.') from error
                 rows[row_id][field] = strings[0] if len(strings) == 1 else strings
             resolved.add(row_id)
-        string_prefix += string_size
         copies.extend(unpack(data, '<II', end + id_size + index * 8) for index in range(copy_count))
     while copies:
         pending = []

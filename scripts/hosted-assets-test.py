@@ -13,6 +13,87 @@ from hosted_assets import ChunkWriter, audit, digest, json_bytes, revision
 
 BUILD = {'product':'wow_classic_era','version':'1.15.9.70576','buildKey':'a'*32}
 
+class ForeverInputs(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        spec = importlib.util.spec_from_file_location('prepare_forever', Path(__file__).with_name('prepare-hosted-assets.py'))
+        cls.producer = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.producer)
+
+    def test_transform_templates_use_the_hosted_build_and_readable_sections(self):
+        source = {'product':'wowf', 'version':'1.60.1.71346', 'buildKey':'a'*32}
+        catalog = {'source':dict(source)}
+        tools = self.producer.transform_tools
+        rows = [{'Effect':6, 'EffectAura':56, 'SpellID':99, 'DifficultyID':0,
+                 'EffectMiscValue':[123, 88]}]
+        coverage = {'sourceRecords':4, 'includedRecords':3}
+        with patch.object(tools, 'load_effects', return_value=(rows, tools.SPELL_EFFECT_LAYOUT, coverage)) as read:
+            era = {'source':BUILD}
+            self.producer.add_transform_templates(None, BUILD, era)
+            self.assertEqual(era, {'source':BUILD})
+            with self.assertRaises(ValueError):
+                self.producer.add_transform_templates(None, source, era)
+            read.assert_not_called()
+            self.producer.add_transform_templates(None, source, catalog)
+            result = json.loads(json_bytes(catalog))
+            self.assertEqual(result['transformTemplates'], {'99':123})
+            self.assertEqual(result['transformCoverage'], dict(coverage, layout=tools.SPELL_EFFECT_LAYOUT))
+        invalid = {'source':source}
+        with patch.object(tools, 'load_effects', return_value=(rows, 'unknown', coverage)):
+            with self.assertRaisesRegex(ValueError, 'Unsupported Forever SpellEffect'):
+                self.producer.add_transform_templates(None, source, invalid)
+            self.assertNotIn('transformTemplates', invalid)
+
+    def test_runtime_skin_aliases_must_agree_across_all_displays_of_a_file(self):
+        catalog = {'models': {1: {'fileDataID': 44}, 2: {'fileDataID': 44}},
+                   'displays': {100: {'modelID': 1, 'textures': [7, 7, 7]},
+                                101: {'modelID': 2, 'textures': [8, 9, 8]}}}
+        self.assertEqual(self.producer.identical_creature_skins(catalog), {'id:44': {13}})
+        catalog['displays'][102] = {'modelID': 1, 'textures': [0, 0, 0]}
+        self.assertEqual(self.producer.identical_creature_skins(catalog), {})
+
+    def test_selects_only_active_matching_product_and_build(self):
+        assets = self.producer.assets
+        header = 'Active!DEC:1|Product!STRING:0|Version!STRING:0|Build Key!HEX:16\n'
+        era = '1|wow_classic_era|1.15.9.70576|' + 'a'*32 + '\n'
+        forever = '1|wowf|1.60.1.71346|' + 'b'*32 + '\n'
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp)/'.build.info'
+            path.write_text(header + era + forever)
+            self.assertEqual(assets.client_build(path.parent), BUILD)
+            self.assertEqual(assets.client_build(path.parent, 'wowf')['version'], '1.60.1.71346')
+            for rows in ('', forever+forever, '0'+forever[1:], forever.replace('1.60.1', '1.15.9')):
+                path.write_text(header + era + rows)
+                with self.assertRaises(assets.AssetError):
+                    assets.client_build(path.parent, 'wowf')
+
+    def test_listfile_binds_only_startup_files(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp)/'test.csv'
+            path.write_text('1;dbfilesclient/map.db2\n2;Textures/Moon.blp\n')
+            self.assertEqual(self.producer.boot_file_ids(path), {'textures/moon.blp':2})
+            path.write_text('2;textures/moon.blp\n3;textures/moon.blp\n')
+            with self.assertRaisesRegex(ValueError, 'Conflicting'):
+                self.producer.boot_file_ids(path)
+
+    def test_check_reports_scene_inputs_independently_of_maps(self):
+        producer = self.producer
+        class Fixture:
+            def read(self, name):
+                if name == 'textures/moon.blp':
+                    raise producer.assets.AssetError('Missing')
+                return b'BLP2'
+        rows = {2981:{'Directory':'2981','WdtFileDataID':7096265}}
+        raids = [{'map':3052, 'directory':'3052', 'name':'Barrow'}, {'map':2981, 'directory':'2981', 'name':'Hyjal'}]
+        tactical = {'tiles':[{'resource':'id:1'}]*2, 'floors':[{'indices':[0,1,2]}]}
+        with patch.object(producer, 'named_table', return_value=(rows,'')), \
+             patch.object(producer, 'convert_raid', return_value=(tactical,264)):
+            report = producer.check_raids(Fixture(), {'product':'wowf', 'version':'1.60.1.71346'}, raids)
+        self.assertEqual([row['status'] for row in report['maps']], ['failed','converted'])
+        self.assertEqual(report['maps'][1]['textures'], 1)
+        self.assertEqual(report['missingBootResources'], ['textures/moon.blp'])
+
+
 class HostedTests(unittest.TestCase):
     def make(self, path):
         writer = ChunkWriter(path, BUILD, chunk_bytes=8)
@@ -87,8 +168,8 @@ class HostedTests(unittest.TestCase):
             'displays':{8269:{'modelID':205,'textures':[124950,0],'extraDisplayID':30}},
             'extras':{30:{'bakeFileDataID':88}}}
         pairs = producer.normalized_catalog_pairs({'creatures':creature})
-        self.assertIn(101,producer.model_tools.inventory(pairs,BUILD))
-        self.assertEqual(producer.model_tools.appearance_dependencies(pairs),{101:{124950,88}})
+        self.assertIn(101,producer.pack_dependencies.inventory(pairs,BUILD))
+        self.assertEqual(producer.pack_dependencies.appearance_dependencies(pairs),{101:{124950,88}})
         self.assertEqual(producer.creature_texture_resources(creature),[88,124950])
         # Source textures still seed when an optional display model is absent.
         creature['models'] = {}
@@ -124,7 +205,12 @@ class HostedTests(unittest.TestCase):
     def test_symlinks(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp)/'out'; self.make(path)
-            (path/'link').symlink_to(path/'manifest.json')
+            try:
+                (path/'link').symlink_to(path/'manifest.json')
+            except OSError as error:
+                if getattr(error, 'winerror', None) == 1314:
+                    self.skipTest('Windows has not granted symlink creation to this process')
+                raise
             with self.assertRaisesRegex(ValueError,'Symlinks'): audit(path)
 
     def test_limits_and_changed_resource(self):
@@ -151,7 +237,7 @@ class HostedTests(unittest.TestCase):
                 self.tables = {'ChrCustomizationMaterial':{},'TextureFileData':{}}
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp)/'out'
-            with patch.object(producer.catalog_tools,'snapshot_catalogs',return_value=snapshot), patch.object(producer.catalog_tools,'prefix_reader',return_value=None), patch.object(producer.model_tools,'inventory',return_value={77:[]}), patch.object(producer.model_tools,'appearance_dependencies',return_value={}), patch.object(producer.model_tools,'excluded_model_consumers',return_value=[]), patch.object(producer,'lighting_catalog',return_value={'source':BUILD}), patch.object(producer,'talent_catalog',return_value={'source':BUILD}), patch.object(producer,'Characters',Appearance), patch.object(producer,'named_table',return_value=({},'')):
+            with patch.object(producer.catalog_tools,'snapshot_catalogs',return_value=snapshot), patch.object(producer.catalog_tools,'prefix_reader',return_value=None), patch.object(producer.pack_dependencies,'inventory',return_value={77:[]}), patch.object(producer.pack_dependencies,'appearance_dependencies',return_value={}), patch.object(producer.pack_dependencies,'excluded_model_consumers',return_value=[]), patch.object(producer,'lighting_catalog',return_value={'source':BUILD}), patch.object(producer,'talent_catalog',return_value={'source':BUILD}), patch.object(producer,'Characters',Appearance), patch.object(producer,'named_table',return_value=({},'')):
                 with self.assertRaisesRegex(producer.assets.AssetError,'Missing required'):
                     producer.prepare(Storage(),BUILD,path,[])
             self.assertFalse((path/'manifest.json').exists())
@@ -163,7 +249,7 @@ class HostedTests(unittest.TestCase):
                 def read(self,name):
                     if name=='id:77': raise producer.assets.AssetError('Missing optional model')
                     return b'fixture table'
-            with patch.object(producer.catalog_tools,'snapshot_catalogs',return_value=snapshot), patch.object(producer.catalog_tools,'prefix_reader',return_value=None), patch.object(producer.model_tools,'inventory',return_value={77:['creature:fixture']}), patch.object(producer.model_tools,'appearance_dependencies',return_value={}), patch.object(producer.model_tools,'excluded_model_consumers',return_value=[]), patch.object(producer,'lighting_catalog',return_value={'source':BUILD}), patch.object(producer,'talent_catalog',return_value={'source':BUILD}), patch.object(producer,'Characters',Appearance), patch.object(producer,'named_table',return_value=({},'')):
+            with patch.object(producer.catalog_tools,'snapshot_catalogs',return_value=snapshot), patch.object(producer.catalog_tools,'prefix_reader',return_value=None), patch.object(producer.pack_dependencies,'inventory',return_value={77:['creature:fixture']}), patch.object(producer.pack_dependencies,'appearance_dependencies',return_value={}), patch.object(producer.pack_dependencies,'excluded_model_consumers',return_value=[]), patch.object(producer,'lighting_catalog',return_value={'source':BUILD}), patch.object(producer,'talent_catalog',return_value={'source':BUILD}), patch.object(producer,'Characters',Appearance), patch.object(producer,'named_table',return_value=({},'')):
                 manifest, report = producer.prepare(RepairedStorage(),BUILD,path,[],resume=True)
             self.assertEqual(manifest['status'],'ready')
             self.assertEqual(manifest['unsupported']['id:77']['references'],['creature:fixture'])
@@ -188,9 +274,9 @@ class HostedTests(unittest.TestCase):
                 for target,attribute,value in (
                     (producer.catalog_tools,'snapshot_catalogs',snapshot),
                     (producer.catalog_tools,'prefix_reader',None),
-                    (producer.model_tools,'inventory',{}),
-                    (producer.model_tools,'appearance_dependencies',{}),
-                    (producer.model_tools,'excluded_model_consumers',[]),
+                    (producer.pack_dependencies,'inventory',{}),
+                    (producer.pack_dependencies,'appearance_dependencies',{}),
+                    (producer.pack_dependencies,'excluded_model_consumers',[]),
                     (producer,'lighting_catalog',{'source':BUILD}),
                     (producer,'talent_catalog',{'source':BUILD}),
                     (producer,'named_table',({},'')),
@@ -274,11 +360,11 @@ class HostedTests(unittest.TestCase):
             writer=ChunkWriter(path,BUILD,chunk_bytes=8)
             writer.add('read:pending',b'fixture')
             events=[]
-            original_file,original_dir,original_replace=hosted.sync_file,hosted.sync_directory,hosted.os.replace
+            original_file,original_dir,original_replace=hosted.sync_file,hosted.sync_directory,hosted.replace_file
             def file_sync(fd): events.append(('file',None));return original_file(fd)
             def directory_sync(directory): events.append(('directory',Path(directory)));return original_dir(directory)
             def replace(source,destination): events.append(('replace',Path(destination)));return original_replace(source,destination)
-            with patch.object(hosted,'sync_file',side_effect=file_sync),patch.object(hosted,'sync_directory',side_effect=directory_sync),patch.object(hosted.os,'replace',side_effect=replace):
+            with patch.object(hosted,'sync_file',side_effect=file_sync),patch.object(hosted,'sync_directory',side_effect=directory_sync),patch.object(hosted,'replace_file',side_effect=replace):
                 producer.write_checkpoint(writer,checkpoint,{'manifest':writer.manifest})
             chunk=next(iter(writer.manifest['chunks']))
             chunk_replace=events.index(('replace',path/'chunks'/(chunk+'.bin.gz')))
@@ -305,7 +391,7 @@ class HostedTests(unittest.TestCase):
                 writer=ChunkWriter(path,BUILD,chunk_bytes=8)
                 producer.write_checkpoint(writer,checkpoint,{'phase':'old','manifest':writer.manifest})
                 writer.add('read:pending',b'fixture')
-                original_file,original_dir,original_replace=hosted.sync_file,hosted.sync_directory,hosted.os.replace
+                original_file,original_dir,original_replace=hosted.sync_file,hosted.sync_directory,hosted.replace_file
                 file_calls=0;checkpoint_renamed=False
                 def file_sync(fd):
                     nonlocal file_calls
@@ -321,7 +407,7 @@ class HostedTests(unittest.TestCase):
                         if phase=='checkpoint_replace':raise OSError('Injected checkpoint rename fault')
                         checkpoint_renamed=True
                     return original_replace(source,destination)
-                with patch.object(hosted,'sync_file',side_effect=file_sync),patch.object(hosted,'sync_directory',side_effect=directory_sync),patch.object(hosted.os,'replace',side_effect=replace):
+                with patch.object(hosted,'sync_file',side_effect=file_sync),patch.object(hosted,'sync_directory',side_effect=directory_sync),patch.object(hosted,'replace_file',side_effect=replace):
                     with self.assertRaises(OSError):producer.write_checkpoint(writer,checkpoint,{'phase':'new','manifest':writer.manifest})
                 record=json.loads(checkpoint.read_bytes())
                 if phase!='checkpoint_directory':self.assertEqual(record['phase'],'old')

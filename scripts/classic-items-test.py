@@ -22,6 +22,28 @@ def catalog(rows):
 
 
 class ItemVisualTests(unittest.TestCase):
+    def test_empty_slots_do_not_match_unassigned_resource_records(self):
+        rows = tables()
+        rows['ModelFileData'][101] = {'ModelResourcesID':0}
+        rows['TextureFileData'][102] = {'MaterialResourcesID':0}
+        display = catalog(rows)['displays'][8]
+        self.assertEqual(display['models'], [[], []])
+        self.assertEqual(display['textures'], [[], []])
+
+    def test_forever_keeps_model_slots_and_visual_kit_ids_separate(self):
+        rows = tables()
+        rows['SpellItemEnchantment'].clear()
+        rows['ItemVisuals'][7] = {'ModelFileID':[0,77,0,0,88], 'SpellVisualKitId1':9, 'SpellVisualKitId2':10}
+        source = {'product':'wowf', 'version':'1.60.1.71346', 'buildKey':'0'*32}
+        layouts = {'ItemVisuals':'4d7ef22c'}
+        with patch.object(classic_items,'read_tables',return_value=(rows,layouts)):
+            result = classic_items.item_catalog(lambda _:b'',source)
+            self.assertEqual(result['itemVisuals'][7],[0,77,0,0,88])
+            self.assertEqual(result['itemVisualKits'][7],[9,10])
+            layouts['ItemVisuals'] = '00000000'
+            with self.assertRaisesRegex(ValueError,'layout'):
+                classic_items.item_catalog(lambda _:b'',source)
+
     def test_slots_keep_positions_and_enchantments_join_authored_ids(self):
         result = catalog(tables())
         self.assertEqual(result['itemVisuals'][7],[0,77,0,-1,88])

@@ -26,6 +26,10 @@ def revision(manifest):
 
 
 def sync_directory(path):
+    if os.name == 'nt':
+        # Windows cannot fsync a directory descriptor. Request write-through
+        # on the rename itself in replace_file instead.
+        return
     descriptor = os.open(path, os.O_RDONLY)
     try:
         os.fsync(descriptor)
@@ -43,6 +47,18 @@ def sync_file(descriptor):
             fcntl.fcntl(descriptor,fcntl.F_FULLFSYNC)
 
 
+def replace_file(source, destination):
+    if os.name != 'nt':
+        return os.replace(source, destination)
+    import ctypes
+    rename = ctypes.WinDLL('kernel32', use_last_error=True).MoveFileExW
+    rename.argtypes = [ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.c_uint32]
+    rename.restype = ctypes.c_int
+    # MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH, same volume only.
+    if not rename(str(source), str(destination), 0x1 | 0x8):
+        raise ctypes.WinError(ctypes.get_last_error())
+
+
 def durable_write(path, data, *, temporary_directory=None):
     """Sync bytes before atomic replacement, then sync both rename directories."""
     path = Path(path)
@@ -54,7 +70,7 @@ def durable_write(path, data, *, temporary_directory=None):
             stream.write(data)
             stream.flush()
             sync_file(stream.fileno())
-        os.replace(temporary,path)
+        replace_file(temporary,path)
         sync_directory(path.parent)
         if temporary_directory != path.parent:
             sync_directory(temporary_directory)

@@ -212,6 +212,17 @@ class ModernCharacters(unittest.TestCase):
 
 
 class Visibility(unittest.TestCase):
+    def test_forever_shared_texture_is_race_specific_and_prefers_exact_body(self):
+        characters = Characters.__new__(Characters)
+        characters.forever = True
+        characters.texture_files = {1: [(11, {'RaceID':1, 'GenderIndex':2}),
+                                        (12, {'RaceID':1, 'GenderIndex':1})]}
+        self.assertEqual(characters.texture_file(1, 1, 0), 11)
+        self.assertEqual(characters.texture_file(1, 1, 1), 12)
+        self.assertIsNone(characters.texture_file(1, 2, 0))
+        characters.forever = False
+        self.assertIsNone(characters.texture_file(1, 1, 0))
+
     def test_hidden_group_sentinels_and_model_defaults(self):
         self.assertEqual(visible_geosets([0, 1, 2, 101, 102, 401, 1701], {0: {2}, 1: {100}}), [0, 2, 401])
 

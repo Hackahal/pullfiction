@@ -1,0 +1,202 @@
+.meterView {
+  container-type:inline-size;
+  min-width:0;
+  scroll-margin-top:88px;
+  color:#e4e9ef;
+  font:14px/1.35 "Segoe UI",sans-serif;
+  font-variant-numeric:tabular-nums;
+  --lmMuted:#a1aebd;
+  --lmGold:var(--gold,#87e8da);
+}
+.meterView :is(button,input,select) {
+  box-sizing:border-box;
+  margin:0;
+  border:0;
+  border-radius:0;
+  padding:0;
+  width:auto;
+  min-height:0;
+  color:inherit;
+  font:inherit;
+  letter-spacing:normal;
+  text-transform:none;
+  background:none;
+  cursor:pointer;
+  box-shadow:none;
+  transform:none;
+}
+.meterView :is(button,select):focus-visible,.meterView .lmPlot:has(:focus-visible) {
+  outline:2px solid var(--lmGold);
+  outline-offset:-2px;
+}
+.meterView .lmTabs {
+  display:flex;
+  align-items:center;
+  gap:clamp(10px,4cqw,26px);
+  font-weight:600;
+  color:var(--lmMuted);
+  border-bottom:1px solid #ffffff14;
+}
+.meterView .lmTabs button {
+  height:42px;
+  border-bottom:2px solid transparent;
+  transition:color .15s,border-color .15s;
+}
+.meterView .lmTabs button[aria-pressed=true] {
+  color:var(--lmGold);
+  border-color:currentColor;
+}
+.meterView .lmTabs select {
+  color-scheme:dark;
+  min-width:0;
+  max-width:9em;
+  field-sizing:content;
+  height:40px;
+}
+.meterView .lmTabs select:has(option:checked:not(:disabled)) {color:var(--lmGold)}
+.meterView .lmTabs option {background:#151e26;color:white}
+.meterView .lmTabs :is(button,select):hover,.meterView .lmSummary button:hover {color:white}
+.meterView .lmLegend,.meterView .firstLoss,.meterView .lmCoverage summary{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.meterView .lmLegend{padding:14px 0 18px;font-size:12px;font-weight:600;justify-content:space-between}
+.meterView .lmLegend button:hover,.lmTop button:hover,.meterView .scopeBack:hover,.lmCoverage button:hover{text-decoration:underline}
+.meterView .lmLegend button:last-child{color:#ffb5a8}
+.meterView .deathTick{position:absolute;background:#ff867c;width:2px;height:7px;bottom:0}
+.meterView .lmPair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-block:15px}
+.meterView .lmTop button,.meterView .firstLoss{width:100%;padding:7px 8px;display:flex;justify-content:space-between;border-bottom:1px solid #ffffff0f;font-size:13px}
+.meterView .lmTop button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.meterView .lmTop button b{flex:none;font-weight:530;font-variant-numeric:tabular-nums}
+.meterView .lmTop button:first-child{background:#ffffff08;color:var(--gold);font-weight:600}
+.meterView .lmTop button:hover,.meterView .firstLoss:hover,.meterView .lmCoverage summary:hover{background:#ffffff0b}
+.meterView .firstLoss{justify-content:flex-start;background:#fc7f700a}.meterView .firstLoss span:first-child{color:#ffb5a8}.meterView .firstLoss span:last-child{margin-left:auto}
+.meterView .scopeBack{color:var(--gold);padding:10px 0}
+.meterView .lmCoverage{font-size:13px;background:#ffffff06;padding:5px 10px;margin-bottom:6px}
+.meterView .lmCoverage summary{padding:5px 0;cursor:pointer}.lmCoverage summary:before{content:"▸"}.lmCoverage[open] summary:before{content:"▾"}
+.lmCoverage summary b{color:#87e8da;margin-left:auto}.meterView .lmCoverage>button,.lmCoverage>span{display:inline-block;margin:4px 12px 4px 0;font-size:12px}
+.meterView .lmCaret span{max-width:90cqw;white-space:normal;width:max-content}
+@container(max-width:550px){
+ .meterView .lmPair{grid-template-columns:1fr}
+ .meterView .lmTabs{overflow-x:auto;gap:12px;scrollbar-width:thin}
+ .meterView .lmTabs>*{flex:none}
+}
+.meterView .lmSummary {
+  display:flex;
+  align-items:baseline;
+  gap:14px;
+  padding:20px 0 15px;
+  color:var(--lmMuted);
+  white-space:nowrap;
+}
+.meterView .lmSummary strong {color:#eef2f8;font-size:16px;font-weight:600}
+.meterView .lmSummary strong.lmName {color:var(--lmTint)}
+.meterView .lmSummary button {color:var(--lmGold);font-weight:600}
+.meterView .lmSummary span {margin-left:auto;font-size:13px}
+.meterView .lmSummary b {color:var(--lmTint);font-size:18px;font-weight:600}
+.meterView .lmPlot {
+  height:clamp(80px,16cqw,115px);
+  position:relative;
+  color:var(--lmTint);
+  border-bottom:1px solid #ffffff1a;
+}
+.meterView .lmPlot svg,.meterView .lmPlot input {
+  position:absolute;
+  inset:0;
+  display:block;
+  height:100%;
+  width:100%;
+}
+.meterView .lmPlot input {opacity:0;cursor:crosshair}
+.meterView .lmCaret {
+  display:none;
+  position:absolute;
+  inset-block:0;
+  border-left:1px solid #dae2efaf;
+  pointer-events:none;
+}
+.meterView .lmPlot:is(:hover,:has(:focus-visible)) .lmCaret {display:block}
+.meterView .lmCaret span {
+  position:absolute;
+  top:-5px;
+  border-radius:4px;
+  padding:5px 8px;
+  white-space:normal;
+  font-size:12px;
+  color:white;
+  background:#080e15ef;
+  box-shadow:0 2px 6px #0005;
+}
+.meterView .lmAxis,.meterView .lmNote {
+  color:var(--lmMuted);
+  font-size:11px;
+  margin-top:5px;
+}
+.meterView .lmAxis {display:flex;justify-content:space-between}
+.meterView .lmNote {text-align:center;margin:2px 0 12px}
+.meterView .lmList {
+  max-height:clamp(340px,65vh,840px);
+  overflow:auto;
+  overscroll-behavior:contain;
+  scrollbar-width:thin;
+  scrollbar-color:#495464 transparent;
+}
+.meterView .lmRow,.meterView .lmDeathRow {
+  position:relative;
+  display:grid;
+  align-items:center;
+  grid-template-columns:26px minmax(0,1fr) 12% 17% 15% 10px;
+  width:100%;
+  gap:8px;
+  min-height:36px;
+  padding:4px 10px;
+  text-align:right;
+  box-sizing:border-box;
+  border-bottom:1px solid #ffffff09;
+  white-space:nowrap;
+  isolation:isolate;
+}
+.meterView .lmRow::before {
+  position:absolute;
+  content:"";
+  inset:3px 0;
+  transform-origin:left;
+  transform:scaleX(var(--lmRatio));
+  background:linear-gradient(90deg,color-mix(in srgb,var(--lmColor) 16%,transparent),color-mix(in srgb,var(--lmColor) 6%,transparent));
+  z-index:-1;
+}
+.meterView .lmRow :is(:first-child,:nth-child(3),:last-child) {color:var(--lmMuted);font-size:12px}
+.meterView .lmRow :is(:first-child,:nth-child(2)) {text-align:left}
+.meterView .lmRow >:last-child {font-size:17px}
+.meterView .lmRow b,.meterView .lmName {font-weight:600}
+.meterView .lmName {overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}
+.meterView .lmRow .lmName {color:var(--lmColor)}
+.meterView .lmName img {display:inline-block;width:23px;height:23px;border-radius:3px;vertical-align:middle;margin-right:8px}
+.meterView button:is(.lmRow,.lmDeathRow):hover {background:#ffffff0b}
+.meterView .hitTrail{display:flex;align-items:center;gap:3px;overflow:hidden}
+.meterView .hitTrail .lmName{font-size:11px;max-width:70px;overflow:hidden;text-overflow:ellipsis}
+.meterView .hitTrail .lmName:has(img){font-size:0;flex:none}
+.meterView .hitTrail .lmName img{margin:0;width:21px;height:21px}
+.meterView .lmDeathRow {grid-template-columns:45px 1fr 1.15fr 95px 1fr;text-align:left;min-height:40px}
+.meterView .lmDeathRow time {color:var(--lmGold)}
+.meterView .lmDeathRow .lmName:last-child {color:var(--lmMuted);font-weight:400}
+.meterView .lmHeader {
+  font-size:12px;
+  font-weight:600;
+  color:var(--lmMuted);
+  border-color:#ffffff21;
+}
+.meterView .lmEmpty {padding-block:26px;text-align:center;color:var(--lmMuted)}
+@container (max-width:510px) {
+  .meterView .lmRow,.meterView .lmDeathRow {font-size:12px;padding-inline:4px;gap:4px}
+  .meterView .lmRow {grid-template-columns:18px minmax(0,1fr) 16% 19% 16% 8px}
+  .meterView .lmDeathRow {grid-template-columns:36px 1fr 1.25fr}
+  .meterView .lmDeathRow >:nth-child(n+4) {display:none}
+  .meterView .lmName img {width:18px;height:18px;margin-right:4px}
+  .meterView .lmSummary {gap:8px;flex-wrap:wrap;font-size:12px}
+  .meterView .lmSummary :is(strong,b) {font-size:14px}
+  .meterView .lmTabs {font-size:12px;gap:2.5cqw;flex-wrap:wrap}
+}
+@container (max-width:370px) {
+  .meterView .lmRow {grid-template-columns:16px minmax(0,1fr) 23% 20% 8px}
+  .meterView .lmRow >:nth-child(3) {display:none}
+  .meterView .lmTabs select {max-width:23cqw}
+  .meterView .lmSummary strong.lmName {max-width:34%}
+}

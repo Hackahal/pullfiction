@@ -1,0 +1,585 @@
+{
+  "version": 3,
+  "map": 2981,
+  "encounter": 3340,
+  "name": "Move through arrows and leaps",
+  "layers": [
+    {
+      "name": "Charged Shot",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -5055.86204916006,
+            3854.4594447438135,
+            1190.1926069991473
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Charged Shot",
+          "spell": 1272771,
+          "stamp": 132217,
+          "anchor": {
+            "kind": "boss",
+            "entry": 257638
+          }
+        }
+      ],
+      "rule": {
+        "title": "Charged Shot",
+        "trigger": {
+          "kind": "cast",
+          "spell": 1272771,
+          "subject": {
+            "kind": "boss",
+            "entry": 257638
+          }
+        },
+        "lead": 3000
+      }
+    },
+    {
+      "name": "Ricochet",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -5056.03826278564,
+            3854.2210128478137,
+            1190.2258779909075
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Ricochet",
+          "spell": 1272758,
+          "stamp": 5927620,
+          "anchor": {
+            "kind": "boss",
+            "entry": 257638
+          }
+        },
+        {
+          "point": [
+            -5046.9031685246055,
+            3869.5792126412452,
+            1189.5500588417406
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Raid density",
+          "anchor": {
+            "kind": "density"
+          },
+          "radius": 11
+        }
+      ],
+      "rule": {
+        "title": "Ricochet",
+        "trigger": {
+          "kind": "cast",
+          "spell": 1272758,
+          "subject": {
+            "kind": "boss",
+            "entry": 257638
+          }
+        },
+        "lead": 3000
+      }
+    },
+    {
+      "name": "Rain of Arrows",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -5061.656678494061,
+            3873.4527782525834,
+            1189.3745708038223
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Rain of Arrows",
+          "spell": 1272606,
+          "stamp": 132381,
+          "anchor": {
+            "kind": "affected"
+          }
+        },
+        {
+          "point": [
+            -5062.135140554535,
+            3877.634726148613,
+            1189.2610863559082
+          ],
+          "roughness": 2,
+          "curved": true,
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "shape": {
+            "kind": "route",
+            "points": [
+              [
+                -5063.881457060688,
+                3872.948517392629,
+                1189.4230860857876
+              ],
+              [
+                -5067.971923810525,
+                3869.545819050835,
+                1189.575215868356
+              ]
+            ]
+          },
+          "ink": "mint",
+          "replay": "paths"
+        }
+      ],
+      "rule": {
+        "title": "Rain of Arrows",
+        "trigger": {
+          "kind": "debuff",
+          "spell": 1272606,
+          "subject": {
+            "kind": "raid"
+          }
+        }
+      }
+    },
+    {
+      "name": "Elune's Grace",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -5053.378829219364,
+            3854.22809530316,
+            1190.1360522632917
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Elune's Grace",
+          "spell": 1272794,
+          "stamp": 135900,
+          "anchor": {
+            "kind": "boss",
+            "entry": 257638
+          }
+        },
+        {
+          "point": [
+            -5012.445389003898,
+            3868.1245416653137,
+            1191.0935687238807
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Skull",
+          "marker": 8,
+          "anchor": {
+            "kind": "boss",
+            "entry": 250071
+          }
+        }
+      ],
+      "rule": {
+        "title": "Elune's Grace",
+        "trigger": {
+          "kind": "release",
+          "spell": 1272794,
+          "subject": {
+            "kind": "boss",
+            "entry": 257638
+          },
+          "duration": 3000
+        }
+      }
+    },
+    {
+      "name": "Rupture",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -5053.822602992803,
+            3854.1576743710966,
+            1190.139092128221
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Rupture",
+          "spell": 1272982,
+          "stamp": 132141,
+          "anchor": {
+            "kind": "affected",
+            "timer": true
+          }
+        }
+      ],
+      "rule": {
+        "title": "Rupture",
+        "trigger": {
+          "kind": "debuff",
+          "spell": 1272982,
+          "subject": {
+            "kind": "raid"
+          }
+        }
+      }
+    },
+    {
+      "name": "Storm Leap",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -5032.370176535434,
+            3864.262727720207,
+            1190.582535729895
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Storm Leap",
+          "spell": 1272962,
+          "stamp": 839983,
+          "radius": 0,
+          "ink": "mint",
+          "stroke": 2,
+          "fill": "solid",
+          "anchor": {
+            "kind": "affected"
+          }
+        }
+      ],
+      "rule": {
+        "title": "Storm Leap",
+        "trigger": {
+          "kind": "debuff",
+          "spell": 1272962,
+          "subject": {
+            "kind": "raid"
+          }
+        }
+      }
+    },
+    {
+      "name": "Ruination",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -5065.790503725195,
+            3864.3232302974834,
+            1189.7264925051431
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Ruination",
+          "spell": 1272973,
+          "stamp": 132095,
+          "anchor": {
+            "kind": "affected",
+            "timer": "duration"
+          }
+        }
+      ],
+      "rule": {
+        "title": "Ruination",
+        "trigger": {
+          "kind": "debuff",
+          "spell": 1272973,
+          "subject": {
+            "kind": "raid"
+          }
+        }
+      }
+    },
+    {
+      "name": "Lightning Aura",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -5044.823107795554,
+            3856.7223570433002,
+            1190.3473540813518
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Lightning Aura",
+          "spell": 1307007,
+          "stamp": 136048,
+          "radius": 10,
+          "anchor": {
+            "kind": "boss",
+            "entry": 250071
+          }
+        }
+      ],
+      "rule": {
+        "title": "Lightning Aura",
+        "trigger": {
+          "kind": "buff",
+          "spell": 1307007,
+          "subject": {
+            "kind": "boss",
+            "entry": 250071
+          }
+        }
+      }
+    },
+    {
+      "name": "Leap spacing",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -5031.304737554236,
+            3856.718833629672,
+            1191.3495177204695
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Storm Leap",
+          "spell": 1272959,
+          "stamp": 839983,
+          "anchor": {
+            "kind": "boss",
+            "entry": 250071
+          }
+        },
+        {
+          "point": [
+            -5048.786203345674,
+            3868.584583176012,
+            1189.527501716101
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Raid density",
+          "anchor": {
+            "kind": "density"
+          },
+          "radius": 10
+        }
+      ],
+      "rule": {
+        "title": "Storm Leap",
+        "trigger": {
+          "kind": "release",
+          "spell": 1272959,
+          "subject": {
+            "kind": "boss",
+            "entry": 250071
+          },
+          "duration": 3000
+        },
+        "lead": 2000,
+        "until": {
+          "title": "Storm Leap",
+          "trigger": {
+            "kind": "debuff",
+            "subject": {
+              "kind": "raid"
+            },
+            "spell": 1272962
+          }
+        }
+      }
+    }
+  ],
+  "steps": [
+    {
+      "title": "Taunt after Charged Shot",
+      "instruction": "The shot knocks the tank back and wipes their threat. Have the other tank ready to pick up Sylvestris.",
+      "layers": [
+        0
+      ],
+      "cue": 0,
+      "example": {
+        "recording": "d250ce8a8327910411ed7b728a14053c0bdb6bf8557b6447ee8b98071e74cce2",
+        "fight": 16,
+        "wave": 1
+      },
+      "frame": {
+        "eye": [
+          -5045,
+          3911.2000000000003,
+          1318.11571310997
+        ],
+        "aim": [
+          -5045,
+          3860.0000000000005,
+          1190.11571310997
+        ]
+      }
+    },
+    {
+      "title": "Spread for Ricochet",
+      "instruction": "Ranged and healers, aim for 11 yards apart. Melee, split to opposite sides of the boss to limit how far the arrow can chain.",
+      "layers": [
+        1
+      ],
+      "cue": 1,
+      "example": {
+        "recording": "d250ce8a8327910411ed7b728a14053c0bdb6bf8557b6447ee8b98071e74cce2",
+        "fight": 16,
+        "wave": 1
+      },
+      "frame": {
+        "eye": [
+          -5045,
+          3911.2000000000003,
+          1318.11571310997
+        ],
+        "aim": [
+          -5045,
+          3860.0000000000005,
+          1190.11571310997
+        ]
+      }
+    },
+    {
+      "title": "Step out of Rain of Arrows",
+      "instruction": "Move clear as soon as the arrows land. The barrage keeps hitting the same ground.",
+      "layers": [
+        2
+      ],
+      "cue": 2,
+      "example": {
+        "recording": "d250ce8a8327910411ed7b728a14053c0bdb6bf8557b6447ee8b98071e74cce2",
+        "fight": 16,
+        "wave": 1
+      },
+      "frame": {
+        "eye": [
+          -5045,
+          3911.2000000000003,
+          1318.11571310997
+        ],
+        "aim": [
+          -5045,
+          3860.0000000000005,
+          1190.11571310997
+        ]
+      }
+    },
+    {
+      "title": "Switch to Stormwraith",
+      "instruction": "Sylvestris takes 99% less damage during Elune’s Grace. Pick up Stormwraith and focus damage on him.",
+      "layers": [
+        3
+      ],
+      "cue": 3,
+      "frame": {
+        "eye": [
+          -5045,
+          3911.2000000000003,
+          1318.11571310997
+        ],
+        "aim": [
+          -5045,
+          3860.0000000000005,
+          1190.11571310997
+        ]
+      }
+    },
+    {
+      "title": "Swap at two or three Rupture stacks",
+      "instruction": "Trade Stormwraith before the bleed overwhelms your healers. Let the previous tank’s stacks fall off.",
+      "layers": [
+        4
+      ],
+      "cue": 4,
+      "example": {
+        "recording": "d250ce8a8327910411ed7b728a14053c0bdb6bf8557b6447ee8b98071e74cce2",
+        "fight": 16,
+        "wave": 2
+      },
+      "frame": {
+        "eye": [
+          -5045,
+          3911.2000000000003,
+          1318.11571310997
+        ],
+        "aim": [
+          -5045,
+          3860.0000000000005,
+          1190.11571310997
+        ]
+      }
+    },
+    {
+      "title": "Spread before Storm Leap",
+      "instruction": "Leave 10 yards between players when you can. The leap damages and slows anyone near its target.",
+      "layers": [
+        5,
+        8
+      ],
+      "cue": 8,
+      "through": 5,
+      "example": {
+        "recording": "d250ce8a8327910411ed7b728a14053c0bdb6bf8557b6447ee8b98071e74cce2",
+        "fight": 16,
+        "wave": 2
+      },
+      "frame": {
+        "eye": [
+          -5045,
+          3911.2000000000003,
+          1318.11571310997
+        ],
+        "aim": [
+          -5045,
+          3860.0000000000005,
+          1190.11571310997
+        ]
+      }
+    },
+    {
+      "title": "Decurse all eight players",
+      "instruction": "Remove Ruination immediately. Anyone still cursed after 10 seconds takes a lethal burst.",
+      "layers": [
+        6
+      ],
+      "cue": 6,
+      "example": {
+        "recording": "d250ce8a8327910411ed7b728a14053c0bdb6bf8557b6447ee8b98071e74cce2",
+        "fight": 16,
+        "wave": 3
+      },
+      "frame": {
+        "eye": [
+          -5045,
+          3911.2000000000003,
+          1318.11571310997
+        ],
+        "aim": [
+          -5045,
+          3860.0000000000005,
+          1190.11571310997
+        ]
+      }
+    },
+    {
+      "title": "Stack both bosses for cleave",
+      "instruction": "Keep one tank on each boss. Ranged and healers stay outside Stormwraith’s 10-yard pulse.",
+      "layers": [
+        7
+      ],
+      "cue": 7,
+      "frame": {
+        "eye": [
+          -5045,
+          3911.2000000000003,
+          1318.11571310997
+        ],
+        "aim": [
+          -5045,
+          3860.0000000000005,
+          1190.11571310997
+        ]
+      }
+    }
+  ]
+}

@@ -23,4 +23,4 @@ body:
     id: build
     attributes:
       label: Browser and client build
-      placeholder: Chromium version, OS, Classic/SoD/Forever and client build
+      placeholder: Chromium version, OS, Forever client build

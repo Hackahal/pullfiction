@@ -15,7 +15,9 @@ import re
 import struct
 
 from classic_character_catalog import character_catalog
-from classic_creatures import creature_catalog, source_check
+from classic_creatures import creature_catalog
+from classic_db2 import catalog_product
+from classic_table_strings import named_table
 from classic_items import item_catalog
 from classic_spells import DEFINITIONS, spell_catalog
 from classic_world_catalog import world_catalog
@@ -42,7 +44,7 @@ def snapshot_catalogs(read, source, read_header, *, exporters=None):
     Exporter failures are recorded as partial snapshots, never empty substitute
     catalogs. A mismatched source identity is fatal. No files are written here.
     """
-    source_check(source)
+    forever = catalog_product(source) == 'wowf'
     source=dict(source)
     exporters=CATALOGS if exporters is None else exporters
     if set(exporters)!=set(CATALOGS):
@@ -102,9 +104,22 @@ def snapshot_catalogs(read, source, read_header, *, exporters=None):
         if isinstance(value,Exception):raise value
         return value
 
+    def whole_table(name):
+        # The offline packer only accepts complete reads. No sections are
+        # skipped on this path. Preserve the source/copy counts in the catalog.
+        data = table_read('dbfilesclient/' + name.lower() + '.db2')
+        rows, layout = named_table(data, name)
+        count = struct.unpack_from('<I', data, 136)[0]
+        sections = struct.unpack_from('<I', data, 200)[0]
+        return {'rows': list(rows.values()), 'layout': layout, 'coverage': {
+            'complete': True, 'sourceRecords': count, 'includedRecords': count,
+            'includedCopies': len(rows)-count, 'sourceSections': sections,
+            'includedSections': sections, 'omittedSections': [], 'zeroFilledBytes': 0}}
+
     for active,exporter in exporters.items():
         try:
             catalog=(exporter(table_read,dict(source),read_header=header_read) if active=='spells'
+                     else exporter(table_read,dict(source),whole_table) if forever and active=='world'
                      else exporter(table_read,dict(source)))
         except Exception as error:
             results[active]={'status':'failed','error':type(error).__name__,'reason':str(error)}

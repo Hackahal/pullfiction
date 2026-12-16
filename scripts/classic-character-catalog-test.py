@@ -9,9 +9,51 @@ import unittest
 from unittest.mock import patch
 
 from classic_db2 import DB2Error
+from classic_bodies import standard_tables
+from classic_characters import Characters
 import classic_character_catalog as catalog
 
 SOURCE = {'product':'wow_classic_era','version':'1.15.9.70576','buildKey':'5604ce35a8644bdcf0e26c1daf979c15'}
+
+
+class StandardBodyTests(unittest.TestCase):
+    def test_selects_display_and_matching_option_for_the_same_body(self):
+        source = {
+            'ChrRaceXChrModel':{1:{'ChrRacesID':1, 'Sex':0, 'ChrModelID':4}},
+            'ChrModel':{4:{'ID':4,'DisplayID':555}, 9:{'ID':9,'DisplayID':49,
+                'CharComponentTextureLayoutID':203, 'Sex':0}},
+            'ChrCustomizationOption':{5:{'ChrModelID':4,'Name_lang':'Face'},
+                                      8:{'ChrModelID':9,'Name_lang':'Face'}},
+            'ChrCustomizationChoice':{12:{'ID':12,'ChrCustomizationOptionID':5,'OrderIndex':6},
+                                      35:{'ID':35,'ChrCustomizationOptionID':8,'OrderIndex':6}},
+            'ChrCustomizationConversion':{3:{'ChrRacesID':1,'Sex':0,'OptionID':2,'Data':1,
+                'DependentOptionID':1, 'DependentData':7, 'ChrCustomizationChoiceID':12}},
+        }
+        selected = standard_tables(source)
+        self.assertEqual(selected['ChrRaceXChrModel'][1]['ChrModelID'], 9)
+        self.assertEqual(selected['ChrCustomizationConversion'][3],
+                         dict(source['ChrCustomizationConversion'][3], ChrCustomizationChoiceID=35))
+        self.assertEqual(source['ChrRaceXChrModel'][1]['ChrModelID'], 4)
+        source['ChrCustomizationChoice'][40] = dict(source['ChrCustomizationChoice'][35], ID=40)
+        with self.assertRaisesRegex(DB2Error, 'Ambiguous'):
+            standard_tables(source)
+        source['ChrModel'][9]['Sex'] = 1
+        with self.assertRaisesRegex(DB2Error, 'player model'):
+            standard_tables(source)
+
+    def test_prepared_body_metadata_is_bound_to_the_source(self):
+        c = Characters.__new__(Characters)
+        c.forever, c.source = True, {'product':'wowf', 'buildKey':'one'}
+        c.geoset_ids, c.attachment_points = {}, {}
+        data = {'source':dict(c.source),'bodies':{'1':{'geosets':[0,101],
+                'points':{'2':{'id':2,'bone':4,'position':[0.5,0,0]}}}}}
+        c.load_body_geometry(data)
+        self.assertEqual(c.model_geosets(1), [0,101])
+        self.assertEqual(c.attachment_point(1,2)['bone'], 4)
+        self.assertIsNone(c.attachment_point(1,3))
+        data['source']['buildKey'] = 'two'
+        with self.assertRaisesRegex(DB2Error, 'another client'):
+            c.load_body_geometry(data)
 
 
 def fixture():

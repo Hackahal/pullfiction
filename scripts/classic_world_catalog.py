@@ -1,10 +1,10 @@
 """Modern-only world metadata for the original catalog and renderer interfaces."""
 import math
-import re
-from classic_db2 import DB2Error, f32
+from classic_db2 import DB2Error, catalog_product, f32
 from classic_table_strings import named_table
 
 LAYOUTS = {'Map': 'b47c6f05', 'AreaTable': '705c911d', 'WMOAreaTable': 'c5a7b977'}
+FOREVER_LAYOUTS = {**LAYOUTS, 'Map': 'd43afac3', 'AreaTable': '9995b797'}
 
 
 def real(value):
@@ -14,14 +14,20 @@ def real(value):
     return value
 
 
-def world_catalog(read, source):
-    if (source.get('product') != 'wow_classic_era'
-            or not re.fullmatch(r'1\.15\.9\.\d+', source.get('version', ''))
-            or not re.fullmatch(r'[0-9a-f]{32}', source.get('buildKey', ''))):
-        raise DB2Error('Unsupported world catalog source.')
-    tables, layouts = {}, {}
-    for name, expected in LAYOUTS.items():
-        rows, layout = named_table(read('dbfilesclient/' + name.lower() + '.db2'), name)
+def world_catalog(read, source, table=None):
+    forever = catalog_product(source) == 'wowf'
+    if forever and table is None:
+        raise DB2Error('Forever world catalog requires section coverage.')
+    tables, layouts, coverage = {}, {}, {}
+    for name, expected in (FOREVER_LAYOUTS if forever else LAYOUTS).items():
+        if forever:
+            result = table(name)
+            rows = {row['ID']: row for row in result['rows']}
+            layout, coverage[name] = result['layout'], result['coverage']
+            if len(rows) != len(result['rows']):
+                raise DB2Error(f'Duplicate {name} row ID.')
+        else:
+            rows, layout = named_table(read('dbfilesclient/' + name.lower() + '.db2'), name)
         if layout != expected:
             raise DB2Error(f'Unsupported {name} layout {layout}. Update pinned definitions explicitly.')
         tables[name], layouts[name] = rows, layout
@@ -35,6 +41,8 @@ def world_catalog(read, source):
                      'instanceType': row['InstanceType'], 'areaTableId': row['AreaTableID'],
                      'loadingScreenId': row['LoadingScreenID'], 'maxPlayers': row['MaxPlayers'],
                      'minimapIconScale': real(row['MinimapIconScale'])})
+        if forever:
+            maps[-1]['wdtFileDataID'] = row['WdtFileDataID']
     areas = [{'id': key, 'mapId': row['ContinentID'], 'zoneId': row['ParentAreaID'],
               'exploreFlag': row['AreaBit'], 'flags': row['Flags'][0] & 0xffffffff,
               'factionGroupMask': row['FactionGroupMask'], 'explorationLevel': row['ExplorationLevel'],
@@ -44,6 +52,9 @@ def world_catalog(read, source):
              'ambience': row['AmbienceID'], 'zoneMusic': row['ZoneMusic'], 'introSound': row['IntroSound'],
              'areaTableId': row['AreaTableID'], 'name': row['AreaName_lang']}
             for key, row in tables['WMOAreaTable'].items()]
+    report = {'legacyBattlegroundMetadata': False,
+              'reason': 'Legacy queue brackets, queue eligibility and unnamed battlefield columns are outside the replay planner.'}
+    if forever:
+        report.update(tables=coverage, complete=all(item['complete'] for item in coverage.values()))
     return {'schema': 1, 'source': source, 'layouts': layouts, 'maps': maps, 'areas': areas, 'wmoAreas': wmos,
-            'coverage': {'legacyBattlegroundMetadata': False,
-                         'reason': 'Legacy queue brackets, queue eligibility and unnamed battlefield columns are outside the replay planner.'}}
+            'coverage': report}
