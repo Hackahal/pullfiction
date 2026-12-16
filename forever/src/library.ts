@@ -1,3 +1,4 @@
+import {importInBrowser} from "./browser-import.ts";
 import {logPickers} from "./library-pickers.ts";
 import {characterPull,compareNights,nights,percentileColor,rosterChange,type Night} from "./library-journal.ts";
 import type {Listing,Ranking} from "./library-wcl.mjs";
@@ -1802,6 +1803,8 @@ async function openRun(code:string,map:number,button:HTMLButtonElement){
 }
 
 async function importReplay(raw:Replay|Awaited<ReturnType<typeof packRun>>,signal:AbortSignal,append?:string){
+  if(typeof STATIC_FOREVER!=="undefined"&&STATIC_FOREVER)
+    return importInBrowser(raw,"eventPages" in raw,signal,append);
   const headers:Record<string,string>={"Content-Type":"application/json"};
   if("eventPages" in raw)headers["X-Forever-Run"]="1";
   if(append)headers["X-Forever-Append"]=append;

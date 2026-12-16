@@ -1,0 +1,52 @@
+# Forever production release
+
+Use Node 24 from the `forever` folder. Install the application and pinned Wrangler with `npm ci` and `npm ci --prefix ../tools/release`. Configure only the public PKCE client ID in `VITE_WCL_CLIENT_ID`. Never bundle client secrets, private logs, or a Wrangler configuration directory.
+
+## Merges to main
+
+[Deploy Forever](../.github/workflows/deploy-forever.yml) runs on pushes to `main` in Hackahal/pullfiction, including merge commits. The build job has read-only repository access. It runs checks and downloads just the public build inputs pinned in `tools/hosted-release.ts`. The publish job downloads only this run's static site, uses the locked Wrangler release, checks that the commit is still current, then deploys to the existing Worker. GitHub Actions never needs a local game installation or private WCL exports.
+
+Configure the GitHub environment `production` for selected branches with one branch rule for `main` and no tags. Set the environment variable `CLOUDFLARE_ACCOUNT_ID` and the environment secret `CLOUDFLARE_API_TOKEN`. Use the external CI token scoped to the `pullfiction-forever` Worker. Keep the token out of repository secrets, workflow files and PR builds. Protect main and review changes to workflow files, Wrangler configuration, release tools and lockfiles. Anyone able to change the workflow on main can change how it uses the token.
+
+To reproduce the hosted build in a clean checkout, run `npm ci --ignore-scripts` and `npm run build:production` from `forever`. The output is `dist/site`. The production hostnames and the separate game-data deployment are managed outside GitHub. After deployment, run `node tools/check-deployment.ts dist --apex` to check the published bytes and showcases.
+
+## Prepare a new game release locally
+
+Prepare the Forever client and [showcases](SHOWCASES.md) locally first. Use an empty release directory outside the source tree on the same filesystem as its output. Supply the matching client build's generated tables. Everything passed as a lookup table is public in this build. The compiled showcase chapters include player names, combat events and positions. Only use recordings intended for publication.
+
+```sh
+npm run build:assets -- --out "$OUT" --pack "$PACK" --supplement "$SUPPLEMENT" \
+  --references src/forever-npcs.json --observations "$OBSERVATIONS" \
+  --transforms "$TRANSFORMS" --details "$DETAILS" --races "$RACES" \
+  --bodies "$BODIES" --motion "$MOTION" --shapeshift "$SHAPESHIFT" --inspection "$INSPECTION"
+npm run build:site -- --out "$OUT"
+npm run check
+npm test
+npm run check:bundles
+npm run check:static -- "$OUT"
+```
+
+For app-only updates, reuse the existing pack and start at `build:site`. For game data, compiled showcase or tour changes, build a fresh directory. The Chrome test uses the local Bandalar fixture and a clean browser profile. It checks all showcase datasets, a browser import, the landing page and the editor after a reload.
+
+## Publish a new game release
+
+Each game has its own hostname and storage origin. The public website uses Workers Static Assets with no server handler, storage bindings or paid add-ons. The browser service worker downloads hashed game data on demand and verifies the compressed bytes. New imports are reconstructed on the device. Private replays are readable for two hours and expired entries are removed on later saves. The local replay budget is six runs and 384 MiB. Plans stay in the browser. Account sync and community storage require separate infrastructure.
+
+```sh
+CF=../tools/release/node_modules/wrangler/bin/wrangler.js
+node "$CF" login --scopes account:read user:read workers_scripts:write workers_routes:write zone:read
+node "$CF" deploy --dry-run -c "$OUT/data.json"
+node "$CF" deploy -c "$OUT/data.json"
+```
+
+Keep the previous release's immutable files in the asset deployment while existing browsers and rollback versions need them. Update the reviewed release hash in `tools/hosted-release.ts` to the value printed by `build:site` once the assets are available on `forever-assets.pullfiction.com`. This is the only game data change needed for a compatible app build.
+
+Only publish the apex redirect on initial cutover or a change of destination. Record the current version of each existing deployment before replacing it. The 302 keeps future changes of the default game possible. The registered WCL callback is `https://pullfiction.com/`. The redirect forwards its query to the Forever popup where the original state and PKCE verifier are required. If the default game changes, give each client its own registered callback before retargeting the apex.
+
+```sh
+node "$CF" deployments list -c "$OUT/apex.json"
+node "$CF" deploy -c "$OUT/apex.json"
+node tools/check-deployment.ts dist --apex
+```
+
+Verify a showcase and an authorized report in the browser. If the apex needs to be restored, use the saved version of `pullfiction` in Cloudflare's deployment history. The old asset hostname is independent of both releases.

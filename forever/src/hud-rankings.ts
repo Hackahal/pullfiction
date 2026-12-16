@@ -6,7 +6,7 @@ import {defaultRanks,linkRanks,standing,type RankResult,type Options} from "./ra
 const fmt=new Intl.NumberFormat("en-US",{maximumFractionDigits:1});
 const pct=(v?:number|null)=>v==null?"—":v.toFixed(1)+"%";
 const badge=(v?:number|null)=>v==null?"":v>=100?"#fbd99c":v>=99?"#fa8db8":v>=95?"#ffae63":v>=75?"#cf9bff":v>=50?"#7ebdff":v>=25?"#87ee87":"#bfc4cb";
-const login="http://127.0.0.1:8096";
+const login=typeof STATIC_FOREVER!=="undefined"&&STATIC_FOREVER?location.origin:"http://127.0.0.1:8096";
 export function rankingsPanel(body:HTMLElement,ctx:PanelContext,initial?:number){
   const {stats,raid,scene}=ctx;
   const chapter=raid.chapters.find(c=>c.id===scene.fight)!;
@@ -97,15 +97,16 @@ export function rankingsPanel(body:HTMLElement,ctx:PanelContext,initial?:number)
     if(!eligible)return;
     const player=players.find(a=>a.id===pinned);
     request={options:{...options},fight:scene.fight,encounterID:chapter.encounterID,recording:raid.recording,
+      run:new URLSearchParams(location.search).get("run"),
       player:player?{name:player.name,className:player.role}:undefined};
     window.addEventListener("message",receive);
     popup=window.open(login+"/?forever-rankings&from="+encodeURIComponent(location.origin),"_blank","popup,width=520,height=640");
     if(!popup){end();note("Allow the sign-in window or open a saved rankings copy.");return;}
     load.disabled=file.disabled=true;ready=false;
-    const start=performance.now();note("Opening the local ranking service…");
+    const start=performance.now();note("Opening Warcraft Logs rankings…");
     watch=window.setInterval(()=>{
       if(popup?.closed||performance.now()-start>(ready?600000:10000)){
-        note(ready?"Sign-in window closed. You can also open a saved copy.":"The local ranking service is unavailable. You can still compare local DPS.");
+        note(ready?"Sign-in window closed. You can also open a saved copy.":"Rankings are unavailable. You can still compare local DPS.");
         end();
       }
     },500);

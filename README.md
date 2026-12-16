@@ -16,6 +16,8 @@ npm run check:bundles
 
 For playback, use a matching client pack and a local report. Follow [local setup](forever/README.md#local-development) for the replay server, [WCL setup](forever/README.md#raid-browser-and-warcraft-logs) for sign-in and [showcase setup](forever/SHOWCASES.md) for the local demo recordings. Keep the same host and port to access your browser's saved plans.
 
+See [Forever production releases](forever/STATIC.md) for the Cloudflare build, live checks and domain cutover.
+
 ## Source map
 
 - [Browser](forever/src/library.ts) and [WCL adapter](forever/src/wcl) handle discovery and report imports.
