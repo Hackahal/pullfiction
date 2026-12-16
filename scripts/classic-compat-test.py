@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 import struct
 import unittest
-from classic_compat import Adapter, CompatError, UnsupportedFeatureError, adapt_model, read, shader_coordinates
+from classic_compat import Adapter, CompatError, UnsupportedFeatureError, adapt_model, read, shader_coordinates, texture_combiners
 
 
 def put(b, offset, *values):
@@ -80,6 +80,22 @@ def particle_geometry_fixture(geometry_ids=None):
 
 
 class AdapterTest(unittest.TestCase):
+    def test_constant_tint_only_for_single_inline_zero_time_key(self):
+        source, skin = fixture()
+        b = bytearray(source[8:])
+        put(b, 316, 32)
+        put(b, 0x48, 1, 600)
+        struct.pack_into('<HhIIII', b, 600, 0, -1, 1, 640, 1, 648)
+        struct.pack_into('<Hh', b, 620, 0, -1)
+        put(b, 640, 1, 656, 1, 660, 0)
+        struct.pack_into('<3f', b, 660, .75, 0, 0)
+        for timestamp, expected in ((0, (.75, 0, 0)), (10, (1, 1, 1))):
+            put(b, 656, timestamp)
+            out = adapt_model(source[:8] + bytes(b), [skin])
+            table = read(out, '<I', 0x58)[0]
+            keys = read(out, '<I', table + 24)[0]
+            self.assertEqual(read(out, '<6f', keys), (.75, 0, 0) + expected)
+
     def test_static_materials_require_their_sampled_bindings(self):
         for shader in (0x8000, 0x8001, 0x8002, 0x8004, 0x8005, 0x800a, 0x800c, 0x8017):
             for count in (0,1):
@@ -140,6 +156,16 @@ class AdapterTest(unittest.TestCase):
         with self.assertRaisesRegex(CompatError, 'section exceeds triangle array'):
             adapt_model(source, [bytes(skin)])
 
+    def test_txac_preserves_material_and_emitter_slots_including_zeroes(self):
+        body = bytearray(304)
+        put(body, 0x70, 2)
+        put(body, 0x128, 3)
+        data = struct.pack('<5H', 0x303, 0, 0, 0x101, 0x301)
+        self.assertEqual(texture_combiners(body, data), ((0x303, 0), (0, 0x101, 0x301)))
+        self.assertEqual(texture_combiners(body, None), ((), ()))
+        with self.assertRaisesRegex(CompatError, 'TXAC count'):
+            texture_combiners(body, data[:-2])
+
     def test_multitexture_stages_scroll_and_exp2_are_retained_without_signed_short_aliasing(self):
         source, skin = particle_geometry_fixture()
         body = bytearray(source[8:])
@@ -175,10 +201,23 @@ class AdapterTest(unittest.TestCase):
         self.assertAlmostEqual(read(output,'<4f',at)[3],16384/32767)
         self.assertEqual(read(output,'<f2I',offset+148),(2.5,0,1))
         self.assertTrue(read(output,'<I',read(output,'<I',0x140)[0]+4)[0] & 1)
-        # Material TXAC entries follow emitter entries and do not select particle UV shaders.
-        self.assertEqual(adapt_model(raw+b'TXAC'+struct.pack('<I2H',4,0,0x303),[skin]),output)
+        # Material TXAC entries precede emitter entries and do not select particle UV shaders.
+        self.assertEqual(adapt_model(raw+b'TXAC'+struct.pack('<I2H',4,0x303,0),[skin]),output)
         with self.assertRaisesRegex(UnsupportedFeatureError,'animated particle texture'):
-            adapt_model(raw+b'TXAC'+struct.pack('<I2H',4,1,0),[skin])
+            adapt_model(raw+b'TXAC'+struct.pack('<I2H',4,0,1),[skin])
+        # A one-byte terminator is not a geometry model. An actual path or
+        # GPID still needs the geometry-particle capability.
+        extra_chunks = raw[8 + len(body):]
+        def with_name(name):
+            payload = body + name
+            put(payload, particles + 24, len(name), len(body))
+            return b'MD21' + struct.pack('<I', len(payload)) + payload + extra_chunks
+        sprite = with_name(b'\0')
+        self.assertIn(b'PFP6', adapt_model(sprite, [skin]))
+        with self.assertRaisesRegex(UnsupportedFeatureError, 'geometry particles'):
+            adapt_model(sprite + b'GPID' + struct.pack('<II', 4, 101), [skin])
+        with self.assertRaisesRegex(UnsupportedFeatureError, 'geometry particles'):
+            adapt_model(with_name(b'prop.m2\0'), [skin])
 
     def test_packed_gravity_decodes_vectors_before_interpolation_and_keeps_empty_sequences(self):
         import math
@@ -296,7 +335,7 @@ class AdapterTest(unittest.TestCase):
                 self.assertEqual(read(output, '<3f', offset + 44), (1, 2, 3))
                 self.assertEqual(read(output, '<3f', offset + 84), (4, 5, 6))
 
-    def test_invalid_camera_values_and_unvalidated_272_particles_remain_rejected(self):
+    def test_invalid_camera_values_and_malformed_272_particles_remain_rejected(self):
         for version in [272, 274]:
             for fov in [float('nan'), float('inf'), 0, -1, 4]:
                 source, skin = self.camera_fixture(version, fov)
@@ -307,6 +346,18 @@ class AdapterTest(unittest.TestCase):
         put(source, 8 + 0x128, 1)
         with self.assertRaisesRegex(CompatError, 'particle layout'):
             adapt_model(source, [skin])
+
+    def test_272_extended_particle_records_match_the_274_conversion(self):
+        source, skin = particle_geometry_fixture((101, 0, 103))
+        converted = adapt_model(source, [skin])
+        older = bytearray(source)
+        put(older, 12, 272)
+        self.assertEqual(adapt_model(bytes(older), [skin]), converted)
+        start = read(older, '<I', 8 + 0x12c)[0]
+        # A nonempty track cannot point inside the emitter array.
+        put(older, 8 + start + 492 + 456 + 4, 1, start)
+        with self.assertRaisesRegex(CompatError, 'particle layout'):
+            adapt_model(bytes(older), [skin])
 
     def test_local_clocks_and_empty_bands_preserve_bind_pose(self):
         source, skin = fixture()
@@ -322,6 +373,70 @@ class AdapterTest(unittest.TestCase):
         self.assertEqual(read(output, '<4I', ranges), (0, 0, 1, 1))
         self.assertEqual(read(output, '<2I', times), (25, 1001))
         self.assertEqual(read(output, '<6f', values), (1, 2, 3, 0, 0, 0))
+
+    def test_external_animation_uses_sequence_and_variation_and_keeps_inline_track(self):
+        source, skin = fixture()
+        body = bytearray(source[8:])
+        put(body, 304 + 12, 0x20)
+        struct.pack_into('<HH', body, 368, 66, 2)
+        put(body, 536, 1, 0)
+        put(body, 552, 1, 4)
+        ids = struct.pack('<HHIHHI', 66, 0, 100, 66, 2, 101)
+        raw = source[:8] + body + b'AFID' + struct.pack('<I', len(ids)) + ids
+        files = {'id:101': struct.pack('<I3f', 55, 4, 5, 6)}
+        output = adapt_model(raw, [skin], files.__getitem__)
+        wrapped = b'AFM2' + struct.pack('<I', len(files['id:101'])) + files['id:101']
+        self.assertEqual(adapt_model(raw, [skin], lambda _: wrapped), output)
+        _, bone = read(output, '<II', 0x34)
+        _, _, _, _, _, times, _, values = read(output, '<Hh6I', bone + 12)
+        self.assertEqual(read(output, '<2I', times), (25, 1056))
+        self.assertEqual(read(output, '<6f', values), (1, 2, 3, 4, 5, 6))
+        with self.assertRaisesRegex(UnsupportedFeatureError, 'client file reader'):
+            adapt_model(raw, [skin])
+        with self.assertRaisesRegex(CompatError, 'Truncated'):
+            adapt_model(raw, [skin], lambda _: bytes(12))
+        with self.assertRaisesRegex(UnsupportedFeatureError, 'Chunked'):
+            adapt_model(raw, [skin], lambda _: b'AFM2' + bytes(12))
+
+    def test_external_animation_event_uses_the_same_stream_as_the_bones(self):
+        source, skin = fixture()
+        body = bytearray(source[8:])
+        put(body, 304 + 12, 0x20)
+        struct.pack_into('<HH', body, 368, 66, 2)
+        put(body, 0x100, 1, 600)
+        struct.pack_into('<HhII', body, 624, 0, -1, 2, 650)
+        put(body, 650, 1, 560, 1, 0)
+        raw = source[:8] + body + b'AFID' + struct.pack('<IHHI', 8, 66, 2, 101)
+        output = adapt_model(raw, [skin], lambda _: struct.pack('<I', 90))
+        _, events = read(output, '<II', 0x114)
+        count, times = read(output, '<II', events + 36)
+        self.assertEqual(count, 2)
+        self.assertEqual(read(output, '<II', times), (25, 1091))
+        with self.assertRaisesRegex(CompatError, 'timestamp'):
+            adapt_model(raw, [skin], lambda _: struct.pack('<I', 0xffffffff))
+
+    def test_guild_cape_keeps_six_bindings_and_three_uv_selectors(self):
+        source, skin = fixture()
+        body, skin = bytearray(source[8:]), bytearray(skin)
+        put(body, 0x50, 6, len(body))
+        for kind in (2, 18, 2, 15, 16, 17):
+            body.extend(struct.pack('<4I', kind, 0, 0, 0))
+        put(body, 0x80, 6, len(body))
+        body.extend(struct.pack('<6H', *range(6)))
+        put(skin, 28, 1, len(skin))
+        skin.extend(struct.pack('<H46x', 1507))
+        put(skin, 36, 1, len(skin))
+        skin.extend(struct.pack('<2xH10xH8x', 0x801c, 6))
+        raw = b'MD21' + struct.pack('<I', len(body)) + body
+        out = adapt_model(raw, [skin])
+        _, view = read(out, '<II', 0x4c)
+        _, batch = read(out, '<II', view + 32)
+        self.assertEqual(read(out, '<H', batch + 14)[0], 6)
+        count, coords = read(out, '<II', 0x9c)
+        self.assertEqual((count, read(out, '<3H', coords)), (3, (0, 1, 0)))
+        struct.pack_into('<H', skin, 48, 0)
+        with self.assertRaisesRegex(UnsupportedFeatureError, 'geoset'):
+            adapt_model(raw, [skin])
 
     def test_external_skeleton_never_silently_disappears(self):
         source, skin = fixture()
@@ -354,7 +469,11 @@ class AdapterTest(unittest.TestCase):
                 self.assertEqual(shader_coordinates(shader,stages),expected)
         with self.assertRaises(CompatError): shader_coordinates(0x80ff,1)
         self.assertEqual(shader_coordinates(0x8009,3), (0,65535,0))
-        with self.assertRaises(UnsupportedFeatureError): shader_coordinates(0x8003,3)
+        self.assertEqual(shader_coordinates(0x8003,3), (0,65535,0))
+        self.assertEqual(shader_coordinates(0x8013,1), (0,))
+        self.assertEqual(shader_coordinates(0x8015,2), (0,1))
+        with self.assertRaises(UnsupportedFeatureError): shader_coordinates(0x8013,2)
+        with self.assertRaises(UnsupportedFeatureError): shader_coordinates(0x8015,1)
         with self.assertRaises(UnsupportedFeatureError): shader_coordinates(0x8003,2)
 
     def test_invalid_track_modes_are_not_cached_as_capability_limits(self):
@@ -427,7 +546,8 @@ class AdapterTest(unittest.TestCase):
             self.assertEqual(read(output, '<I', textures + 2 * 16 + 4)[0], 0)
 
     def test_third_stage_unknown_shader_animation_and_runtime_bindings_stay_unsupported(self):
-        for options, message in [({'shader': 0x8003}, 'more than two'),
+        for options, message in [({'shader': 0x8011}, 'more than two'),
+                                 ({'shader': 0x8003, 'transforms': (65535, 0, 1)}, 'texture animation'),
                                  ({'transforms': (0, 65535, 65535)}, 'texture animation'),
                                  ({'kinds': (2, 3, 0), 'ids': (0, 0, 103)}, 'second-stage runtime'),
                                  ({'kinds': (11, 0, 12), 'ids': (0, 102, 0)}, 'third-stage runtime')]:

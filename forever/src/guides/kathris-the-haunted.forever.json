@@ -1,0 +1,961 @@
+{
+  "version": 3,
+  "map": 2981,
+  "encounter": 3346,
+  "name": "Rotate Soul Rip drops and burn at 10%",
+  "layers": [
+    {
+      "name": "Shrouding Bolt",
+      "visible": true,
+      "marks": [
+        {
+          "start": 0,
+          "end": 0,
+          "point": [
+            -5365,
+            3700,
+            373.4140548706055
+          ],
+          "note": "Swap",
+          "spell": 1269404,
+          "stamp": 136197,
+          "replay": "recipient"
+        }
+      ],
+      "rule": {
+        "trigger": {
+          "kind": "release",
+          "subject": {
+            "kind": "boss",
+            "entry": 250077
+          },
+          "spell": 1269404,
+          "duration": 3000
+        },
+        "title": "Shrouding Bolt"
+      }
+    },
+    {
+      "name": "Shriek",
+      "visible": true,
+      "marks": [
+        {
+          "start": 0,
+          "end": 0,
+          "point": [
+            -5365,
+            3700,
+            373.4140548706055
+          ],
+          "note": "Shriek",
+          "spell": 1269546,
+          "stamp": 237557,
+          "anchor": {
+            "kind": "boss",
+            "entry": 250077
+          }
+        },
+        {
+          "start": 0,
+          "end": 0,
+          "point": [
+            -5361,
+            3699,
+            373.4140548706055
+          ],
+          "note": "Kick",
+          "marker": 4,
+          "replay": "kick"
+        }
+      ],
+      "rule": {
+        "title": "Shriek",
+        "trigger": {
+          "kind": "cast",
+          "subject": {
+            "kind": "boss",
+            "entry": 250077
+          },
+          "spell": 1269546
+        }
+      }
+    },
+    {
+      "name": "Soul Tether cast",
+      "visible": true,
+      "marks": [
+        {
+          "start": 0,
+          "end": 0,
+          "point": [
+            -5366,
+            3701,
+            373.4140548706055
+          ],
+          "note": "Tether",
+          "spell": 1270498,
+          "stamp": 4914679,
+          "anchor": {
+            "kind": "boss",
+            "entry": 250077
+          }
+        }
+      ],
+      "rule": {
+        "title": "Soul Tether",
+        "trigger": {
+          "kind": "cast",
+          "subject": {
+            "kind": "boss",
+            "entry": 250077
+          },
+          "spell": 1270498
+        }
+      }
+    },
+    {
+      "name": "Tether window",
+      "visible": true,
+      "marks": [
+        {
+          "start": 0,
+          "end": 0,
+          "point": [
+            -5366,
+            3701,
+            373.4140548706055
+          ],
+          "note": "Kathris",
+          "marker": 8,
+          "anchor": {
+            "kind": "boss",
+            "entry": 250077
+          }
+        }
+      ],
+      "rule": {
+        "title": "Soul Tether",
+        "trigger": {
+          "kind": "buff",
+          "subject": {
+            "kind": "boss",
+            "entry": 250077
+          },
+          "spell": 1270498
+        }
+      }
+    },
+    {
+      "name": "30% · Five souls",
+      "visible": true,
+      "marks": [
+        {
+          "start": 0,
+          "end": 0,
+          "point": [
+            -5336,
+            3703,
+            373.4140548706055
+          ],
+          "note": "Soul Rip",
+          "spell": 1269555,
+          "stamp": 136163,
+          "anchor": {
+            "kind": "affected",
+            "timer": true
+          }
+        },
+        {
+          "roughness": 2,
+          "curved": true,
+          "start": 0,
+          "end": 0,
+          "point": [
+            -5336,
+            3703,
+            373.4140548706055
+          ],
+          "note": "",
+          "ink": "mint",
+          "stroke": 3,
+          "shape": {
+            "kind": "route",
+            "points": [
+              [
+                -5310,
+                3688,
+                373.4140548706055
+              ]
+            ]
+          },
+          "replay": "paths"
+        },
+        {
+          "point": [
+            -5420.360710993181,
+            3741.472902847499,
+            373.4140548706055
+          ],
+          "roughness": 2,
+          "curved": true,
+          "start": 0,
+          "end": 0,
+          "note": "Drop 1 · spread",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                -5417.267718718006,
+                3755.339076877209,
+                373.4140548706055
+              ],
+              [
+                -5406.450907243814,
+                3761.608636876656,
+                373.4140548706055
+              ],
+              [
+                -5397.339637270837,
+                3752.5135412291925,
+                373.4140548706055
+              ],
+              [
+                -5399.328030482107,
+                3741.1282192267363,
+                373.4140548706055
+              ],
+              [
+                -5405.271962966437,
+                3732.4844193054714,
+                373.4140548706055
+              ],
+              [
+                -5415.007672548267,
+                3733.8568126308314,
+                373.4140548706055
+              ]
+            ]
+          },
+          "ink": "mint"
+        }
+      ],
+      "rule": {
+        "title": "Soul Rip",
+        "trigger": {
+          "kind": "debuff",
+          "subject": {
+            "kind": "raid"
+          },
+          "spell": 1269555
+        }
+      }
+    },
+    {
+      "name": "20% · Eight souls",
+      "visible": true,
+      "marks": [
+        {
+          "start": 0,
+          "end": 0,
+          "point": [
+            -5364,
+            3724,
+            373.4140548706055
+          ],
+          "note": "Soul Rip",
+          "spell": 1286298,
+          "stamp": 136163,
+          "anchor": {
+            "kind": "affected",
+            "timer": true
+          }
+        },
+        {
+          "roughness": 2,
+          "curved": true,
+          "start": 0,
+          "end": 0,
+          "point": [
+            -5364,
+            3724,
+            373.4140548706055
+          ],
+          "note": "",
+          "ink": "mint",
+          "stroke": 3,
+          "shape": {
+            "kind": "route",
+            "points": [
+              [
+                -5350,
+                3750,
+                373.41406868279313
+              ]
+            ]
+          },
+          "replay": "paths"
+        },
+        {
+          "point": [
+            -5392.724486052448,
+            3751.363861097198,
+            373.4140548706055
+          ],
+          "roughness": 2,
+          "curved": true,
+          "start": 0,
+          "end": 0,
+          "note": "Drop 2 · fresh ground",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                -5388.734408879574,
+                3766.333150422336,
+                373.4141128515191
+              ],
+              [
+                -5373.998392326508,
+                3777.6539727714553,
+                373.41419802549734
+              ],
+              [
+                -5366.584877976078,
+                3769.9748896175893,
+                373.41415459082657
+              ],
+              [
+                -5367.039619892509,
+                3754.6476237219385,
+                373.4140878015616
+              ],
+              [
+                -5376.724667882205,
+                3744.902124772878,
+                373.4140571033293
+              ],
+              [
+                -5388.358030253631,
+                3744.7531493740553,
+                373.4140548706055
+              ]
+            ]
+          },
+          "ink": "mint"
+        }
+      ],
+      "rule": {
+        "title": "Soul Rip",
+        "trigger": {
+          "kind": "debuff",
+          "subject": {
+            "kind": "raid"
+          },
+          "spell": 1286298
+        }
+      }
+    },
+    {
+      "name": "10% · Final burn",
+      "visible": true,
+      "marks": [
+        {
+          "start": 0,
+          "end": 0,
+          "point": [
+            -5378,
+            3721,
+            373.4140548706055
+          ],
+          "note": "Soul Rip",
+          "spell": 1286299,
+          "stamp": 136163,
+          "anchor": {
+            "kind": "affected",
+            "timer": true
+          }
+        },
+        {
+          "roughness": 2,
+          "curved": true,
+          "start": 0,
+          "end": 0,
+          "point": [
+            -5365,
+            3705,
+            373.4140548706055
+          ],
+          "note": "",
+          "ink": "mint",
+          "stroke": 3,
+          "shape": {
+            "kind": "route",
+            "points": [
+              [
+                -5388,
+                3724,
+                373.4140548706055
+              ]
+            ]
+          },
+          "replay": "paths"
+        },
+        {
+          "point": [
+            -5363.9814864339405,
+            3758.374554643605,
+            373.4140969813857
+          ],
+          "roughness": 2,
+          "curved": true,
+          "start": 0,
+          "end": 0,
+          "note": "Drop 3 · spread wide",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                -5361.388444574444,
+                3781.7604989523206,
+                373.41418211040354
+              ],
+              [
+                -5344.962258767478,
+                3780.0960112822268,
+                373.4141061792385
+              ],
+              [
+                -5333.121195676241,
+                3759.3888550400234,
+                373.4140548706055
+              ],
+              [
+                -5337.172118249703,
+                3739.4730565089244,
+                373.4140548706055
+              ],
+              [
+                -5349.559195278618,
+                3742.798974907476,
+                373.4140548706055
+              ],
+              [
+                -5361.731416332682,
+                3748.830436561536,
+                373.41406599030796
+              ]
+            ]
+          },
+          "ink": "mint"
+        }
+      ],
+      "rule": {
+        "title": "Soul Rip",
+        "trigger": {
+          "kind": "debuff",
+          "subject": {
+            "kind": "raid"
+          },
+          "spell": 1286299
+        }
+      }
+    },
+    {
+      "name": "Fragmented Souls",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -5408.9870874110775,
+            3745.3045487323275,
+            373.4140548706055
+          ],
+          "roughness": 2,
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "radius": 2.5,
+          "ink": "coral",
+          "stroke": 2,
+          "fill": "clear",
+          "replay": "adds"
+        }
+      ],
+      "rule": {
+        "trigger": {
+          "kind": "add",
+          "entry": 256819
+        },
+        "title": "Fragmented Soul"
+      }
+    },
+    {
+      "name": "Opening formation",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -5376.674167674624,
+            3706.372641563026,
+            373.4140548706055
+          ],
+          "roughness": 2,
+          "curved": true,
+          "start": 0,
+          "end": 0,
+          "note": "Tanks",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                -5371.236020892847,
+                3708.8416629848743,
+                373.4140548706055
+              ],
+              [
+                -5366.818402504928,
+                3706.3380028452466,
+                373.4140548706055
+              ],
+              [
+                -5367.965079766403,
+                3700.5044412622296,
+                373.4140548706055
+              ],
+              [
+                -5372.916796810475,
+                3699.478987523025,
+                373.4140548706055
+              ],
+              [
+                -5376.642649270886,
+                3702.233262187899,
+                373.4140548706055
+              ]
+            ]
+          },
+          "ink": "gold"
+        },
+        {
+          "point": [
+            -5354.034920233596,
+            3700.5044412622296,
+            373.4140548706055
+          ],
+          "roughness": 2,
+          "curved": true,
+          "start": 0,
+          "end": 0,
+          "note": "Melee",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                -5355.663489639621,
+                3693.9518380374334,
+                373.4140548706055
+              ],
+              [
+                -5363.924243084418,
+                3691.181193146592,
+                373.4140548706055
+              ],
+              [
+                -5368.943522060026,
+                3693.508125016268,
+                373.4140548706055
+              ],
+              [
+                -5367.052352939374,
+                3698.521532030993,
+                373.4140548706055
+              ],
+              [
+                -5362.659667559112,
+                3700.6491304427736,
+                373.4140548706055
+              ],
+              [
+                -5359.328328541864,
+                3704.240509407599,
+                373.4140548706055
+              ]
+            ]
+          },
+          "ink": "violet"
+        },
+        {
+          "point": [
+            -5393.732181141023,
+            3723.8351858196665,
+            373.4140548706055
+          ],
+          "roughness": 2,
+          "curved": true,
+          "start": 0,
+          "end": 0,
+          "note": "Ranged + healers",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                -5389.061843392607,
+                3736.2954538087342,
+                373.4140548706055
+              ],
+              [
+                -5377.240749945643,
+                3738.4507633457,
+                373.4140548706055
+              ],
+              [
+                -5364.210575822945,
+                3735.746484995218,
+                373.4140548706055
+              ],
+              [
+                -5365.75118087306,
+                3723.2806066573744,
+                373.4140548706055
+              ],
+              [
+                -5374.1415225708315,
+                3711.9097305803784,
+                373.4140548706055
+              ],
+              [
+                -5384.944028354286,
+                3712.755020790635,
+                373.4140548706055
+              ]
+            ]
+          },
+          "ink": "violet"
+        },
+        {
+          "point": [
+            -5420.360710993181,
+            3741.472902847499,
+            373.4140548706055
+          ],
+          "roughness": 2,
+          "curved": true,
+          "start": 0,
+          "end": 0,
+          "note": "30% · Drop 1",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                -5417.267718718006,
+                3755.339076877209,
+                373.4140548706055
+              ],
+              [
+                -5406.450907243814,
+                3761.608636876656,
+                373.4140548706055
+              ],
+              [
+                -5397.339637270837,
+                3752.5135412291925,
+                373.4140548706055
+              ],
+              [
+                -5399.328030482107,
+                3741.1282192267363,
+                373.4140548706055
+              ],
+              [
+                -5405.271962966437,
+                3732.4844193054714,
+                373.4140548706055
+              ],
+              [
+                -5415.007672548267,
+                3733.8568126308314,
+                373.4140548706055
+              ]
+            ]
+          },
+          "ink": "mint"
+        },
+        {
+          "point": [
+            -5392.724486052448,
+            3751.363861097198,
+            373.4140548706055
+          ],
+          "roughness": 2,
+          "curved": true,
+          "start": 0,
+          "end": 0,
+          "note": "20% · Drop 2",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                -5388.734408879574,
+                3766.333150422336,
+                373.4141128515191
+              ],
+              [
+                -5373.998392326508,
+                3777.6539727714553,
+                373.41419802549734
+              ],
+              [
+                -5366.584877976078,
+                3769.9748896175893,
+                373.41415459082657
+              ],
+              [
+                -5367.039619892509,
+                3754.6476237219385,
+                373.4140878015616
+              ],
+              [
+                -5376.724667882205,
+                3744.902124772878,
+                373.4140571033293
+              ],
+              [
+                -5388.358030253631,
+                3744.7531493740553,
+                373.4140548706055
+              ]
+            ]
+          },
+          "ink": "mint"
+        },
+        {
+          "point": [
+            -5363.9814864339405,
+            3758.374554643605,
+            373.4140969813857
+          ],
+          "roughness": 2,
+          "curved": true,
+          "start": 0,
+          "end": 0,
+          "note": "10% · Drop 3",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                -5361.388444574444,
+                3781.7604989523206,
+                373.41418211040354
+              ],
+              [
+                -5344.962258767478,
+                3780.0960112822268,
+                373.4141061792385
+              ],
+              [
+                -5333.121195676241,
+                3759.3888550400234,
+                373.4140548706055
+              ],
+              [
+                -5337.172118249703,
+                3739.4730565089244,
+                373.4140548706055
+              ],
+              [
+                -5349.559195278618,
+                3742.798974907476,
+                373.4140548706055
+              ],
+              [
+                -5361.731416332682,
+                3748.830436561536,
+                373.41406599030796
+              ]
+            ]
+          },
+          "ink": "mint"
+        }
+      ],
+      "rule": {
+        "trigger": {
+          "kind": "cast",
+          "subject": {
+            "kind": "boss",
+            "entry": 250077
+          },
+          "spell": 1269404
+        },
+        "title": "Shrouding Bolt",
+        "occurrence": 1,
+        "lead": 7000
+      }
+    }
+  ],
+  "steps": [
+    {
+      "title": "Set up for three drops",
+      "instruction": "Tank Kathris in the center with melee behind her. Ranged and healers start near the left side. Drop Soul Rip along the outer wall from left to right to keep the center clear.",
+      "layers": [
+        8
+      ],
+      "cue": 8,
+      "frame": {
+        "eye": [
+          -5360.999999999999,
+          3647.5999999999995,
+          539.4140548706055
+        ],
+        "aim": [
+          -5360.999999999999,
+          3713.9999999999995,
+          373.4140548706055
+        ]
+      }
+    },
+    {
+      "title": "Swap after Shrouding Bolt",
+      "instruction": "Off-tank, taunt as the bolt lands. Alternate tanks so the next bolt never hits someone still taking double damage.",
+      "layers": [
+        0
+      ],
+      "cue": 0,
+      "example": {
+        "recording": "d9a01c506dc91f8cd1500cf13c062298b1594fa8b288447b0cf504fad1a8c10f",
+        "fight": 39,
+        "wave": 1
+      },
+      "frame": {
+        "eye": [
+          -5361,
+          3647.6,
+          539.4140548706055
+        ],
+        "aim": [
+          -5361,
+          3714,
+          373.4140548706055
+        ]
+      }
+    },
+    {
+      "title": "Interrupt every Shriek",
+      "instruction": "Assign a kick rotation and a backup. One missed cast hits the entire raid and silences your healers for six seconds.",
+      "layers": [
+        1
+      ],
+      "cue": 1,
+      "example": {
+        "recording": "d9a01c506dc91f8cd1500cf13c062298b1594fa8b288447b0cf504fad1a8c10f",
+        "fight": 39,
+        "wave": 6
+      },
+      "frame": {
+        "eye": [
+          -5361,
+          3647.6,
+          539.4140548706055
+        ],
+        "aim": [
+          -5361,
+          3714,
+          373.4140548706055
+        ]
+      }
+    },
+    {
+      "title": "Move out during Soul Tether",
+      "instruction": "At 30%, 20% and 10%, start toward the next clear section of wall as Kathris casts. Anyone can get Soul Rip, and you only have five seconds to carry it out.",
+      "layers": [
+        2
+      ],
+      "cue": 2,
+      "example": {
+        "recording": "d9a01c506dc91f8cd1500cf13c062298b1594fa8b288447b0cf504fad1a8c10f",
+        "fight": 39,
+        "wave": 1
+      },
+      "frame": {
+        "eye": [
+          -5361,
+          3647.6,
+          539.4140548706055
+        ],
+        "aim": [
+          -5361,
+          3714,
+          373.4140548706055
+        ]
+      }
+    },
+    {
+      "title": "30% · Drop five souls left",
+      "instruction": "Carry Soul Rip to the left wall. Leave space between players but keep the drops close enough to cleave. Stun and kill the ghosts before they reach Kathris.",
+      "layers": [
+        3,
+        4,
+        7
+      ],
+      "cue": 4,
+      "through": 3,
+      "frame": {
+        "eye": [
+          -5361,
+          3647.6,
+          539.4140548706055
+        ],
+        "aim": [
+          -5361,
+          3714,
+          373.4140548706055
+        ]
+      }
+    },
+    {
+      "title": "20% · Drop eight at the far wall",
+      "instruction": "Shift right to fresh ground. Fan out along the far wall so the pools stay out of the return path. Chain stuns and cleave the ghosts as they converge.",
+      "layers": [
+        3,
+        5,
+        7
+      ],
+      "cue": 5,
+      "through": 3,
+      "frame": {
+        "eye": [
+          -5361,
+          3647.6,
+          539.4140548706055
+        ],
+        "aim": [
+          -5361,
+          3714,
+          373.4140548706055
+        ]
+      }
+    },
+    {
+      "title": "10% · Drop right and burn",
+      "instruction": "Take the last ten souls to the right wall. Spread before they burst, then use cooldowns on Kathris. Stun the ghosts to buy time. If damage is short, kill them first.",
+      "layers": [
+        3,
+        6,
+        7
+      ],
+      "cue": 6,
+      "through": 3,
+      "frame": {
+        "eye": [
+          -5361,
+          3647.6,
+          539.4140548706055
+        ],
+        "aim": [
+          -5361,
+          3714,
+          373.4140548706055
+        ]
+      }
+    }
+  ]
+}

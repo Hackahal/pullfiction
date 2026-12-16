@@ -1,0 +1,627 @@
+{
+  "version": 3,
+  "map": 2981,
+  "encounter": 3345,
+  "name": "Wash off Miasma and burn Kathris to 40%",
+  "layers": [
+    {
+      "name": "Rotting Spit",
+      "visible": true,
+      "marks": [
+        {
+          "start": 0,
+          "end": 0,
+          "point": [
+            -4910,
+            4411,
+            446.61854383680566
+          ],
+          "note": "Rotting Spit",
+          "spell": 1263726,
+          "stamp": 237561,
+          "anchor": {
+            "kind": "boss",
+            "entry": 250075
+          }
+        },
+        {
+          "point": [
+            -4911.66495544895,
+            4437.378369268086,
+            446.61856137543106
+          ],
+          "roughness": 2,
+          "curved": true,
+          "start": 0,
+          "end": 0,
+          "note": "Sidestep",
+          "to": [
+            -4908.169204545062,
+            4429.487025043139,
+            446.61854383680566
+          ],
+          "ink": "gold",
+          "replay": "impactMove"
+        }
+      ],
+      "rule": {
+        "title": "Rotting Spit",
+        "trigger": {
+          "kind": "cast",
+          "subject": {
+            "kind": "boss",
+            "entry": 250075
+          },
+          "spell": 1263726
+        },
+        "tail": 5000
+      }
+    },
+    {
+      "name": "Vicious Bite",
+      "visible": true,
+      "marks": [
+        {
+          "start": 0,
+          "end": 0,
+          "point": [
+            -4901,
+            4425,
+            446.61854383680566
+          ],
+          "note": "Bleeding",
+          "spell": 1263129,
+          "stamp": 132278,
+          "anchor": {
+            "kind": "affected",
+            "timer": true
+          }
+        }
+      ],
+      "rule": {
+        "title": "Vicious Bite",
+        "trigger": {
+          "kind": "debuff",
+          "subject": {
+            "kind": "raid"
+          },
+          "spell": 1263129
+        }
+      }
+    },
+    {
+      "name": "Reeking Miasma",
+      "visible": true,
+      "marks": [
+        {
+          "start": 0,
+          "end": 0,
+          "point": [
+            -4909,
+            4397,
+            446.61854383680566
+          ],
+          "note": "To water",
+          "spell": 1298627,
+          "stamp": 132103,
+          "anchor": {
+            "kind": "affected",
+            "timer": true
+          }
+        },
+        {
+          "point": [
+            -4909.278580928229,
+            4423.861126627264,
+            446.61854383680566
+          ],
+          "roughness": 2,
+          "curved": true,
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "to": [
+            -4911.11418315199,
+            4451.344837846194,
+            446.6185709635429
+          ],
+          "ink": "mint",
+          "replay": "toRemoval"
+        }
+      ],
+      "rule": {
+        "title": "Reeking Miasma",
+        "trigger": {
+          "kind": "debuff",
+          "subject": {
+            "kind": "raid"
+          },
+          "spell": 1298627
+        }
+      }
+    },
+    {
+      "name": "Kathris exposed",
+      "visible": true,
+      "marks": [
+        {
+          "start": 0,
+          "end": 0,
+          "point": [
+            -4910,
+            4411,
+            446.61854383680566
+          ],
+          "note": "Gharalis down",
+          "marker": 7,
+          "anchor": {
+            "kind": "boss",
+            "entry": 250075
+          }
+        },
+        {
+          "start": 0,
+          "end": 0,
+          "point": [
+            -4927,
+            4414,
+            446.61854383680566
+          ],
+          "note": "Kathris to 40%",
+          "marker": 8,
+          "anchor": {
+            "kind": "boss",
+            "entry": 254472
+          }
+        }
+      ],
+      "rule": {
+        "title": "1–0%",
+        "trigger": {
+          "kind": "health",
+          "entry": 250075,
+          "from": 1,
+          "to": 0
+        }
+      }
+    },
+    {
+      "name": "Boiling Scream",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -4923.967185567784,
+            4433.689407484506,
+            446.61877485358445
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Raid healing",
+          "spell": 1263086,
+          "stamp": 1035041,
+          "radius": 60,
+          "ink": "mint",
+          "stroke": 2,
+          "fill": "clear",
+          "anchor": {
+            "kind": "boss",
+            "entry": 250075
+          }
+        }
+      ],
+      "rule": {
+        "title": "Boiling Scream",
+        "trigger": {
+          "kind": "cast",
+          "spell": 1263086,
+          "subject": {
+            "kind": "boss",
+            "entry": 250075
+          }
+        },
+        "lead": 3000
+      }
+    },
+    {
+      "name": "Opening formation",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -4924.201693268577,
+            4449.957553325578,
+            446.6185709635429
+          ],
+          "roughness": 2,
+          "curved": true,
+          "start": 0,
+          "end": 0,
+          "note": "Tanks",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                -4911.22860310638,
+                4452.191981239167,
+                446.6185709635429
+              ],
+              [
+                -4907.273866238642,
+                4446.242708520162,
+                446.6185709635429
+              ],
+              [
+                -4912.009001809523,
+                4443.170806500525,
+                446.61857003778107
+              ],
+              [
+                -4921.735133657534,
+                4441.688423480529,
+                446.6186012736532
+              ],
+              [
+                -4925.420901484833,
+                4445.2992785487295,
+                446.6185709635429
+              ]
+            ]
+          },
+          "ink": "gold"
+        },
+        {
+          "point": [
+            -4931.05729775908,
+            4431.772603164418,
+            448.3512580865577
+          ],
+          "roughness": 2,
+          "curved": true,
+          "start": 0,
+          "end": 0,
+          "note": "Melee · spread behind",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                -4926.333244813545,
+                4435.542308287321,
+                446.6188455959366
+              ],
+              [
+                -4920.772277125837,
+                4427.861772375045,
+                446.61854383680566
+              ],
+              [
+                -4914.35828627636,
+                4426.980938157282,
+                446.61854383680566
+              ],
+              [
+                -4906.39648830876,
+                4431.948685239096,
+                446.61854631532736
+              ],
+              [
+                -4903.899910022172,
+                4437.672652677583,
+                446.6185626298388
+              ],
+              [
+                -4899.530462558585,
+                4435.419093680537,
+                446.6185611600351
+              ],
+              [
+                -4901.694456663295,
+                4426.69012083203,
+                446.61854383680566
+              ],
+              [
+                -4909.611455021069,
+                4420.457138099575,
+                446.61854383680566
+              ],
+              [
+                -4920.831026752279,
+                4420.389117213049,
+                446.61854383680566
+              ],
+              [
+                -4926.841951589905,
+                4424.583510141452,
+                446.618544282199
+              ]
+            ]
+          },
+          "ink": "violet"
+        },
+        {
+          "point": [
+            -4895.767196647391,
+            4442.355996906034,
+            446.61855811588333
+          ],
+          "roughness": 2,
+          "curved": true,
+          "start": 0,
+          "end": 0,
+          "note": "Ranged + healers · spread",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                -4886.649480827621,
+                4439.107794796902,
+                446.6185709635429
+              ],
+              [
+                -4878.47987813885,
+                4433.465685923005,
+                446.6185709635429
+              ],
+              [
+                -4873.153672063393,
+                4424.721906656709,
+                446.6185709635429
+              ],
+              [
+                -4871.449762092669,
+                4416.328146643944,
+                446.6185709635429
+              ],
+              [
+                -4874.47680416065,
+                4405.05649351586,
+                446.6185954741114
+              ],
+              [
+                -4880.149484551097,
+                4397.487783701716,
+                448.1620519649035
+              ],
+              [
+                -4888.308640604993,
+                4402.983802632023,
+                446.61854383680566
+              ],
+              [
+                -4885.838363718032,
+                4413.788381906595,
+                446.6185491502683
+              ],
+              [
+                -4889.169776165428,
+                4421.382261838099,
+                446.6185492205761
+              ],
+              [
+                -4894.295339600288,
+                4427.68367389732,
+                446.61855108769504
+              ],
+              [
+                -4898.530049494112,
+                4431.4797212029835,
+                446.6185532556003
+              ]
+            ]
+          },
+          "ink": "mint"
+        },
+        {
+          "point": [
+            -4910.167916744088,
+            4408.200931906565,
+            446.61854383680566
+          ],
+          "roughness": 2,
+          "start": 0,
+          "end": 0,
+          "note": "Keep center clear",
+          "radius": 10,
+          "ink": "coral",
+          "fill": "clear"
+        },
+        {
+          "point": [
+            -4928.827573698927,
+            4436.995225414279,
+            446.618717554052
+          ],
+          "roughness": 2,
+          "curved": true,
+          "start": 0,
+          "end": 0,
+          "note": "Water access",
+          "to": [
+            -4935.864791590414,
+            4450.45508414905,
+            444.67765152454376
+          ],
+          "ink": "mint"
+        },
+        {
+          "point": [
+            -4885.809554771336,
+            4438.110018310061,
+            446.6185709635429
+          ],
+          "roughness": 2,
+          "curved": true,
+          "start": 0,
+          "end": 0,
+          "note": "Water access",
+          "to": [
+            -4878.326183418579,
+            4450.184198809481,
+            444.67765152454376
+          ],
+          "ink": "mint"
+        }
+      ],
+      "rule": {
+        "trigger": {
+          "kind": "cast",
+          "subject": {
+            "kind": "boss",
+            "entry": 250075
+          },
+          "spell": 1263726
+        },
+        "title": "Rotting Spit",
+        "occurrence": 1,
+        "lead": 9000
+      }
+    }
+  ],
+  "steps": [
+    {
+      "title": "Set up near the water",
+      "instruction": "Tank near the edge. Melee spread behind Gharalis. Ranged and healers fan out a few steps inland. Leave short routes to water for Miasma and save the center for later.",
+      "layers": [
+        5
+      ],
+      "cue": 5,
+      "frame": {
+        "eye": [
+          -4911,
+          4350.8,
+          599.6185438368057
+        ],
+        "aim": [
+          -4911,
+          4412,
+          446.6185438368057
+        ]
+      }
+    },
+    {
+      "title": "Sidestep Rotting Spit",
+      "instruction": "Spit lands near players. Step just clear of incoming acid, then keep attacking. Move the boss only if pools block melee or a route to water.",
+      "layers": [
+        0
+      ],
+      "cue": 0,
+      "example": {
+        "recording": "9853ef49b69241014c7d524a3052f551ca8d588c360c3db2bb6bf025f5ed615f",
+        "fight": 13,
+        "wave": 5
+      },
+      "frame": {
+        "eye": [
+          -4911,
+          4350.8,
+          599.6185438368057
+        ],
+        "aim": [
+          -4911,
+          4412,
+          446.61854383680566
+        ]
+      }
+    },
+    {
+      "title": "Wash off Reeking Miasma",
+      "instruction": "Three players get Miasma. Run straight to open water, away from teammates. It slows you and hurts everyone nearby. Step back out as soon as it clears.",
+      "layers": [
+        2
+      ],
+      "cue": 2,
+      "example": {
+        "recording": "9853ef49b69241014c7d524a3052f551ca8d588c360c3db2bb6bf025f5ed615f",
+        "fight": 13,
+        "wave": 1
+      },
+      "frame": {
+        "eye": [
+          -4911,
+          4350.8,
+          599.6185438368057
+        ],
+        "aim": [
+          -4911,
+          4412,
+          446.61854383680566
+        ]
+      }
+    },
+    {
+      "title": "Swap tanks after Vicious Bite",
+      "instruction": "Off-tank, taunt as soon as the bite lands. The bitten tank bleeds for 20 seconds and needs healing even after the swap.",
+      "layers": [
+        1
+      ],
+      "cue": 1,
+      "example": {
+        "recording": "9853ef49b69241014c7d524a3052f551ca8d588c360c3db2bb6bf025f5ed615f",
+        "fight": 13,
+        "wave": 2
+      },
+      "frame": {
+        "eye": [
+          -4911,
+          4350.8,
+          599.6185438368057
+        ],
+        "aim": [
+          -4911,
+          4412,
+          446.61854383680566
+        ]
+      }
+    },
+    {
+      "title": "Top up before Boiling Scream",
+      "instruction": "Healers, cover the raid before the cast finishes. Scream hits within 60 yards and leaves a bleed you must heal through.",
+      "layers": [
+        4
+      ],
+      "cue": 4,
+      "example": {
+        "recording": "9853ef49b69241014c7d524a3052f551ca8d588c360c3db2bb6bf025f5ed615f",
+        "fight": 13,
+        "wave": 4
+      },
+      "frame": {
+        "eye": [
+          -4911,
+          4350.8,
+          599.6185438368057
+        ],
+        "aim": [
+          -4911,
+          4412,
+          446.6185438368057
+        ]
+      }
+    },
+    {
+      "title": "Burn Kathris to 40%",
+      "instruction": "Bring Gharalis down to expose Kathris. Switch immediately and use damage cooldowns. If she retreats above 40%, Gharalis returns at full health.",
+      "layers": [
+        3
+      ],
+      "cue": 3,
+      "example": {
+        "recording": "9853ef49b69241014c7d524a3052f551ca8d588c360c3db2bb6bf025f5ed615f",
+        "fight": 13,
+        "wave": 1
+      },
+      "frame": {
+        "eye": [
+          -4911,
+          4350.8,
+          599.6185438368057
+        ],
+        "aim": [
+          -4911,
+          4412,
+          446.61854383680566
+        ]
+      }
+    }
+  ]
+}

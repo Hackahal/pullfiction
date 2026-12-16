@@ -7,12 +7,13 @@ half-minute times, without baking a selected raid or noon-only atmosphere.
 import math
 import re
 import struct
-from classic_db2 import DB2Error, decode, f32, unpack
+from classic_db2 import DB2Error, catalog_product, decode, f32, unpack
 from classic_spells import read_tables
 
 TABLES = ['Light', 'LightParams', 'LightData', 'LightSkybox']
 LAYOUTS = {'Light': '5f16bc84', 'LightParams': '51c96bad',
            'LightData': '70c6cd80', 'LightSkybox': '9d4956ff'}
+FOREVER_LAYOUTS = {**LAYOUTS, 'LightParams': 'a7f31923', 'LightData': '360da016'}
 COLOR_FIELDS = ['DirectColor', 'AmbientColor', 'SkyTopColor', 'SkyMiddleColor',
                 'SkyBand1Color', 'SkyBand2Color', 'SkySmogColor', 'SkyFogColor',
                 'ShadowOpacity', 'SunColor', 'CloudSunColor', 'CloudLayer1AmbientColor',
@@ -89,7 +90,11 @@ def skybox_models(names, rows):
 def lighting_catalog(read, source):
     raw = {name: read('dbfilesclient/' + name.lower() + '.db2') for name in TABLES}
     tables, layouts = read_tables(lambda path: raw[next(n for n in TABLES if path.endswith(n.lower()+'.db2'))], TABLES)
-    if layouts != LAYOUTS:
+    if source.get('product') == 'wowf':
+        catalog_product(source)
+        if layouts != FOREVER_LAYOUTS:
+            raise DB2Error('Unsupported Forever lighting layouts.')
+    elif layouts != LAYOUTS:
         raise DB2Error('Unsupported Classic lighting layouts. Update pinned definitions explicitly.')
     skyboxes = skybox_names(raw['LightSkybox'])
     params = []
@@ -100,7 +105,7 @@ def lighting_catalog(read, source):
     lights = []
     for key, row in tables['Light'].items():
         slots = row['LightParamsID']
-        if len(slots) != 4 or slots[3]:
+        if len(slots) != 4 or (slots[3] and source.get('product') != 'wowf'):
             raise DB2Error('Unsupported Classic Light parameter slots.')
         # Modern [clear, storm, death, unused] omits the old underwater links.
         # Missing links stay unknown. The adapter explicitly chooses the surface
@@ -110,6 +115,9 @@ def lighting_catalog(read, source):
                        'falloffStart': number(row['GameFalloffStart']),
                        'falloffEnd': number(row['GameFalloffEnd']),
                        'params': [slots[0], None, slots[1], None, slots[2]]})
+        if slots[3]:
+            # Preserve the fourth profile until its meaning in Forever is known.
+            lights[-1]['additionalProfile'] = slots[3]
     samples = []
     for key, row in tables['LightData'].items():
         if not 0 <= row['Time'] < 2880:

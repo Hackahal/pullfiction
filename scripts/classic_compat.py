@@ -34,6 +34,21 @@ def table(data, offset, stride):
     return [span(data, start + i * stride, stride) for i in range(count)] if count <= len(data) // stride else fail('Invalid modern model count.')
 
 
+def texture_combiners(body, txac):
+    """Split MD21 TXAC into the material prefix and emitter suffix.
+
+    The prefix uses the MD21 material count, not the skin batch count.
+    A zero word is a real slot in both arrays.
+    """
+    if not txac:
+        return (), ()
+    materials, = read(body, '<I', 0x70)
+    emitters, = read(body, '<I', 0x128)
+    if len(txac) != (materials + emitters) * 2:
+        raise CompatError('Modern TXAC count does not match particle emitters and materials.')
+    return read(txac, f'<{materials}H', 0), read(txac, f'<{emitters}H', 2 * materials)
+
+
 def fail(message):
     raise CompatError(message)
 
@@ -43,9 +58,9 @@ def unsupported(message):
 
 
 MODERN_STATIC_COMBINERS = {
-    0x8000: 2, 0x8001: 2, 0x8002: 2, 0x8004: 2, 0x8005: 2,
+    0x8000: 2, 0x8001: 2, 0x8002: 2, 0x8003: 3, 0x8004: 2, 0x8005: 2,
     0x8006: 2, 0x8009: 3, 0x800a: 2, 0x800b: 2, 0x800c: 2,
-    0x800d: 2, 0x800e: 2, 0x800f: 2, 0x8017: 2,
+    0x800d: 2, 0x800e: 2, 0x800f: 2, 0x8013: 1, 0x8015: 2, 0x8017: 2,
 }
 
 
@@ -61,7 +76,7 @@ def shader_coordinates(shader, texture_count):
         unsupported(f'Modern static material requires exactly {required} texture bindings.')
     if texture_count == 0:
         return ()
-    if shader == 0x8009 and texture_count == 3:
+    if shader in (0x8003, 0x8009) and texture_count == 3:
         return (0, env, 0)
     # A packed shader with >=2 bindings always selects a two-sampler pixel shader. Some
     # authored batches retain an unused third binding (e.g. 0x4016); static shader IDs can
@@ -149,8 +164,63 @@ def inline_skeleton(modern, read_file):
     return b''.join(tag+struct.pack('<I',len(value))+value for tag,value in parts.items())
 
 
+def external_animations(ids, sequences, read_file):
+    """Resolve raw AFID streams by authored sequence/variation, never table order."""
+    if not any(ids):
+        return {}
+    if len(ids) % 8:
+        fail('Truncated AFID entries.')
+    if read_file is None:
+        unsupported('External animations require a client file reader.')
+    files = {}
+    for animation, variation, file in struct.iter_unpack('<HHI', ids):
+        if not file:
+            continue
+        if files.setdefault((animation, variation), file) != file:
+            fail('Conflicting AFID file references.')
+    streams = {}
+    for index, seq in enumerate(sequences):
+        key = read(seq, '<HH', 0)
+        if read(seq, '<I', 12)[0] & 0x60:  # inline or alias
+            continue
+        file = files.get(key)
+        if not file:
+            unsupported(f'External animation {key} has no file reference.')
+        raw = read_file('id:' + str(file))
+        # A standalone AFM2 wraps the same model-relative track payload.
+        # Separate bone/attachment streams need their own offset domains.
+        if raw[:4] == b'AFM2' and len(raw) >= 8 and read(raw, '<I', 4)[0] == len(raw) - 8:
+            raw = raw[8:]
+        elif raw[:4] in (b'AFM2', b'AFSB', b'AFSA'):
+            unsupported('Chunked external animation streams require separate adaptation.')
+        if not raw:
+            fail('Empty external animation stream.')
+        streams[index] = raw
+    return streams
+
+
+def constant_rgb(md, offset):
+    """Return the sole inline, zero-time material tint if no other slots exist.
+
+    Explicitly empty per-clip arrays, animated tracks, aliases and external
+    streams have different semantics. Never infer a constant from those.
+    """
+    if read(md, '<Hh', offset) != (0, -1):
+        return None
+    if not read(md, '<I', 0x1C)[0] or read(md, '<I', read(md, '<I', 0x20)[0] + 12)[0] & 0x60 != 0x20:
+        return None
+    nt, t, nv, v = read(md, '<4I', offset + 4)
+    if nt != 1 or nv != 1:
+        return None
+    count, tick = read(md, '<II', t)
+    key_count, value = read(md, '<II', v)
+    if count != 1 or key_count != 1 or read(md, '<I', tick)[0]:
+        return None
+    return read(md, '<3f', value)
+
+
 class Adapter:
-    def __init__(self, modern, skins):
+    def __init__(self, modern, skins, read_file=None):
         self.parts = {}
         cursor = 0
         while cursor < len(modern):
@@ -163,12 +233,24 @@ class Adapter:
         magic, self.version = read(self.b, '<4sI', 0)
         if magic != b'MD20' or self.version not in (272, 274):
             fail('Expected MD21 version 272 or 274.')
-        if self.version == 272 and read(self.b, '<I', 0x128)[0]:
-            unsupported('Version 272 particle layout requires separate validation.')
-        for tag in (b'SKID', b'AFID'):
-            if any(self.parts.get(tag, b'')):
-                unsupported('External modern skeleton/animation adaptation is unfinished.')
+        if self.version == 272:
+            # Forever's MD21 containers use the extended 492-byte records
+            # even on version 272. Validate the track descriptors before
+            # interpreting the two trailing sets of texture scroll values.
+            count, start = read(self.b, '<II', 0x128)
+            end = start + count * 492
+            if count and (start < 0x130 or end > len(self.b)):
+                fail('Invalid version 272 particle layout.')
+            for record in range(start, end, 492):
+                for track in (52, 72, 92, 112, 132, 152, 176, 200, 220, 240, 456):
+                    interpolation, _, nt, to, nv, vo = read(self.b, '<Hh4I', record + track)
+                    if interpolation > 3 or any(n and (at < 0x130 or at + n*8 > len(self.b)
+                            or (at < end and start < at + n*8)) for n, at in ((nt, to), (nv, vo))):
+                        fail('Invalid version 272 particle layout or track.')
+        if any(self.parts.get(b'SKID', b'')):
+            unsupported('External modern skeleton adaptation requires a client file reader.')
         self.sequences = table(self.b, 0x1C, 64)
+        self.streams = external_animations(self.parts.get(b'AFID', b''), self.sequences, read_file)
         self.starts = []
         cursor = 0
         for sequence in self.sequences:
@@ -206,6 +288,28 @@ class Adapter:
                 fail('Animation alias refers to an absent sequence.')
         return slot
 
+    def guild_cape_coordinates(self, skin, batch):
+        """Validate the HD GuildOpaque variant and retain the complete binding list.
+
+        The vertex shader supplies T1,T2,T1. The last three bindings carry
+        heraldry parameters. This optional cape is independent of the body.
+        """
+        section = read(batch, '<H', 4)[0]
+        sections = table(skin, 28, 48)
+        if section >= len(sections) or read(sections[section], '<H', 0)[0] not in (1507, 1516):
+            unsupported('Unrecognized GuildOpaque geoset.')
+        count, combo = read(batch, '<HH', 14)
+        lookup, textures = table(self.b, 0x80, 2), table(self.b, 0x50, 16)
+        if count != 6 or combo + count > len(lookup):
+            fail('Invalid GuildOpaque texture binding count.')
+        slots = [read(entry, '<H', 0)[0] for entry in lookup[combo:combo + count]]
+        if any(slot >= len(textures) for slot in slots):
+            fail('Invalid GuildOpaque texture index.')
+        kinds = [read(textures[slot], '<I', 0)[0] for slot in slots]
+        if kinds != [2, 18, 2, 15, 16, 17]:
+            unsupported('Unrecognized GuildOpaque material bindings.')
+        return (0, 1, 0)
+
     def track(self, offset, fmt, compressed_quaternion=False, spline=False):
         interpolation, global_id = read(self.b, '<Hh', offset)
         if interpolation > 3:
@@ -217,6 +321,7 @@ class Adapter:
         if len(time_arrays) != len(value_arrays):
             fail('Modern track sequence arrays disagree.')
         value_size = struct.calcsize(fmt)
+        has_keys = False
         ranges, times, values = [], [], []
         slots = range(1 if global_id >= 0 else len(self.sequences))
         for slot in slots:
@@ -225,16 +330,18 @@ class Adapter:
             if source < len(time_arrays):
                 count, time_offset = read(time_arrays[source], '<II', 0)
                 key_count, key_offset = read(value_arrays[source], '<II', 0)
-                if count != key_count or count > len(self.b) // max(4, value_size):
+                payload = self.b if global_id >= 0 else self.streams.get(source, self.b)
+                has_keys |= count != 0
+                if count != key_count or count > len(payload) // max(4, value_size):
                     fail('Invalid modern key arrays.')
                 previous = -1
                 for index in range(count):
-                    time = read(self.b, '<I', time_offset + index * 4)[0]
+                    time = read(payload, '<I', time_offset + index * 4)[0]
                     if time < previous:
                         fail('Modern key timestamps are unordered.')
                     previous = time
                     times.append(time + (0 if global_id >= 0 else self.starts[slot]))
-                    key = read(self.b, fmt, key_offset + index * value_size)
+                    key = read(payload, fmt, key_offset + index * value_size)
                     if compressed_quaternion:
                         key = tuple((v + 32768 if v < 0 else v - 32767) / 32767 for v in key)
                         values.append(struct.pack('<4f', *key))
@@ -242,43 +349,21 @@ class Adapter:
                         if any(isinstance(v, float) and not math.isfinite(v) for v in key):
                             fail('Invalid modern animation value.')
                         values.append(struct.pack(fmt, *key))
+            if len(times) == first and global_id < 0 and offset in self.defaults:
+                # Insert bind values in this pass. HD bodies can have millions
+                # of keys, and a second pass would duplicate all of them.
+                times.append(self.starts[slot])
+                values.append(self.defaults[offset])
             if len(times) > first:
                 ranges.append(struct.pack('<II', first, len(times) - 1))
             else:
                 # Empty modern sequence channels hold the bind pose. A legacy track
                 # needs an explicit key to keep a neighboring sequence out of this band.
                 ranges.append(None)
-        if any(r is None for r in ranges) and times:
-            # Modern empty sequence tracks mean bind pose. The legacy range API cannot express
-            # an empty band; add the channel's identity when the caller supplies one below.
-            return self.track_with_defaults(offset, fmt, compressed_quaternion, spline)
-        return self.pack_track(interpolation, global_id, ranges if times else [], times, values)
-
-    def track_with_defaults(self, offset, fmt, compressed_quaternion, spline):
-        # Channel identity is supplied by the enclosing block, never guessed by sampling peers.
-        if offset not in self.defaults:
+        if not has_keys:
+            return self.pack_track(interpolation, global_id, [], [], [])
+        if any(r is None for r in ranges):
             fail('A modern material track needs an explicit empty-sequence default.')
-        interpolation, global_id = read(self.b, '<Hh', offset)
-        time_arrays, value_arrays = table(self.b, offset + 4, 8), table(self.b, offset + 12, 8)
-        ranges, times, values = [], [], []
-        for slot, start in enumerate(self.starts):
-            source, first = self.alias(slot), len(times)
-            count, to = read(time_arrays[source], '<II', 0) if source < len(time_arrays) else (0, 0)
-            vn, vo = read(value_arrays[source], '<II', 0) if source < len(value_arrays) else (0, 0)
-            if count != vn:
-                fail('Modern animation key counts disagree.')
-            if count:
-                size = struct.calcsize(fmt)
-                for i in range(count):
-                    times.append(start + read(self.b, '<I', to + i * 4)[0])
-                    value = read(self.b, fmt, vo + i * size)
-                    if compressed_quaternion:
-                        value = tuple((v + 32768 if v < 0 else v - 32767) / 32767 for v in value)
-                    values.append(struct.pack('<4f' if compressed_quaternion else fmt, *value))
-            else:
-                times.append(start)
-                values.append(self.defaults[offset])
-            ranges.append(struct.pack('<II', first, len(times) - 1))
         return self.pack_track(interpolation, global_id, ranges, times, values)
 
     def pack_track(self, interpolation, global_id, ranges, times, values):
@@ -296,10 +381,7 @@ class Adapter:
         exp_count, exp_at = read(exp2, '<II', 0) if exp2 else (0, 0)
         if exp2 and exp_count != count:
             fail('Modern EXP2 count does not match particle emitters.')
-        txac = self.parts.get(b'TXAC', b'')
-        # TXAC stores emitter entries first, followed by material entries.
-        if txac and len(txac) != (count + read(self.b, '<I', 0x70)[0]) * 2:
-            fail('Modern TXAC count does not match particle emitters and materials.')
+        _, txac = texture_combiners(self.b, self.parts.get(b'TXAC'))
         geometry_ids = self.parts.get(b'GPID')
         if geometry_ids is not None and len(geometry_ids) != count * 4:
             fail('Modern GPID count does not match particle emitters.')
@@ -329,6 +411,10 @@ class Adapter:
                         fail('Invalid modern particle child model file ID.')
                     if file_id:
                         name = f'__classic/{file_id}.m2\0'.encode()
+                # Forever also encodes a sprite's absent geometry as the
+                # one-byte empty C string. GPID, when present, takes priority.
+                if offset == 24 and flags & 0x10000000 and name.rstrip(b'\0'):
+                    unsupported('Modern multi-texture geometry particles require separate validation.')
                 put(offset, '<II', len(name), self.append(name))
             blend, shape, color = read(raw, '<BBH', 40)
             if shape not in (1, 2, 3) or color not in (0, 11, 12, 13):
@@ -341,9 +427,7 @@ class Adapter:
                 textures = table(self.b, 0x50, 16)
                 if any(read(textures[i], '<I', 0)[0] != 0 for i in texture_indices):
                     unsupported('Modern particle stages require an unresolved runtime texture binding.')
-                if read(p, '<I', 24)[0]:
-                    unsupported('Modern multi-texture geometry particles require separate validation.')
-                if txac and read(txac, '<H', index * 2)[0]:
+                if txac and txac[index]:
                     unsupported('Modern animated particle texture coordinates require separate validation.')
                 # The legacy record keeps its primary index; PFP5 retains all three stages.
                 put(22, '<H', texture_indices[0])
@@ -443,7 +527,7 @@ class Adapter:
                 *(scroll(v) for v in read(raw, '<4H', 476)),
                 *(scroll(v) for v in read(raw, '<4H', 484)), color_mul, alpha_mul,
                 len(cutoff), self.append(b''.join(struct.pack('<2f', *key) for key in cutoff)),
-                z_source, read(txac, '<H', index*2)[0] if txac else 0, bool(exp2))
+                z_source, txac[index] if txac else 0, bool(exp2))
             variations.append(struct.pack('<2f',*read(raw,'<f',172),*read(raw,'<f',196)) + b''.join(cell_curves) + b''.join(life_curves) + struct.pack('<7f',*read(raw,'<2f',308),*read(raw,'<4f',376),float(bool(flags & 0x80000))) + material + gravity_metadata)
             records.append(p)
         self.set_array(0x13C,records)
@@ -485,7 +569,10 @@ class Adapter:
         count, offset = read(self.b, '<II', 0x48)
         for i in range(count):
             base = offset + i * 40
-            colors.append(self.channel(base, '<3f', (1, 1, 1)) + self.channel(base + 20, '<h', (32767,)))
+            # A single constant tint belongs to the material across clips.
+            # Alpha can still have an independent birth/hold/decay envelope.
+            tint = constant_rgb(self.b, base) or (1, 1, 1)
+            colors.append(self.channel(base, '<3f', tint) + self.channel(base + 20, '<h', (32767,)))
         self.set_array(0x54, colors)
         textures = []
         ids = self.parts.get(b'TXID', b'')
@@ -520,10 +607,16 @@ class Adapter:
             interpolation, global_id = read(self.b, '<Hh', base)
             arrays = table(self.b, base + 4, 8)
             times, ranges = [], []
-            for slot, start in enumerate(self.starts):
-                source, first = self.alias(slot), len(times)
+            for slot, start in enumerate(self.starts if global_id < 0 else [0]):
+                source, first = self.alias(slot) if global_id < 0 else 0, len(times)
                 n, to = read(arrays[source], '<II', 0) if source < len(arrays) else (0, 0)
-                times.extend(start + read(self.b, '<I', to + j*4)[0] for j in range(n))
+                payload = self.streams.get(source, self.b) if global_id < 0 else self.b
+                if n:
+                    stamps = span(payload, to, n * 4)
+                    for (stamp,) in struct.iter_unpack('<I', stamps):
+                        if stamp + start > 0xffffffff:
+                            fail('Animation event timestamp exceeds renderer limits.')
+                        times.append(start + stamp)
                 ranges.append(struct.pack('<II', first, max(first, len(times)-1)))
             events.append(event[:24] + struct.pack('<Hh4I', interpolation, global_id, len(ranges), self.append(b''.join(ranges)), len(times), self.append(b''.join(struct.pack('<I', t) for t in times))))
         self.set_array(0x114, events)
@@ -572,9 +665,12 @@ class Adapter:
                     for batch in records:
                         record = bytearray(batch)
                         shader, count = read(batch, '<H', 2)[0], read(batch, '<H', 14)[0]
-                        coordinates = shader_coordinates(shader, count)
-                        if shader & 0x8000 and shader not in MODERN_STATIC_COMBINERS:
-                            unsupported('Modern static material pixel shader requires extended support.')
+                        if shader == 0x801c:
+                            coordinates = self.guild_cape_coordinates(skin, batch)
+                        else:
+                            coordinates = shader_coordinates(shader, count)
+                            if shader & 0x8000 and shader not in MODERN_STATIC_COMBINERS:
+                                unsupported('Modern static material pixel shader requires extended support.')
                         if count > 2 and not shader & 0x8000:
                             # Only two sampled bindings are required. The unused third record
                             # may be absent; an unresolved sampled second texture is still a gap.
@@ -612,7 +708,10 @@ class Adapter:
                             if not uses_base and not explicit_texture(slots[2]):
                                 unsupported('Modern third-stage material has an unresolved third-stage runtime texture.')
                             transform_lookup = table(self.b, 0x98, 2)
-                            if any(read(transform_lookup[transforms + stage], '<H', 0)[0] != 0xffff for stage in range(3) if transforms + stage < len(transform_lookup)):
+                            # The additive shader has independent reflection animation.
+                            # Its emissive layer still requires static UV0.
+                            static_stages = (0, 2) if shader == 0x8003 else range(3)
+                            if any(read(transform_lookup[transforms + stage], '<H', 0)[0] != 0xffff for stage in static_stages if transforms + stage < len(transform_lookup)):
                                 unsupported('Modern third-stage texture animation requires extended support.')
                         if len(coordinate_lookup) + len(coordinates) > 0xffff:
                             unsupported('Too many material coordinate combinations.')
@@ -647,7 +746,22 @@ class Adapter:
         return bytes(self.output)
 
 
-def adapt_model(modern, skins, read_file=None):
+def adapt_model(modern, skins, read_file=None, *, skin_aliases=()):
     if read_file is not None:
         modern = inline_skeleton(modern, read_file)
-    return Adapter(modern, skins).convert()
+    adapter = Adapter(modern, skins, read_file)
+    if skin_aliases:
+        # Some creature shaders request skin 3 on stage three, but every
+        # display binds the same file to skin 1. Keep all texture stages
+        # and coordinates, using the renderer's existing base-skin binding.
+        body = bytearray(adapter.b)
+        ids = adapter.parts.get(b'TXID', b'')
+        offset = read(body, '<I', 0x54)[0]
+        for i, texture in enumerate(table(body, 0x50, 16)):
+            kind = read(texture, '<I', 0)[0]
+            if (kind in (12, 13) and kind in skin_aliases and
+                    not (ids and read(ids, '<I', i * 4)[0]) and
+                    not read(texture, '<I', 8)[0]):
+                struct.pack_into('<I', body, offset + i * 16, 11)
+        adapter.b = bytes(body)
+    return adapter.convert()

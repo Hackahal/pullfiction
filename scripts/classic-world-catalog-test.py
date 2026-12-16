@@ -69,6 +69,26 @@ class WorldCatalogTests(unittest.TestCase):
         self.assertEqual(value['wmoAreas'][0]['soundProvider'],[0,11])
         self.assertFalse(value['coverage']['legacyBattlegroundMetadata'])
 
+    def test_forever_uses_observed_layouts_and_retains_partial_coverage(self):
+        source = {**SOURCE, 'product': 'wowf', 'version': '1.60.1.71346'}
+        tables = self.fixture()
+        tables['Map'][409]['WdtFileDataID'] = 12345
+        def table(name):
+            return {'layout': catalog.FOREVER_LAYOUTS[name],
+                    'rows': [dict(row, ID=key) for key, row in tables[name].items()],
+                    'coverage': {'complete': name != 'Map', 'includedRecords': len(tables[name])}}
+        value = catalog.world_catalog(None, source, table)
+        self.assertEqual(value['source'], source)
+        self.assertFalse(value['coverage']['complete'])
+        self.assertEqual(value['coverage']['tables']['Map'], table('Map')['coverage'])
+        self.assertEqual(value['maps'][0]['wdtFileDataID'], 12345)
+        with self.assertRaisesRegex(DB2Error, 'coverage'):
+            catalog.world_catalog(None, source)
+        with self.assertRaisesRegex(DB2Error, 'source'):
+            catalog.world_catalog(None, {**source, 'version': SOURCE['version']}, table)
+        with self.assertRaisesRegex(DB2Error, 'layout'):
+            catalog.world_catalog(None, source, lambda name: dict(table(name), layout=catalog.LAYOUTS[name]))
+
     def test_unknown_source_layout_missing_file_and_invalid_directory_fail(self):
         with self.assertRaisesRegex(DB2Error,'source'):
             catalog.world_catalog(lambda _:b'',{})

@@ -1,0 +1,769 @@
+{
+  "version": 3,
+  "map": 3052,
+  "encounter": 3484,
+  "name": "Rotate the crystals and alternate tanks",
+  "layers": [
+    {
+      "name": "Reserve the outer wall",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            834,
+            7,
+            639.1576047458218
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Tank",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                839.46,
+                8.32,
+                639.1284483960611
+              ],
+              [
+                841,
+                13.6,
+                639.1231005474936
+              ],
+              [
+                838.62,
+                18.16,
+                639.1315854987224
+              ],
+              [
+                833.3,
+                19,
+                639.1496703381265
+              ],
+              [
+                827.63,
+                16.240000000000002,
+                639.1753323536299
+              ],
+              [
+                827,
+                10.719999999999999,
+                639.1904728650977
+              ],
+              [
+                829.87,
+                7.960000000000001,
+                639.182114000925
+              ]
+            ]
+          },
+          "ink": "gold",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        },
+        {
+          "point": [
+            812,
+            2,
+            639.4366759262762
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Ranged + heals",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                819.02,
+                3.539999999999999,
+                639.3166621169223
+              ],
+              [
+                821,
+                9.7,
+                639.2574322504762
+              ],
+              [
+                817.94,
+                15.02,
+                639.2526009724105
+              ],
+              [
+                811.1,
+                16,
+                639.3281857424373
+              ],
+              [
+                803.81,
+                12.780000000000001,
+                639.4456583485414
+              ],
+              [
+                803,
+                6.34,
+                639.5232787725196
+              ],
+              [
+                806.69,
+                3.120000000000001,
+                639.5216908601561
+              ]
+            ]
+          },
+          "ink": "violet",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        },
+        {
+          "point": [
+            833,
+            3,
+            639.1869862955683
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "to": [
+            821,
+            -12,
+            639.3332422342601
+          ],
+          "ink": "mint",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 3
+        },
+        {
+          "point": [
+            826,
+            17,
+            639.1774094848668
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Amethrax",
+          "marker": 8,
+          "anchor": {
+            "kind": "boss",
+            "entry": 259907
+          }
+        }
+      ],
+      "rule": {
+        "title": "Reserve the outer wall",
+        "trigger": {
+          "kind": "health",
+          "entry": 259907,
+          "from": 100,
+          "to": 94
+        }
+      }
+    },
+    {
+      "name": "Recover between pulses",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            834,
+            13,
+            639.1566110860234
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "spell": 1305867,
+          "stamp": 132781,
+          "anchor": {
+            "kind": "boss",
+            "entry": 259907
+          }
+        },
+        {
+          "point": [
+            811,
+            7,
+            639.3980476030639
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "radius": 8,
+          "ink": "mint",
+          "roughness": 2,
+          "stroke": 2,
+          "fill": "clear",
+          "replay": "groups"
+        }
+      ],
+      "rule": {
+        "title": "Geode Pulse",
+        "trigger": {
+          "kind": "cast",
+          "subject": {
+            "kind": "boss",
+            "entry": 259907
+          },
+          "spell": 1305867
+        },
+        "tail": 3200
+      }
+    },
+    {
+      "name": "Move off Attunement",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            835,
+            13,
+            639.1518761985808
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "spell": 1304518,
+          "stamp": 133255,
+          "anchor": {
+            "kind": "boss",
+            "entry": 259907
+          }
+        },
+        {
+          "point": [
+            835,
+            10,
+            639.150998924644
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "to": [
+            823,
+            -14,
+            639.2982594644216
+          ],
+          "ink": "mint",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 3
+        },
+        {
+          "point": [
+            773,
+            -39,
+            639.1254152551141
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "to": [
+            744,
+            -45,
+            639.09260760847
+          ],
+          "ink": "mint",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 3
+        },
+        {
+          "point": [
+            833,
+            7,
+            639.1648269030397
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "First drop",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                839.24,
+                8.32,
+                639.1295255082018
+              ],
+              [
+                841,
+                13.6,
+                639.1231005474936
+              ],
+              [
+                838.28,
+                18.16,
+                639.1331953604529
+              ],
+              [
+                832.2,
+                19,
+                639.1528219747518
+              ],
+              [
+                825.72,
+                16.240000000000002,
+                639.1808047408612
+              ],
+              [
+                825,
+                10.719999999999999,
+                639.2019959257318
+              ],
+              [
+                828.28,
+                7.960000000000001,
+                639.1935972309017
+              ]
+            ]
+          },
+          "ink": "violet",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        },
+        {
+          "point": [
+            772,
+            -45,
+            639.0962676125913
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Third drop",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                778.24,
+                -43.68000000000001,
+                639.1237345043636
+              ],
+              [
+                780,
+                -38.400000000000006,
+                639.1724095620875
+              ],
+              [
+                777.28,
+                -33.84,
+                639.221694048129
+              ],
+              [
+                771.2,
+                -33,
+                639.201414941081
+              ],
+              [
+                764.72,
+                -35.76,
+                639.1440244252783
+              ],
+              [
+                764,
+                -41.28,
+                639.0950265333862
+              ],
+              [
+                767.28,
+                -44.040000000000006,
+                639.0956127848124
+              ]
+            ]
+          },
+          "ink": "violet",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        }
+      ],
+      "rule": {
+        "title": "Amethyst Attunement",
+        "trigger": {
+          "kind": "cast",
+          "subject": {
+            "kind": "boss",
+            "entry": 259907
+          },
+          "spell": 1304518
+        },
+        "tail": 5000
+      }
+    },
+    {
+      "name": "Alternate the frontal",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            823,
+            -16,
+            639.2917780689285
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Breaker",
+          "shape": {
+            "kind": "cone",
+            "points": [
+              [
+                818,
+                -30,
+                639.2646635881226
+              ]
+            ],
+            "angle": 60
+          },
+          "spell": 1322304,
+          "stamp": 135599,
+          "ink": "coral",
+          "fill": "hatch",
+          "replay": "caster"
+        },
+        {
+          "point": [
+            811,
+            -11,
+            639.5596649895737
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "radius": 8,
+          "ink": "mint",
+          "roughness": 2,
+          "stroke": 2,
+          "fill": "clear",
+          "replay": "groups"
+        }
+      ],
+      "rule": {
+        "title": "Crystal Breaker",
+        "trigger": {
+          "kind": "cast",
+          "subject": {
+            "kind": "boss",
+            "entry": 259907
+          },
+          "spell": 1322304
+        },
+        "lead": 1800,
+        "tail": 1500
+      }
+    },
+    {
+      "name": "Keep rotating on Expulsion",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            789,
+            -22,
+            639.7051057371202
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "spell": 1305127,
+          "stamp": 134567,
+          "anchor": {
+            "kind": "boss",
+            "entry": 259907
+          }
+        },
+        {
+          "point": [
+            787,
+            -24,
+            639.6561558111742
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "to": [
+            772,
+            -39,
+            639.1203177954549
+          ],
+          "ink": "mint",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 3
+        },
+        {
+          "point": [
+            743,
+            -44,
+            639.0926075356343
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "to": [
+            718,
+            -22,
+            639.0925995806
+          ],
+          "ink": "mint",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 3
+        },
+        {
+          "point": [
+            789,
+            -29,
+            639.5295062536431
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Second drop",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                794.46,
+                -27.68,
+                639.5644153275379
+              ],
+              [
+                796,
+                -22.4,
+                639.6776701143043
+              ],
+              [
+                793.62,
+                -17.840000000000003,
+                639.7733851065851
+              ],
+              [
+                788.3,
+                -17,
+                639.824811496014
+              ],
+              [
+                782.63,
+                -19.759999999999998,
+                639.6676080951263
+              ],
+              [
+                782,
+                -25.28,
+                639.496314821641
+              ],
+              [
+                784.87,
+                -28.04,
+                639.5079292353647
+              ]
+            ]
+          },
+          "ink": "violet",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        },
+        {
+          "point": [
+            743,
+            -51,
+            639.0926095025994
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Fourth drop",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                748.46,
+                -49.68000000000001,
+                639.0926098511982
+              ],
+              [
+                750,
+                -44.400000000000006,
+                639.0926080096159
+              ],
+              [
+                747.62,
+                -39.84,
+                639.0926064963488
+              ],
+              [
+                742.3,
+                -39,
+                639.092606810859
+              ],
+              [
+                736.63,
+                -41.760000000000005,
+                639.0926077188237
+              ],
+              [
+                736,
+                -47.28,
+                639.092608633071
+              ],
+              [
+                738.87,
+                -50.040000000000006,
+                639.0926088284159
+              ]
+            ]
+          },
+          "ink": "violet",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        }
+      ],
+      "rule": {
+        "title": "Amethyst Expulsion",
+        "trigger": {
+          "kind": "cast",
+          "subject": {
+            "kind": "boss",
+            "entry": 259907
+          },
+          "spell": 1305127
+        },
+        "tail": 4000
+      }
+    }
+  ],
+  "steps": [
+    {
+      "title": "Reserve the outer wall",
+      "instruction": "Tank along the rim and point the frontal away from melee. Ranged and healers hold the inner lane so each crystal costs as little floor as possible.",
+      "cue": 0,
+      "layers": [
+        0
+      ],
+      "frame": {
+        "eye": [
+          821,
+          -28.380000000000003,
+          740.2557583414226
+        ],
+        "aim": [
+          821,
+          10,
+          639.2557583414226
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "c87bb9a62868186b7edc64582286a400aa2ad3220b9f1b4c3a2acfeb5e664d30",
+        "fight": 29
+      }
+    },
+    {
+      "title": "Recover between pulses",
+      "instruction": "Top the group before each Geode Pulse. Use the gap to recover instead of overlapping healing cooldowns on the first hit.",
+      "cue": 1,
+      "layers": [
+        1
+      ],
+      "frame": {
+        "eye": [
+          776,
+          -76.64,
+          817.7189673872161
+        ],
+        "aim": [
+          776,
+          -9,
+          639.7189673872161
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "c87bb9a62868186b7edc64582286a400aa2ad3220b9f1b4c3a2acfeb5e664d30",
+        "fight": 29
+      }
+    },
+    {
+      "title": "Move off Attunement",
+      "instruction": "Leave the crystal at the edge and move clockwise. Keep the next stretch of wall free for Crystal Breaker and the next drop.",
+      "cue": 2,
+      "layers": [
+        2
+      ],
+      "frame": {
+        "eye": [
+          776,
+          -76.64,
+          817.7189673872161
+        ],
+        "aim": [
+          776,
+          -9,
+          639.7189673872161
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "c87bb9a62868186b7edc64582286a400aa2ad3220b9f1b4c3a2acfeb5e664d30",
+        "fight": 29
+      }
+    },
+    {
+      "title": "Alternate the frontal",
+      "instruction": "Take the three hits in tank order one, two, one. Taunt immediately after each knockback because the hit resets threat. Keep the raid behind the boss.",
+      "cue": 3,
+      "layers": [
+        3
+      ],
+      "frame": {
+        "eye": [
+          797,
+          -63.84,
+          757.7286885780777
+        ],
+        "aim": [
+          797,
+          -19,
+          639.7286885780777
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "c87bb9a62868186b7edc64582286a400aa2ad3220b9f1b4c3a2acfeb5e664d30",
+        "fight": 29
+      }
+    },
+    {
+      "title": "Keep rotating on Expulsion",
+      "instruction": "Leave the next crystal on the same perimeter and move on together. Cut across the inside as ranged to minimize time spent moving.",
+      "cue": 4,
+      "layers": [
+        4
+      ],
+      "frame": {
+        "eye": [
+          776,
+          -76.64,
+          817.7189673872161
+        ],
+        "aim": [
+          776,
+          -9,
+          639.7189673872161
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "c87bb9a62868186b7edc64582286a400aa2ad3220b9f1b4c3a2acfeb5e664d30",
+        "fight": 29
+      }
+    }
+  ]
+}

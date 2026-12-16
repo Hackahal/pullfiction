@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pull Fiction · Forever</title>
+<link rel="preload" href="/summit.svg" as="image">
+<style>
+* { box-sizing:border-box }
+body { margin:0; color:#f8f6ef; background:#0b0f12; font:14px/1.35 "Segoe UI",sans-serif; font-variant-numeric:tabular-nums }
+canvas { display:block; position:fixed; inset:0; width:100%; height:100% }
+header, footer { position:fixed; left:0; right:0; display:flex; align-items:center; gap:20px; padding:16px 24px; background:#0b0e12de; backdrop-filter:blur(16px) }
+header { top:0; padding-block:12px; flex-wrap:wrap; white-space:nowrap; row-gap:8px }
+header .space { min-width:155px }
+header h1, header small { display:block; overflow:hidden; text-overflow:ellipsis }
+header #run { flex:0 1 365px }
+#run #chapters { min-width:0; flex:1 }
+footer { bottom:0; gap:14px }
+h1 { margin:0; font-size:17px; font-weight:600 }
+small, #view { color:#b3b8bd; font-size:12px }
+strong { color:#f2c680; font-size:12px; letter-spacing:.12em }
+.space { flex:1 }
+.count { display:flex; align-items:center; gap:8px }
+.count::before { content:""; display:block; width:9px; height:9px; background:#78e1dd; border-radius:50% }
+.enemy::before { border-radius:0; transform:rotate(45deg); background:#ff8b67 }
+button, select { font:inherit; border:0; color:inherit; background:#ffffff0d; padding:7px 12px; cursor:pointer; border-radius:4px }
+select { max-width:200px; color-scheme:dark; font-size:12px }
+option { background:#15191b }
+button[aria-pressed="true"] { color:#edc58b; background:#edc58b1c }
+#players[aria-pressed="true"] { color:#88ede8; background:#78e1dd14 }
+#players[aria-pressed="false"] { opacity:.65 }
+[hidden] {display:none!important}
+button:hover { background:#ffffff22 }
+button:focus-visible, input:focus-visible { outline:2px solid #efc88d }
+#play { background:#edc58b; color:#211c15; width:74px; font-weight:600 }
+input { accent-color:#edc58b; cursor:pointer; min-width:55px }
+#status { position:fixed; top:40%; left:50%; transform:translateX(-50%); max-width:80%; background:#0b0e12e6; padding:16px 22px; text-align:center; backdrop-filter:blur(16px) }
+#run { display:flex; align-items:center; gap:4px; min-width:0 }
+#run button { padding:5px 10px; font-size:17px }
+#run button:disabled { opacity:.3; cursor:default }
+#chapters { max-width:min(30vw,320px); color:#f2dcbc; height:34px }
+#raidClock { font-size:12px; color:#d5c6ab; white-space:nowrap }
+#raidSeek { position:absolute; top:-7px; left:0; width:100%; margin:0; height:14px; cursor:pointer; appearance:none; background:none }
+#raidSeek::-webkit-slider-runnable-track { height:4px; background:linear-gradient(to right,#cfa669 var(--fill),#40474d var(--fill)) }
+#raidSeek::-webkit-slider-thumb { width:5px; height:10px; margin-top:-3px; appearance:none; background:#ffdfaa }
+#raidSeek:hover::-webkit-slider-runnable-track { height:6px }
+button:disabled, input:disabled { cursor:wait }
+@media(max-width:1450px) { header strong {display:none} header {gap:10px} header #run {flex-basis:25vw} }
+@media(max-width:1220px) { #view {display:none} }
+@media(max-width:1110px) { #enemies {display:none} }
+@media(max-width:860px) { #raidClock, #enemies {display:none} #run {max-width:44%} #chapters {max-width:calc(100% - 65px)} }
+#hint { position:fixed; bottom:78px; left:20px; color:#ddd; font-size:12px; background:#090c10c4; padding:6px 12px; pointer-events:none }
+#effects { position:absolute; top:calc(100% + 10px); right:20px; max-width:55%; white-space:normal; padding:6px 12px; font-size:12px; color:#f2dcbc; background:#090c10c4; pointer-events:none }
+#stats { position:fixed; bottom:78px; right:20px; max-width:70%; padding:6px 12px; font-size:12px; background:#090c10df; pointer-events:none; white-space:pre-line }
+@media(max-width:840px) { header,footer {padding:10px;gap:10px} strong, #hint, #view {display:none} h1 {font-size:14px} }
+@media(max-width:610px) { #enemies, #build {display:none} header,footer {flex-wrap:wrap} #phases {max-width:95px} }
+#status.failed { top:15%; width:min(940px,84vw); max-height:66vh; overflow:auto; white-space:pre-wrap; text-align:left; font:14px/1.65 Consolas,monospace; color:#f5ded3; background:#140e0bf5; border-left:3px solid #ec8c55; user-select:text }
+#status.failed::first-line { color:#ffa160; font-weight:700; font-size:17px }
+.reviewing > :not(.review) { display:none !important }
+body.starting>:is(header,footer,#hint,#stats,#status:not(.failed),#hud){visibility:hidden}
+/* Match the raid browser's landscape cards and the editor's timeline. */
+#arrival{position:fixed;inset:0;z-index:10000;isolation:isolate;overflow:hidden;background:#0b0f14;color:#f2f6fa;--mint:#87e8da;--edge:clamp(22px,5vw,120px)}
+#arrivalArt,#arrivalArt svg,#arrival .paper,#arrival:after{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#arrivalArt{background:linear-gradient(#1b3d4c,#1c3038);animation:drift 45s ease-out both}
+#arrivalArt:empty{background:url(/summit.svg) 76% center/cover no-repeat,linear-gradient(#335264,#0c131d)}
+#arrivalArt svg{width:max(100%,300vh);left:68%;transform:translateX(-68%)}
+#arrival .paper{mix-blend-mode:overlay;opacity:.22}
+#arrival:after{content:"";background:
+  linear-gradient(0deg,#080d14 0%,#080d14e6 10%,#080d1455 28%,transparent 47%),
+  radial-gradient(ellipse at 2% 93%,#090f19 0%,#090f19ae 25%,transparent 54%),
+  linear-gradient(137deg,#040a12aa,transparent 36%)}
+#arrival .signature{position:absolute;z-index:1;top:5vh;left:var(--edge);display:flex;align-items:center;gap:9px;color:inherit;text-decoration:none;font-size:16px;font-weight:735;letter-spacing:-.03em;text-shadow:0 1px 5px #000}
+#arrival .signature svg{width:26px;height:26px;color:var(--mint)}
+#arrival .signature:hover{color:var(--mint)}
+/* Let the number and playhead follow the same animation, even on large jumps. */
+@property --arrival-progress{syntax:"<number>";inherits:true;initial-value:0}
+#arrival .loading{position:absolute;z-index:1;inset:auto var(--edge) clamp(27px,6vh,92px);text-shadow:0 2px 6px #0008;--arrival-progress:0;transition:--arrival-progress .18s ease-out}
+#arrivalZone{margin:0 0 12px;font:700 clamp(36px,min(5.2vw,8vh),82px)/1.07 "Segoe UI",sans-serif;letter-spacing:-.045em;text-wrap:balance}
+#arrival .details{display:flex;align-items:center;gap:10px;font-size:clamp(16px,1.35vw,22px);font-weight:600;letter-spacing:-.015em}
+#arrivalIcon:empty,#arrivalInfo:empty{display:none}
+#arrivalIcon svg{display:block;width:1.75em;height:1.75em;filter:drop-shadow(0 1px 5px var(--sky))}
+#arrivalInfo{font-size:.82em;font-weight:500;letter-spacing:0;color:#b8c5d0;border-left:1px solid #ffffff47;padding-left:13px;margin-left:4px;white-space:nowrap}
+#arrivalTrack{position:relative;background:#b8d1e12b;height:7px;margin:clamp(22px,4vh,48px) 0 13px}
+#arrivalTrack:after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 calc(5% - 2px),#0b111bbb calc(5% - 2px) 5%)}
+#arrivalFill{height:100%;width:calc(var(--arrival-progress)*1%);position:relative;background:linear-gradient(90deg,#448d89,var(--mint))}
+#arrivalFill:after{content:"";position:absolute;z-index:1;right:-5px;bottom:-4px;width:10px;height:22px;background:#bcfff2;clip-path:polygon(0 0,100% 0,100% 23%,60% 41%,60% 100%,40% 100%,40% 41%,0 23%)}
+#arrivalPhase{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#c0ccd6;font-size:clamp(13px,1vw,16px)}
+#arrivalPercent{color:var(--mint);font-family:Consolas,monospace;font-size:1.1em}
+#arrivalPercent:before{counter-reset:loaded calc(var(--arrival-progress));content:counter(loaded) "%"}
+#arrival .waiting #arrivalTrack{overflow:hidden}
+#arrival .waiting #arrivalFill{width:24%;animation:readRun 1.8s ease-in-out infinite alternate}
+#arrival .waiting #arrivalFill:after{display:none}
+@keyframes readRun{to{transform:translateX(317%)}}
+#arrival .mote{position:absolute;bottom:0;background:#ffe8ab;width:3px;height:3px;border-radius:50%;box-shadow:0 0 7px 2px #ffc44b70;animation:floatUp 9s linear infinite;opacity:0}
+@keyframes drift{to{transform:scale(1.06)}}
+@keyframes floatUp{0%{transform:translate(0,0)}30%{opacity:.9}100%{opacity:0;transform:translate(7vw,-78vh)}}
+@media(max-width:600px){
+  #arrival .details{flex-wrap:wrap;gap:5px 8px}
+  #arrivalName{max-width:calc(100% - 40px)}
+  #arrivalInfo{width:100%;margin:0;border:0;padding:0}
+  #arrivalIcon:not(:empty)~#arrivalInfo{padding-left:36px}
+  #arrivalArt:empty{background-position:72% center}
+}
+@media(max-height:520px){#arrivalZone{margin-bottom:5px;font-size:32px}#arrivalTrack{margin:14px 0 7px}#arrival .loading{bottom:18px}}
+@media(prefers-reduced-motion:reduce){#arrival *{animation:none!important;transition:none!important}}
+.review { margin:auto; padding:32px; max-width:1650px }
+.review h1 { font-size:24px }
+.review p { color:#b8c2c9 }
+.review section { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(380px,100%),1fr)); gap:24px 18px; margin-top:26px }
+.review article { background:#151c21; padding-bottom:18px }
+.review canvas { position:static; height:auto; aspect-ratio:16/9 }
+.review h2 { font-size:16px; margin:15px 16px 8px }
+.review article p { margin:8px 16px }
+.review a { color:#80cff8; margin-left:16px }
+.review strong { display:block; margin-left:16px; color:#ffad75; letter-spacing:0 }
+</style>
+</head>
+<body class="starting">
+<div id="arrival">
+  <div id="arrivalArt"></div>
+  <svg class="paper" aria-hidden="true">
+    <defs>
+      <!-- One small, seamless patch of pigment, tiled over the landscape. -->
+      <filter id="fibres" x="0" y="0" width="100%" height="100%">
+        <feTurbulence type="fractalNoise" baseFrequency=".48 .32" numOctaves="3" stitchTiles="stitch"/>
+        <feColorMatrix type="saturate" values="0"/>
+        <feComponentTransfer><feFuncA type="linear" slope="0" intercept="1"/><feFuncR type="linear" slope="1.55" intercept="-.26"/><feFuncG type="linear" slope="1.55" intercept="-.31"/><feFuncB type="linear" slope="1.55" intercept="-.4"/></feComponentTransfer>
+      </filter>
+      <pattern id="pigment" width="164" height="164" patternUnits="userSpaceOnUse">
+        <rect width="164" height="164" filter="url(#fibres)"/>
+      </pattern>
+    </defs>
+    <rect width="100%" height="100%" fill="url(#pigment)"/>
+  </svg>
+  <a class="signature" data-library-back href="/" title="Back to Pull Fiction"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M3 21V3h16L9 13M9 8v11L21 7"/></svg>Pull Fiction</a>
+  <div class="loading" id="arrivalProgress">
+    <h2 id="arrivalZone">Opening editor</h2>
+    <div class="details"><span id="arrivalIcon"></span><span id="arrivalName">WoW Forever</span><span id="arrivalInfo"></span></div>
+    <div id="arrivalTrack" role="progressbar" aria-label="Preparing editor" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="arrivalFill"></div></div>
+    <div id="arrivalPhase"><span id="arrivalText">Starting…</span><b id="arrivalPercent" aria-hidden="true"></b></div>
+  </div>
+</div>
+<canvas aria-label="Raid movement in the client arena"></canvas>
+<header>
+  <strong>PULL FICTION</strong>
+  <div class="space"><h1 id="title">Forever</h1><small id="build"></small></div>
+  <nav id="run" aria-label="Raid chapters" hidden>
+    <button id="prev" title="Previous combat" aria-label="Previous combat">‹</button>
+    <select id="chapters" aria-label="Choose combat"></select>
+    <button id="next" title="Next combat" aria-label="Next combat">›</button>
+  </nav>
+  <span id="view" title="The log supplies gear and race clues. Body and face choices use client defaults."></span>
+  <select id="lighting" aria-label="Lighting" title="Classic + AO adds ambient occlusion to unit and terrain shadows">
+    <option value="occlusion">Classic + AO</option>
+    <option value="classic">Classic lighting</option>
+    <option value="fullbright">Fullbright</option>
+  </select>
+  <button id="measure" aria-pressed="false">Stats</button>
+  <span id="enemies"></span>
+  <button class="count" id="players" aria-pressed="false" title="Show diagnostic markers for missing models"></button>
+  <button id="follow">Follow boss</button>
+  <aside id="effects" hidden></aside>
+</header>
+<p id="status" role="status">Reading arena and player tracks…</p>
+<aside id="hint">Right drag to orbit · Left drag to pan · Wheel to zoom · Space to play</aside>
+<aside id="stats" hidden>Press Play to measure frame times</aside>
+<footer>
+  <input id="raidSeek" type="range" min="0" max="0" step="1" value="0" aria-label="Raid combat time" hidden>
+  <button id="play" disabled>Play</button>
+  <output id="clock">0:00</output>
+  <input class="space" id="seek" type="range" min="0" max="0" step="1" value="0" aria-label="Combat time">
+  <span id="end"></span>
+  <output id="raidClock" hidden></output>
+  <select id="phases" aria-label="Jump to transformation"><option value="0">Base form</option></select>
+  <button id="reset">Reset camera</button>
+</footer>
+<script src="/app.js"></script>
+</body>
+</html>

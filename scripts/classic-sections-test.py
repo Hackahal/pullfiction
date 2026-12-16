@@ -57,6 +57,24 @@ class SectionsTests(unittest.TestCase):
             return data[offset:offset + size]
         return sections.readable_table(read, 'Fixture')
 
+    def test_section_reader_routes_known_db2_by_id_and_preserves_partial_coverage(self):
+        data, ranges = fixture()
+        def read(resource, offset, size):
+            self.assertEqual(resource, 'id:42')
+            if ranges[1][0] <= offset < ranges[1][1]:
+                raise sections.EncryptedSectionError('Missing key')
+            return data[offset:offset+size]
+        coverage = {}
+        with patch.dict(sections.TABLE_PATHS, {'dbfilesclient/fixture.db2':'Fixture'}), \
+             patch.dict(sections.TABLE_IDS, {'Fixture':42}):
+            selected = sections.section_reader(lambda path: path, read, coverage)
+            self.assertEqual(selected('id:99'), 'id:99')
+            rows, _ = strings.named_table(selected('DBFilesClient/Fixture.db2'), 'Fixture')
+            self.assertEqual(set(rows), {1, 3, 4})
+            self.assertEqual(rows[4]['Text'], 'Omega')
+            self.assertFalse(coverage['Fixture']['complete'])
+            self.assertEqual(coverage['Fixture']['includedRecords'], 2)
+
     def test_full_multi_section_logical_strings_and_copy_ids(self):
         data, _ = fixture()
         struct.pack_into('<Q', data, 244, 0)
@@ -66,6 +84,21 @@ class SectionsTests(unittest.TestCase):
         self.assertEqual(strings.named_table(normalized, 'Fixture')[0], rows)
         self.assertTrue(coverage['complete'])
         self.assertEqual(coverage['includedRecords'], 3)
+
+    def test_string_in_a_different_retained_block_survives_compaction(self):
+        data, ranges = fixture()
+        struct.pack_into('<i', data, ranges[2][0], 12 - 8)
+        for locked in (True, False):
+            output, _ = self.load(locked=locked, source=data)
+            rows, _ = strings.named_table(output, 'Fixture')
+            self.assertEqual(rows[3]['Text'], 'Alpha')
+            self.assertEqual(rows[4]['Text'], 'Alpha')
+        # A pointer to an omitted section cannot be rebound to a neighbor.
+        struct.pack_into('<i', data, ranges[2][0], 12 + 6 - 8)
+        with self.assertRaisesRegex(DB2Error, 'outside its section'):
+            self.load(locked=True, source=data)
+        output, _ = self.load(source=data)
+        self.assertEqual(strings.named_table(output, 'Fixture')[0][3]['Text'], 'Hidden')
 
     def test_locked_middle_section_rebases_later_strings_and_preserves_copies(self):
         normalized, coverage = self.load(locked=True)

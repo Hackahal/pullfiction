@@ -1,0 +1,769 @@
+{
+  "version": 3,
+  "map": 3052,
+  "encounter": 3490,
+  "name": "Bait the blades and burn the Avatar",
+  "layers": [
+    {
+      "name": "Start along the edge",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            1038,
+            -422,
+            542.0907316971159
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Tank",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                1043.46,
+                -420.9,
+                542.0907091279896
+              ],
+              [
+                1045,
+                -416.5,
+                542.0907071414596
+              ],
+              [
+                1042.62,
+                -412.7,
+                542.0907006054288
+              ],
+              [
+                1037.3,
+                -412,
+                542.0906387670855
+              ],
+              [
+                1031.63,
+                -414.3,
+                542.090722777697
+              ],
+              [
+                1031,
+                -418.9,
+                542.0907462016708
+              ],
+              [
+                1033.87,
+                -421.2,
+                542.0907472088982
+              ]
+            ]
+          },
+          "ink": "gold",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        },
+        {
+          "point": [
+            1039,
+            -430,
+            542.0907156298866
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Raid",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                1046.8,
+                -428.9,
+                542.0907085757983
+              ],
+              [
+                1049,
+                -424.5,
+                542.0907065517265
+              ],
+              [
+                1045.6,
+                -420.7,
+                542.090708465156
+              ],
+              [
+                1038,
+                -420,
+                542.0907225171442
+              ],
+              [
+                1029.9,
+                -422.3,
+                542.090723362721
+              ],
+              [
+                1029,
+                -426.9,
+                542.0907114050179
+              ],
+              [
+                1033.1,
+                -429.2,
+                542.0907134077108
+              ]
+            ]
+          },
+          "ink": "mint",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        },
+        {
+          "point": [
+            1043,
+            -447,
+            542.09071669349
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "to": [
+            1038,
+            -425,
+            542.0907359186621
+          ],
+          "ink": "mint",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 3
+        },
+        {
+          "point": [
+            1043,
+            -447,
+            542.09071669349
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Sonya",
+          "marker": 8,
+          "anchor": {
+            "kind": "boss",
+            "entry": 259912
+          }
+        }
+      ],
+      "rule": {
+        "title": "Start along the edge",
+        "trigger": {
+          "kind": "health",
+          "entry": 259912,
+          "from": 100,
+          "to": 95
+        }
+      }
+    },
+    {
+      "name": "Brace for the kick",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            1037,
+            -419,
+            542.0907224443008
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "spell": 1292753,
+          "stamp": 574575,
+          "anchor": {
+            "kind": "boss",
+            "entry": 259912
+          }
+        },
+        {
+          "point": [
+            1038,
+            -422,
+            542.0907316971159
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "radius": 6,
+          "ink": "mint",
+          "roughness": 2,
+          "stroke": 2,
+          "fill": "clear",
+          "replay": "groups"
+        }
+      ],
+      "rule": {
+        "title": "Forceful Kick",
+        "trigger": {
+          "kind": "cast",
+          "subject": {
+            "kind": "boss",
+            "entry": 259912
+          },
+          "spell": 1292753
+        },
+        "tail": 1100
+      }
+    },
+    {
+      "name": "Clear the knives",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            1038,
+            -419,
+            542.0907179271583
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "spell": 1292396,
+          "stamp": 236273,
+          "anchor": {
+            "kind": "boss",
+            "entry": 259912
+          }
+        },
+        {
+          "point": [
+            1038,
+            -422,
+            542.0907316971159
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "radius": 6,
+          "ink": "mint",
+          "roughness": 2,
+          "stroke": 2,
+          "fill": "clear",
+          "replay": "groups"
+        }
+      ],
+      "rule": {
+        "title": "Fan of Knives",
+        "trigger": {
+          "kind": "cast",
+          "subject": {
+            "kind": "boss",
+            "entry": 259912
+          },
+          "spell": 1292396
+        },
+        "tail": 3400
+      }
+    },
+    {
+      "name": "Group before shadows",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            1042,
+            -424,
+            542.090714970865
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "spell": 1292989,
+          "stamp": 136122,
+          "anchor": {
+            "kind": "boss",
+            "entry": 259912
+          }
+        },
+        {
+          "point": [
+            1039,
+            -418,
+            542.0907088200298
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "to": [
+            1026,
+            -431,
+            542.0907160362297
+          ],
+          "ink": "mint",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 3
+        },
+        {
+          "point": [
+            1023,
+            -434,
+            542.0907173156739
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "to": [
+            1017,
+            -448,
+            542.0907249450685
+          ],
+          "ink": "mint",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 3
+        },
+        {
+          "point": [
+            1019,
+            -465,
+            542.090736237142
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Regroup",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                1024.46,
+                -463.68,
+                542.0907317739624
+              ],
+              [
+                1026,
+                -458.4,
+                542.0907279212389
+              ],
+              [
+                1023.62,
+                -453.84,
+                542.0907261671108
+              ],
+              [
+                1018.3,
+                -453,
+                542.0907249450685
+              ],
+              [
+                1012.63,
+                -455.76,
+                542.0907349233233
+              ],
+              [
+                1012,
+                -461.28,
+                542.0907395957215
+              ],
+              [
+                1014.87,
+                -464.04,
+                542.090738578023
+              ]
+            ]
+          },
+          "ink": "mint",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        }
+      ],
+      "rule": {
+        "title": "Enveloping Shadows",
+        "trigger": {
+          "kind": "cast",
+          "subject": {
+            "kind": "boss",
+            "entry": 259912
+          },
+          "spell": 1292989
+        },
+        "tail": 4500
+      }
+    },
+    {
+      "name": "Leave each shadow pool behind",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            1040,
+            -420,
+            542.0907134828591
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Move",
+          "spell": 1305053,
+          "stamp": 5852174,
+          "anchor": {
+            "kind": "boss",
+            "entry": 259912
+          }
+        },
+        {
+          "point": [
+            1027,
+            -430,
+            542.0907144675435
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "radius": 6,
+          "ink": "mint",
+          "roughness": 2,
+          "stroke": 2,
+          "fill": "clear",
+          "replay": "groups"
+        }
+      ],
+      "rule": {
+        "title": "Shadow Barrage",
+        "trigger": {
+          "kind": "cast",
+          "subject": {
+            "kind": "boss",
+            "entry": 259912
+          },
+          "spell": 1305053
+        },
+        "tail": 1800
+      }
+    },
+    {
+      "name": "Switch to the Avatar",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            1057,
+            -453,
+            542.090723424046
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Focus",
+          "radius": 5,
+          "ink": "coral",
+          "roughness": 2,
+          "stroke": 2,
+          "fill": "clear",
+          "replay": "adds"
+        },
+        {
+          "point": [
+            1057,
+            -448,
+            542.0907173156739
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Sonya",
+          "marker": 8,
+          "anchor": {
+            "kind": "boss",
+            "entry": 259912
+          }
+        },
+        {
+          "point": [
+            1057,
+            -460,
+            542.0907249450685
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Burn",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                1064.8,
+                -458.24,
+                542.0907249450685
+              ],
+              [
+                1067,
+                -451.2,
+                542.0907214626507
+              ],
+              [
+                1063.6,
+                -445.12,
+                542.0907173156739
+              ],
+              [
+                1056,
+                -444,
+                542.0907173156739
+              ],
+              [
+                1047.9,
+                -447.68,
+                542.0907173156739
+              ],
+              [
+                1047,
+                -455.04,
+                542.0907249847216
+              ],
+              [
+                1051.1,
+                -458.72,
+                542.0907249450685
+              ]
+            ]
+          },
+          "ink": "gold",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        }
+      ],
+      "rule": {
+        "title": "Switch to the Avatar",
+        "trigger": {
+          "kind": "add",
+          "entry": 261108
+        }
+      }
+    },
+    {
+      "name": "Finish Sonya",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            1056,
+            -453,
+            542.0907225756055
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "spell": 1292832,
+          "stamp": 135860,
+          "anchor": {
+            "kind": "boss",
+            "entry": 259912
+          }
+        },
+        {
+          "point": [
+            1059,
+            -448,
+            542.0907175539251
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "radius": 6,
+          "ink": "mint",
+          "roughness": 2,
+          "stroke": 2,
+          "fill": "clear",
+          "replay": "groups"
+        }
+      ],
+      "rule": {
+        "title": "Assimilate",
+        "trigger": {
+          "kind": "buff",
+          "subject": {
+            "kind": "boss",
+            "entry": 259912
+          },
+          "spell": 1292832
+        }
+      }
+    }
+  ],
+  "steps": [
+    {
+      "title": "Start along the edge",
+      "instruction": "Hold Sonya near the wall with the tank facing inward from the edge. Leave the middle empty for the later Avatar and keep a clear path along the perimeter.",
+      "cue": 0,
+      "layers": [
+        0
+      ],
+      "frame": {
+        "eye": [
+          1043,
+          -467.72,
+          636.0907096862794
+        ],
+        "aim": [
+          1043,
+          -432,
+          542.0907096862794
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "2dc19ecde32a8afe8bc8df160ed8a93bf6492274d197f210228fe80e06b08a03",
+        "fight": 26
+      }
+    },
+    {
+      "title": "Brace for the kick",
+      "instruction": "Keep the tank's back toward solid ground. Pre-heal the kick and reconnect quickly so Sonya does not turn toward the raid.",
+      "cue": 1,
+      "layers": [
+        1
+      ],
+      "frame": {
+        "eye": [
+          1039,
+          -451.98,
+          613.0907306817309
+        ],
+        "aim": [
+          1039,
+          -425,
+          542.0907306817309
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "2dc19ecde32a8afe8bc8df160ed8a93bf6492274d197f210228fe80e06b08a03",
+        "fight": 26
+      }
+    },
+    {
+      "title": "Clear the knives",
+      "instruction": "Move away when Sonya blinks into the group. Give her room for the entire flurry so the bleed does not overwhelm your healers.",
+      "cue": 2,
+      "layers": [
+        2
+      ],
+      "frame": {
+        "eye": [
+          1038,
+          -462.82,
+          631.0907201090425
+        ],
+        "aim": [
+          1038,
+          -429,
+          542.0907201090425
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "2dc19ecde32a8afe8bc8df160ed8a93bf6492274d197f210228fe80e06b08a03",
+        "fight": 26
+      }
+    },
+    {
+      "title": "Group before shadows",
+      "instruction": "Top everyone before the room goes dark. Move as a group around the outside to bait consecutive barrages close together.",
+      "cue": 3,
+      "layers": [
+        3
+      ],
+      "frame": {
+        "eye": [
+          1043,
+          -499.82,
+          681.09071669349
+        ],
+        "aim": [
+          1043,
+          -447,
+          542.09071669349
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "2dc19ecde32a8afe8bc8df160ed8a93bf6492274d197f210228fe80e06b08a03",
+        "fight": 26
+      }
+    },
+    {
+      "title": "Leave each shadow pool behind",
+      "instruction": "Run out of the landing point during the cast. Keep moving in the same direction so the next ambush does not send anyone back into a pool.",
+      "cue": 4,
+      "layers": [
+        4
+      ],
+      "frame": {
+        "eye": [
+          1043,
+          -499.82,
+          681.09071669349
+        ],
+        "aim": [
+          1043,
+          -447,
+          542.09071669349
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "2dc19ecde32a8afe8bc8df160ed8a93bf6492274d197f210228fe80e06b08a03",
+        "fight": 26
+      }
+    },
+    {
+      "title": "Switch to the Avatar",
+      "instruction": "Focus the Avatar of Vengeance as soon as it appears. Sonya takes very little damage while it lives and the spirits keep adding pressure.",
+      "cue": 5,
+      "layers": [
+        5
+      ],
+      "frame": {
+        "eye": [
+          1055,
+          -482.16,
+          624.0907210251504
+        ],
+        "aim": [
+          1055,
+          -451,
+          542.0907210251504
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "2dc19ecde32a8afe8bc8df160ed8a93bf6492274d197f210228fe80e06b08a03",
+        "fight": 26
+      }
+    },
+    {
+      "title": "Finish Sonya",
+      "instruction": "Switch back immediately when the Avatar falls. Keep the tank alive through the return to Sonya and commit remaining damage cooldowns.",
+      "cue": 6,
+      "layers": [
+        6
+      ],
+      "frame": {
+        "eye": [
+          1043,
+          -499.82,
+          681.09071669349
+        ],
+        "aim": [
+          1043,
+          -447,
+          542.09071669349
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "2dc19ecde32a8afe8bc8df160ed8a93bf6492274d197f210228fe80e06b08a03",
+        "fight": 26
+      }
+    }
+  ]
+}

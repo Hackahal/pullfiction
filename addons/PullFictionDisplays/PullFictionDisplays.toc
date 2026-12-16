@@ -1,0 +1,9 @@
+## Interface: 16001
+## Title: Pull Fiction Displays
+## Notes: Records numeric NPC appearance references for local Forever replays.
+## Version: 1
+## SavedVariables: PullFictionDisplaysDB, PullFictionDisplaysBuild
+
+Targets.lua
+Extra.lua
+Collect.lua

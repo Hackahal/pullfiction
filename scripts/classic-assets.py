@@ -12,6 +12,7 @@ import ctypes as ct
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import struct
 import sys
@@ -44,21 +45,27 @@ def digest(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def client_build(install: Path) -> dict:
-    """Select the active Era product, never a Retail/other Classic build sharing Data."""
+SUPPORTED_CLIENTS = {'wow_classic_era': '1.15.9', 'wowf': '1.60.1'}
+
+
+def client_build(install: Path, product='wow_classic_era') -> dict:
+    """Resolve exactly one active product in a shared Battle.net installation."""
+    if product not in SUPPORTED_CLIENTS:
+        raise AssetError('Unsupported local client product.')
     try:
         rows = csv.DictReader((install / '.build.info').read_text().splitlines(), delimiter='|')
         rows = [{k.split('!')[0]: v for k, v in r.items() if k} for r in rows]
     except (OSError, UnicodeError) as e:
         raise AssetError(f'Cannot read .build.info in {install}: {e}') from e
-    matches = [r for r in rows if r.get('Active') == '1' and r.get('Product') == 'wow_classic_era']
+    matches = [r for r in rows if r.get('Active') == '1' and r.get('Product') == product]
     if len(matches) != 1:
-        raise AssetError('Expected exactly one active wow_classic_era build in .build.info.')
+        raise AssetError(f'Expected exactly one active {product} build in .build.info.')
     row = matches[0]
     version, key = row.get('Version', ''), row.get('Build Key', '')
-    if not version.startswith('1.15.9.') or len(key) != 32 or any(c not in '0123456789abcdef' for c in key.lower()):
-        raise AssetError(f'Unsupported installed build {version!r}; this pipeline targets 1.15.9.')
-    return {'product': 'wow_classic_era', 'version': version, 'buildKey': key.lower()}
+    target = SUPPORTED_CLIENTS[product]
+    if not re.fullmatch(re.escape(target) + r'\.[0-9]+', version) or not re.fullmatch('[a-fA-F0-9]{32}', key):
+        raise AssetError(f'Unsupported installed build {version!r}; this pipeline targets {target}.')
+    return {'product': product, 'version': version, 'buildKey': key.lower()}
 
 
 def resource(value: str | int) -> str:
@@ -76,9 +83,74 @@ def resource(value: str | int) -> str:
     return name
 
 
+def standard_variants(root: bytes) -> dict[int, tuple[bytes, bytes]]:
+    """Pair alternate and standard entries in the same installed WoW v2 root.
+
+    CascLib indexes the first record per FileDataID. Some installs contain
+    only the other encoding. Match every other flag and the exact locale,
+    and keep only unambiguous pairs in the texture groups observed in wowf.
+    """
+    if len(root) < 24 or root[:4] != b'TSFM':
+        return {}
+    offset, version, expected, named = struct.unpack_from('<4I', root, 4)
+    if version != 2 or offset != 24:
+        return {}
+    groups = []
+    total = with_names = 0
+    while offset < len(root):
+        if offset + 17 > len(root):
+            raise AssetError('Truncated WoW root group')
+        count, locale, variant, flags, kind = struct.unpack_from('<4IB', root, offset)
+        offset += 17
+        has_names = not (flags | variant) & 0x10000000
+        total += count
+        if has_names:
+            with_names += count
+        if locale & 2 and variant in (0, 1) and kind == 4 and flags in (
+                0, 0x02000000, 0x10000000, 0x12000000, 0x1a000000):
+            groups.append((variant, locale, flags, count, offset))
+        offset += count * (28 if has_names else 20)
+    if offset != len(root) or total != expected or with_names != named:
+        raise AssetError('Invalid WoW root file counts')
+    alternates, pairs, ambiguous = {}, {}, set()
+    view = memoryview(root)
+    for variant, locale, flags, count, offset in sorted(groups, reverse=True):
+        start = offset + count * 4
+        file_id = -1
+        for index, (delta,) in enumerate(struct.iter_unpack('<I', view[offset:start])):
+            file_id += delta + 1
+            if file_id >= 0xffffffff:
+                raise AssetError('Invalid WoW root file ID')
+            if not variant and file_id not in alternates:
+                continue
+            pos = start + 16 * index
+            content = root[pos:pos+16]
+            if variant:
+                entry = (locale, flags, content)
+                if alternates.setdefault(file_id, entry) != entry:
+                    ambiguous.add(file_id)
+            else:
+                previous_locale, previous_flags, alternate = alternates[file_id]
+                if (locale, flags) == (previous_locale, previous_flags) and content != alternate:
+                    pair = (alternate, content)
+                    if pairs.setdefault(file_id, pair) != pair:
+                        ambiguous.add(file_id)
+    return {k:v for k,v in pairs.items() if k not in ambiguous}
+
+
 class CascStorage:
     """One offline CascLib storage; handles close even when validation/read fails."""
-    def __init__(self, install: Path, library: Path):
+    def __init__(self, install: Path, library: Path, product='wow_classic_era', *, definitions=None, file_ids=None):
+        if product not in SUPPORTED_CLIENTS:
+            raise AssetError('Unsupported local client product.')
+        self.file_ids = dict(file_ids or {})
+        self.table_names = {}
+        self.variants = None if product == 'wowf' else {}
+        self.standard_files = set()
+        if product == 'wowf':
+            from classic_sections import TABLE_IDS, TABLE_PATHS
+            self.table_names = TABLE_PATHS
+            self.file_ids.update({path: TABLE_IDS[table] for path, table in TABLE_PATHS.items()})
         try:
             self.lib = ct.CDLL(str(library.resolve()))
         except OSError as e:
@@ -87,6 +159,7 @@ class CascStorage:
             'CascOpenStorage': ([ct.c_char_p, ct.c_uint32, ct.POINTER(ct.c_void_p)], ct.c_bool),
             'CascOpenFile': ([ct.c_void_p, ct.c_void_p, ct.c_uint32, ct.c_uint32, ct.POINTER(ct.c_void_p)], ct.c_bool),
             'CascGetFileSize64': ([ct.c_void_p, ct.POINTER(ct.c_uint64)], ct.c_bool),
+            'CascGetFileInfo': ([ct.c_void_p, ct.c_int, ct.c_void_p, ct.c_size_t, ct.POINTER(ct.c_size_t)], ct.c_bool),
             'CascReadFile': ([ct.c_void_p, ct.c_void_p, ct.c_uint32, ct.POINTER(ct.c_uint32)], ct.c_bool),
             'CascCloseFile': ([ct.c_void_p], ct.c_bool),
             'CascCloseStorage': ([ct.c_void_p], ct.c_bool),
@@ -96,29 +169,87 @@ class CascStorage:
             function.argtypes, function.restype = args, result
         self.handle = ct.c_void_p()
         # CascOpenStorage (not OnlineStorage): no online/allow-download flags.
-        params = os.fsencode(str(install.resolve()) + '*wow_classic_era')
+        params = os.fsencode(str(install.resolve()) + '*' + product)
         if not self.lib.CascOpenStorage(params, 2, ct.byref(self.handle)):
-            raise AssetError('Cannot open local Classic Era storage. Finish its Battle.net download first.')
+            raise AssetError(f'Cannot open local {product} storage. Finish its Battle.net download first.')
+        if definitions is not None:
+            try:
+                # CascLib's public WoW definitions are a build input only. Never
+                # include the file or its contents in the generated asset pack.
+                data = Path(definitions).read_bytes()
+                if not data or len(data) > 8 * 1024**2 or b'\0' in data:
+                    raise AssetError('Invalid public WoW definitions.')
+                load = self.lib.CascImportKeysFromString
+                load.argtypes, load.restype = [ct.c_void_p, ct.c_char_p], ct.c_bool
+                if not load(self.handle, data):
+                    raise AssetError('CascLib could not load the public WoW definitions.')
+            except Exception:
+                self.close()
+                raise
 
     def read(self, name: str) -> bytes:
+        # A complete read can contain multiple WDC5 sections. Rebase their
+        # string offsets before handing named tables to the legacy adapters.
+        table = self.table_names.get(name.lower())
+        data = self.read_raw(name)
+        if table:
+            from classic_sections import readable_table
+            data, _ = readable_table(lambda at, size: data[at:at+size], table)
+        return data
+
+    def read_raw(self, name: str) -> bytes:
+        requested = name
+        file_id = self.file_ids.get(name.lower())
+        if file_id is not None:
+            name = resource(file_id)
+        label = f'{requested} ({name})' if requested != name else name
         handle = ct.c_void_p()
         by_id = name.startswith('id:')
         encoded = name.replace('/', '\\').encode() if not by_id else None
         arg = ct.c_void_p(int(name[3:])) if by_id else ct.cast(ct.c_char_p(encoded), ct.c_void_p)
         # Strict data check, never CASC_OVERCOME_ENCRYPTED, which returns fabricated zero bytes.
         if not self.lib.CascOpenFile(self.handle, arg, 2, 0x10 | (3 if by_id else 0), ct.byref(handle)):
-            raise AssetError(f'Asset is missing or unavailable locally: {name}')
+            raise AssetError(f'Asset is missing or unavailable locally: {label}')
         try:
             size = ct.c_uint64()
-            if not self.lib.CascGetFileSize64(handle, ct.byref(size)) or size.value > MAX_FILE_BYTES:
-                raise AssetError(f'Invalid or oversized archive file: {name}')
+            if not self.lib.CascGetFileSize64(handle, ct.byref(size)):
+                # Only retry absent variants. Never mask a corrupt or short
+                # read, and never search a different product or installation.
+                if not by_id or not self.open_standard(int(name[3:]), handle, size):
+                    raise AssetError(f'Cannot read local archive file size: {label}')
+            if size.value > MAX_FILE_BYTES:
+                raise AssetError(f'Oversized archive file: {label}')
             data = ct.create_string_buffer(size.value)
             count = ct.c_uint32()
             if not self.lib.CascReadFile(handle, data, size.value, ct.byref(count)) or count.value != size.value:
-                raise AssetError(f'Incomplete, encrypted, or corrupt local asset: {name}')
+                raise AssetError(f'Incomplete, encrypted, or corrupt local asset: {label}')
             return data.raw[:count.value]
         finally:
             self.lib.CascCloseFile(handle)
+
+    def open_standard(self, file_id, handle, size):
+        if self.variants is None:
+            self.variants = standard_variants(self.read_raw('root'))
+        pair = self.variants.get(file_id)
+        if pair is None:
+            return False
+        current = ct.create_string_buffer(16)
+        length = ct.c_size_t()
+        if not self.lib.CascGetFileInfo(handle, 0, current, 16, ct.byref(length)):
+            return False
+        if length.value != 16 or current.raw != pair[0]:
+            return False
+        replacement = ct.c_void_p()
+        content = ct.create_string_buffer(pair[1])
+        if not self.lib.CascOpenFile(self.handle, content, 2, 0x11, ct.byref(replacement)):
+            return False
+        if not self.lib.CascGetFileSize64(replacement, ct.byref(size)):
+            self.lib.CascCloseFile(replacement)
+            return False
+        self.lib.CascCloseFile(handle)
+        handle.value = replacement.value
+        self.standard_files.add(file_id)
+        return True
 
     def close(self):
         if self.handle:
@@ -145,7 +276,7 @@ def array(data: bytes, offset: int, stride: int) -> tuple[int, int]:
     return count, start
 
 
-def chunks(data: bytes, reverse: bool = False) -> dict[str, bytes]:
+def chunks(data: bytes, reverse: bool = False, *, repeatable=()) -> dict[str, bytes]:
     result = {}
     cursor = 0
     while cursor < len(data):
@@ -159,7 +290,7 @@ def chunks(data: bytes, reverse: bool = False) -> dict[str, bytes]:
             tag = (raw[::-1] if reverse else raw).decode('ascii')
         except UnicodeError as e:
             raise AssetError('Invalid chunk tag.') from e
-        if tag in result:
+        if tag in result and tag not in repeatable:
             raise AssetError(f'Duplicate chunk {tag}.')
         result[tag] = data[cursor + 8:end]
         cursor = end
@@ -183,8 +314,8 @@ def inspect_asset(data: bytes) -> tuple[dict, list[str]]:
     if magic == b'MD21':
         parts = chunks(data)
         model = parts.get('MD21', b'')
-        if model[:4] != b'MD20' or u32(model, 4) != 274:
-            raise AssetError('Expected Classic 1.15.9 MD21 model version 274.')
+        if model[:4] != b'MD20' or u32(model, 4) not in (272, 274):
+            raise AssetError('Expected MD21 model version 272 or 274.')
         vertices, _ = array(model, 0x3C, 48)
         bones, _ = array(model, 0x2C, 88)
         sequences, _ = array(model, 0x1C, 64)
@@ -193,7 +324,7 @@ def inspect_asset(data: bytes) -> tuple[dict, list[str]]:
         skin_ids = ids(parts.get('SFID', b''))
         if len(skin_ids) < views:
             raise AssetError('Model is missing its external skin IDs.')
-        info.update(version=274, vertices=vertices, bones=bones, sequences=sequences,
+        info.update(version=u32(model, 4), vertices=vertices, bones=bones, sequences=sequences,
                     views=views, replaceableTextures=sum(u32(model, array(model, 0x50, 16)[1] + i * 16) != 0 for i in range(textures)),
                     chunks=list(parts))
         for tag in ('SFID', 'TXID', 'SKID', 'BFID'):
@@ -232,7 +363,9 @@ def inspect_asset(data: bytes) -> tuple[dict, list[str]]:
             group = parts['MOGP']
             if len(group) < 68:
                 raise AssetError('Truncated WMO group.')
-            nested = chunks(group[68:], reverse=True)
+            # Multiple UV and vertex color layers are legal. This inspection
+            # reads only geometry counts. The converter keeps every layer.
+            nested = chunks(group[68:], reverse=True, repeatable=('MOTV', 'MOCV'))
             info.update(format='WMO-group', vertices=len(nested.get('MOVT', b'')) // 12,
                         triangles=len(nested.get('MOVI', b'')) // 6)
         else:

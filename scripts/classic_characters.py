@@ -6,7 +6,10 @@ No CharSections, legacy client data, atlas coordinates or texture files are bund
 """
 from collections import defaultdict
 import math
-from classic_db2 import creature_catalog, DB2Error
+from classic_db2 import creature_catalog, DB2Error, catalog_product
+from classic_creatures import creature_catalog as named_creatures
+from classic_table_strings import named_table
+from classic_bodies import standard_tables
 from classic_items import item_catalog
 from classic_spells import read_tables
 from classic_compat import read as read_field, span, table
@@ -53,18 +56,40 @@ class Characters:
     def __init__(self, read, source):
         self.read = read
         self.geoset_ids = {}
+        self.attachment_points = {}
         self.model_data = {}
         self.item_data = None
         self.source = source
-        self.tables, self.layouts = read_tables(read, TABLES)
-        self.legacy_conversions = defaultdict(list)
-        for row in self.tables['ChrCustomizationConversion'].values():
-            self.legacy_conversions[row['ChrRacesID'], row['Sex']].append(row)
-        self.creatures = creature_catalog(read('dbfilesclient/creaturedisplayinfo.db2'),
-                                          read('dbfilesclient/creaturemodeldata.db2'))
+        self.forever = source.get('product') == 'wowf'
+        if self.forever:
+            catalog_product(source)
+            self.tables, self.layouts = {}, {}
+            for name in TABLES:
+                # Only request parent relationships when required by this layout.
+                self.tables[name], self.layouts[name] = named_table(
+                    read('dbfilesclient/' + name.lower() + '.db2'), name)
+        else:
+            self.tables, self.layouts = read_tables(read, TABLES)
+        if self.forever:
+            self.tables = standard_tables(self.tables)
+            self.creatures = named_creatures(read, source, include_character_aliases=False)
+        else:
+            self.creatures = creature_catalog(read('dbfilesclient/creaturedisplayinfo.db2'),
+                                              read('dbfilesclient/creaturemodeldata.db2'))
         t = self.tables
         self.races = {(r['ChrRacesID'], r['Sex']): r['ChrModelID']
-                      for r in t['ChrRaceXChrModel'].values()}
+                      for r in t['ChrRaceXChrModel'].values() if not self.forever or 1 <= r['ChrRacesID'] <= 8}
+        self.legacy_conversions = defaultdict(list)
+        for row in t['ChrCustomizationConversion'].values():
+            race, sex = row['ChrRacesID'], row['Sex']
+            if self.forever and sex == -1 and 1 <= race <= 8:
+                choice = t['ChrCustomizationChoice'][row['ChrCustomizationChoiceID']]
+                option = t['ChrCustomizationOption'][choice['ChrCustomizationOptionID']]
+                matches = [s for s in (0, 1) if self.races.get((race, s)) == option['ChrModelID']]
+                if len(matches) != 1:
+                    raise DB2Error('Ambiguous body for an unsexed conversion.')
+                sex = matches[0]
+            self.legacy_conversions[race, sex].append(row)
         self.options, self.choices, self.elements = defaultdict(list), defaultdict(list), defaultdict(list)
         for row in t['ChrCustomizationOption'].values():
             self.options[row['ChrModelID']].append(row)
@@ -95,7 +120,9 @@ class Characters:
         for file, component in self.texture_files[resource]:
             r, s, c = (component.get(k, default) for k, default in
                        [('RaceID', 0), ('GenderIndex', -1), ('ClassID', 0)])
-            if r not in (0, race) or s not in (-1, sex) or c not in (0, class_id):
+            # Forever's shared eye textures have GenderIndex 2. Prefer
+            # a body-specific entry if both are available.
+            if r not in (0, race) or (s not in (-1, sex) and not (self.forever and s == 2)) or c not in (0, class_id):
                 continue
             candidates.append(((r == race, s == sex, c != 0), file))
         if not candidates:
@@ -130,6 +157,8 @@ class Characters:
         return self.model_data[file]
 
     def attachment_point(self, file, id):
+        if file in self.attachment_points:
+            return self.attachment_points[file].get(str(id))
         data = self.model_parts(file).get(b'MD21', b'')
         lookup = table(data, 0xF8, 2)
         records = table(data, 0xF0, 40)
@@ -144,6 +173,34 @@ class Characters:
         if bone >= read_field(data, '<I', 0x2C)[0] or any(not math.isfinite(v) for v in position):
             raise DB2Error('Invalid authored character attachment point.')
         return {'id': id, 'bone': bone, 'position': list(position)}
+
+    def body_geometry(self, files):
+        """Only these skin and model fields are needed by hosted recipes."""
+        bodies = {}
+        for file in sorted(set(files)):
+            data = self.model_parts(file)[b'MD21']
+            count = len(table(data, 0xF8, 2))
+            if count > 65536:
+                raise DB2Error('Invalid attachment lookup size.')
+            bodies[str(file)] = {'geosets':self.model_geosets(file),
+                'points':{str(i):p for i in range(count) if (p := self.attachment_point(file, i)) is not None}}
+            self.model_data.pop(file, None)
+        return {'source':self.source, 'bodies':bodies}
+
+    def load_body_geometry(self, geometry):
+        if geometry.get('source') != self.source or not self.forever:
+            raise DB2Error('Prepared player geometry belongs to another client.')
+        for key, body in geometry['bodies'].items():
+            groups, points = body['geosets'], body['points']
+            if (not groups or 0 not in groups or not isinstance(points, dict)
+                    or any(type(v) is not int or not 0 <= v <= 65535 for v in groups)):
+                raise DB2Error('Invalid prepared body geometry.')
+            for index, point in points.items():
+                if (str(point['id']) != index or not 0 <= point['bone'] <= 65535
+                        or len(point['position']) != 3 or not all(map(math.isfinite, point['position']))):
+                    raise DB2Error('Invalid prepared attachment point.')
+            self.geoset_ids[int(key)] = groups
+            self.attachment_points[int(key)] = points
 
     def select_gear_file(self, candidates, race, sex, class_id, *, texture=False, position=None):
         ranked = []
@@ -174,10 +231,10 @@ class Characters:
         display_only = 'bodyDisplays' in request
         if display_only:
             ids = request['bodyDisplays']
-            if gear or not isinstance(ids, list) or len(ids) != 8 or any(type(v) is not int or not 0 <= v < 2**32 for v in ids):
+            if gear or not isinstance(ids, list) or len(ids) not in ((8, 10) if self.forever else (8,)) or any(type(v) is not int or not 0 <= v < 2**32 for v in ids):
                 raise DB2Error('Invalid original body display list.')
             gear = [{'id': 0, 'display': display, 'slot': slot}
-                    for slot, display in zip((3, 4, 5, 6, 7, 8, 9, 18), ids) if display]
+                    for slot, display in zip((3, 4, 5, 6, 7, 8, 9, 18, 0, 14), ids) if display]
         if not isinstance(gear, list) or len(gear) > 19:
             raise DB2Error('Invalid equipment list.')
         slots = set()
@@ -246,6 +303,12 @@ class Characters:
                     'order': layer['Layer'], 'blend': 15 if layer['BlendMode'] in (0, 1) else layer['BlendMode'],
                     'rect': [x, y, w, h], 'item': item, 'slot': slot})
 
+            if slot == 0:
+                visibility = full['HelmetGeosetVis'][sex]
+                for row in self.gear_tables['HelmetGeosetData'].values():
+                    if row['HelmetGeosetVisDataID'] == visibility and row['RaceID'] == race:
+                        groups[row['HideGeosetGroup']] = set()
+
             # The original renderer still handles equipment models. This operation supplies
             # only its composited body atlas, so unrelated model-variant ambiguity cannot
             # prevent an otherwise complete garment texture from being prepared.
@@ -286,14 +349,6 @@ class Characters:
                 unsupported.append({'type': 'gear-no-visual-data', 'id': item, 'slot': slot,
                                     'reason': 'No authored body texture, model, or replaceable texture.'})
 
-            if slot == 0:
-                visibility = full['HelmetGeosetVis'][sex]
-                hidden = []
-                for row in self.gear_tables['HelmetGeosetData'].values():
-                    if row['HelmetGeosetVisDataID'] == visibility and row['RaceID'] == race:
-                        hidden.append(row['HideGeosetGroup'])
-                for group in hidden:
-                    groups[group] = set()
         for group, candidates in geoset_values.items():
             priority = GEAR_PRIORITY.get(group, tuple(slot for slot, _ in candidates))
             chosen = min(candidates, key=lambda pair: priority.index(pair[0]) if pair[0] in priority else len(priority))
@@ -329,12 +384,17 @@ class Characters:
                            if row['OptionID'] == option and row['Data'] == value
                            and (not row['DependentOptionID'] or
                                 look[row['DependentOptionID'] - 1] == row['DependentData'])]
-                if len(matches) != 1:
+                if self.forever and (race, sex, option) in ((2, 1, 5), (3, 1, 5)) and value == 0:
+                    continue
+                if not matches or (not self.forever and len(matches) != 1):
                     raise DB2Error('Legacy character look has no unambiguous modern conversion.')
-                choice = self.tables['ChrCustomizationChoice'].get(matches[0]['ChrCustomizationChoiceID'])
-                if choice is None:
-                    raise DB2Error('Legacy character conversion names an absent choice.')
-                overrides[choice['ChrCustomizationOptionID']] = choice['ID']
+                for match in matches:
+                    choice = self.tables['ChrCustomizationChoice'].get(match['ChrCustomizationChoiceID'])
+                    if choice is None:
+                        raise DB2Error('Legacy character conversion names an absent choice.')
+                    key = choice['ChrCustomizationOptionID']
+                    if overrides.setdefault(key, choice['ID']) != choice['ID']:
+                        raise DB2Error('Conflicting legacy character conversion.')
         if not isinstance(overrides, dict) or len(overrides) > 64:
             raise DB2Error('Invalid character customization choices.')
         try:
@@ -381,7 +441,8 @@ class Characters:
             definition = self.materials.get((layout_id, slot))
             file = self.texture_file(material['MaterialResourcesID'], race, sex, class_id)
             if definition is None or not file:
-                raise DB2Error('Customization material has no atlas definition or texture file.')
+                raise DB2Error(f'No atlas or texture for layout {layout_id}, slot {slot}, '
+                               f'target {target}, resource {material["MaterialResourcesID"]}.')
             width, height = definition['Width'], definition['Height']
             if width <= 0 or height <= 0 or width * height > 4096 * 4096:
                 raise DB2Error('Invalid character atlas dimensions.')
@@ -407,6 +468,7 @@ class Characters:
         if 1 not in textures:
             raise DB2Error('Selected character choices do not supply a body texture.')
         return {'schema': 1, 'source': self.source, 'race': race, 'sex': sex,
+                **({'bodyStyle':'classic', 'legacyLookEstimated':'legacyLook' in request} if self.forever else {}),
                 'model': model_id, 'display': model['DisplayID'], 'file': geometry['fileDataID'],
                 'scale': display['scale'] * geometry['scale'], 'layout': layout_id,
                 'choices': active_options, 'geosetOverrides': {str(k): sorted(v) for k, v in groups.items()},

@@ -1,0 +1,374 @@
+{
+  "version": 3,
+  "map": 3052,
+  "encounter": 3489,
+  "name": "Kite one spider around the other",
+  "layers": [
+    {
+      "name": "Anchor the kite on Arrax",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            1211,
+            291,
+            529.3967913981835
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Arrax",
+          "marker": 7,
+          "anchor": {
+            "kind": "boss",
+            "entry": 271308
+          }
+        },
+        {
+          "point": [
+            1219,
+            301,
+            529.516640025147
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Khalith",
+          "marker": 8,
+          "anchor": {
+            "kind": "boss",
+            "entry": 259902
+          }
+        },
+        {
+          "point": [
+            1206,
+            283,
+            529.2464291455991
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Melee",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                1212.24,
+                284.54,
+                529.3022324867455
+              ],
+              [
+                1214,
+                290.7,
+                529.4093773405721
+              ],
+              [
+                1211.28,
+                296.02,
+                529.4508309067876
+              ],
+              [
+                1205.2,
+                297,
+                529.429471690434
+              ],
+              [
+                1198.72,
+                293.78,
+                529.3388645123531
+              ],
+              [
+                1198,
+                287.34,
+                529.2906339354914
+              ],
+              [
+                1201.28,
+                284.12,
+                529.2618982647284
+              ]
+            ]
+          },
+          "ink": "mint",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        },
+        {
+          "point": [
+            1216,
+            299,
+            529.490506806919
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Ranged + heals",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                1226.14,
+                300.32,
+                529.5348703562315
+              ],
+              [
+                1229,
+                305.6,
+                529.5828625731247
+              ],
+              [
+                1224.58,
+                310.16,
+                529.6292829439358
+              ],
+              [
+                1214.7,
+                311,
+                529.6778801472424
+              ],
+              [
+                1204.17,
+                308.24,
+                529.5306604575459
+              ],
+              [
+                1203,
+                302.72,
+                529.4632235604398
+              ],
+              [
+                1208.33,
+                299.96,
+                529.4761797144932
+              ]
+            ]
+          },
+          "ink": "violet",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        }
+      ],
+      "rule": {
+        "title": "Anchor the kite on Arrax",
+        "trigger": {
+          "kind": "health",
+          "entry": 259902,
+          "from": 100,
+          "to": 96
+        }
+      }
+    },
+    {
+      "name": "Kite in a tight loop",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            1215,
+            301,
+            529.504841545597
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "spell": 1308207,
+          "stamp": 841383,
+          "anchor": {
+            "kind": "affected",
+            "timer": true
+          }
+        },
+        {
+          "point": [
+            1215,
+            301,
+            529.504841545597
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "shape": {
+            "kind": "route",
+            "points": [
+              [
+                1192,
+                282,
+                529.2055108344975
+              ]
+            ]
+          },
+          "ink": "gold",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2,
+          "replay": "paths"
+        },
+        {
+          "point": [
+            1205,
+            288,
+            529.3293893041757
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Arrax",
+          "marker": 7,
+          "anchor": {
+            "kind": "boss",
+            "entry": 271308
+          }
+        },
+        {
+          "point": [
+            1200,
+            291,
+            529.327052142706
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Khalith",
+          "marker": 8,
+          "anchor": {
+            "kind": "boss",
+            "entry": 259902
+          }
+        }
+      ],
+      "rule": {
+        "title": "Fixate",
+        "trigger": {
+          "kind": "debuff",
+          "subject": {
+            "kind": "raid"
+          },
+          "spell": 1308207
+        }
+      }
+    },
+    {
+      "name": "Cleanse Ruinous Blight",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            1206,
+            301,
+            529.4757455627603
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "spell": 1292328,
+          "stamp": 5764924,
+          "anchor": {
+            "kind": "affected",
+            "timer": true
+          }
+        },
+        {
+          "point": [
+            1206,
+            290,
+            529.3600362903952
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Arrax",
+          "marker": 7,
+          "anchor": {
+            "kind": "boss",
+            "entry": 271308
+          }
+        }
+      ],
+      "rule": {
+        "title": "Ruinous Blight",
+        "trigger": {
+          "kind": "debuff",
+          "subject": {
+            "kind": "raid"
+          },
+          "spell": 1292328
+        }
+      }
+    }
+  ],
+  "steps": [
+    {
+      "title": "Anchor the kite on Arrax",
+      "instruction": "Tank Arrax in open space. Stay close enough to cleave both spiders, but leave a clear loop around the tank for the next Fixate.",
+      "cue": 0,
+      "layers": [
+        0
+      ],
+      "frame": {
+        "eye": [
+          1207,
+          258.28,
+          623.4073596060425
+        ],
+        "aim": [
+          1207,
+          294,
+          529.4073596060425
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "dcbc7c9d4b03e0840f489f31f18a5f7da05462caf4e30fb282f0d811f66bdeaf",
+        "fight": 8
+      }
+    },
+    {
+      "title": "Kite in a tight loop",
+      "instruction": "Slow Khalith and run around Arrax without letting her catch you. A short loop keeps both in cleave range. Give her space before she switches targets.",
+      "cue": 1,
+      "layers": [
+        1
+      ],
+      "frame": {
+        "eye": [
+          1207,
+          258.28,
+          623.4073596060425
+        ],
+        "aim": [
+          1207,
+          294,
+          529.4073596060425
+        ]
+      },
+      "example": {
+        "wave": 2,
+        "recording": "dcbc7c9d4b03e0840f489f31f18a5f7da05462caf4e30fb282f0d811f66bdeaf",
+        "fight": 8
+      }
+    },
+    {
+      "title": "Cleanse Ruinous Blight",
+      "instruction": "Remove poison from low-health players first. Keep healing the tank through the overlap with Dreadful Pierce and keep a backup slow ready.",
+      "cue": 2,
+      "layers": [
+        2
+      ],
+      "frame": {
+        "eye": [
+          1207,
+          258.28,
+          623.4073596060425
+        ],
+        "aim": [
+          1207,
+          294,
+          529.4073596060425
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "dcbc7c9d4b03e0840f489f31f18a5f7da05462caf4e30fb282f0d811f66bdeaf",
+        "fight": 8
+      }
+    }
+  ]
+}

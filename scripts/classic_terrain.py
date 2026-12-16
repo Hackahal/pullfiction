@@ -121,9 +121,14 @@ def adapt_adt(root, textures, objects, big_alpha=True, liquid_types=None):
                 # Offsets in the original next layer must not come from already converted data.
                 packed.extend(alpha[offset:end])
             elif flags & 0x100:
-                size = 4096 if big_alpha else 2048
+                # Forever's Hyjal WDT lacks the big-alpha bit even though
+                # every raw layer is 4096 bytes. Respect the layer boundary.
+                end = read(layers, '<I', pos + 24)[0] if pos + 16 < len(layers) else len(alpha)
+                size = end - offset
+                if size != 4096 and (size != 2048 or big_alpha):
+                    raise CompatError('Invalid uncompressed terrain alpha size')
                 values = span(alpha, offset, size)
-                if not big_alpha:
+                if size == 2048:
                     values = bytes(v for b in values for v in ((b & 15) * 17, (b >> 4) * 17))
                 packed.extend(rle_literal(values))
                 struct.pack_into('<I', layers, pos + 4, flags | 0x200)
@@ -151,6 +156,11 @@ def adapt_adt(root, textures, objects, big_alpha=True, liquid_types=None):
             # Private cache metadata: preserve each authored 8x8 cell. The legacy mask above
             # remains for old readers, but cannot represent a partially holed 2x2 block.
             body.extend(chunk('PFH1', struct.pack('<Q', holes)))
+        if 'MPTX' in nested:
+            # Two additional predominant-texture bits per 8x8 detail cell.
+            if len(nested['MPTX']) != 16:
+                raise CompatError('Invalid MPTX mask')
+            body.extend(chunk('MPTX', nested['MPTX']))
         struct.pack_into('<I', body, 0x28, len(nested.get('MCAL', b'')))
         struct.pack_into('<I', body, 0x64, len(liquid))
         result.extend(chunk('MCNK', body))

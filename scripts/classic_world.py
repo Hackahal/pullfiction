@@ -19,6 +19,10 @@ CENTER = 32 * TILE
 MAX_TILES = 128
 MAX_GROUPS = 2048
 MAX_TRIANGLES = 500_000
+# Hyjal Summit on 1.60.1.71346 has 264 terrain cells and 645,983 floor
+# triangles. Keep limits for other maps independent of this larger instance.
+HYJAL_MAX_TILES = 288
+HYJAL_MAX_TRIANGLES = 750_000
 
 
 def parts(data):
@@ -114,7 +118,10 @@ def adapt_wmo_group(data, value):
             geometry[tag] = body
     batches = bytearray(geometry.get('MOBA', b''))
     modern_batches = [p for p in records(batches, 24) if batches[p+22] & 2]
-    if 'MPY2' not in geometry and not modern_batches:
+    group_flags = read(group, '<I', 8)[0]
+    colors = [i for i, (tag, _) in enumerate(children) if tag == 'MOCV']
+    mask_only = group_flags & 0x01000000 and not group_flags & 4 and len(colors) == 1
+    if 'MPY2' not in geometry and not modern_batches and not mask_only:
         return data
     indices = geometry.get('MOVI', b'')
     vertices = geometry.get('MOVT', b'')
@@ -154,6 +161,17 @@ def adapt_wmo_group(data, value):
         geometry['MOBA'] = bytes(batches)
     # UV/color layers can repeat legitimately; preserve their order and bytes.
     children = [(tag, geometry.get(tag, body)) for tag, body in children]
+    if mask_only:
+        # A modern group can supply the blend mask without a lighting bake.
+        # The legacy reader takes the first MOCV as lighting, making e.g.
+        # Rootspire's black RGB / opaque alpha layer render solid black.
+        index = colors[0]
+        if len(children[index][1]) != len(vertices) // 3:
+            raise CompatError('WMO layer mask vertex count mismatch')
+        children.insert(index, ('MOCV', b'\xff' * (len(vertices) // 3)))
+        header = bytearray(group[:68])
+        struct.pack_into('<I', header, 8, group_flags | 4)
+        group = bytes(header)
     if 'MPY2' in geometry and not any(tag == 'MOPY' for tag, _ in children):
         children.append(('MOPY', geometry['MOPY']))
     value['MOGP'] = group[:68] + b''.join(chunk(tag, body) for tag, body in children)
@@ -186,8 +204,8 @@ def rotate(point, degrees):
     return x(y(z(x(point, rz-math.pi/2), -rx), ry-math.pi), math.pi/2)
 
 
-def transform(point, position, rotation):
-    return [p + o for p, o in zip(rotate(point, rotation), position)]
+def transform(point, position, rotation, scale=1.0):
+    return [p * scale + o for p, o in zip(rotate(point, rotation), position)]
 
 
 def floor_face(triangle):
@@ -343,7 +361,8 @@ class World:
         wdt = self.wdt(directory)
         cells = [(x, y) for y in range(64) for x in range(64)
                  if read(wdt['MAIN'], '<I', (y*64+x)*8)[0] & 1]
-        if len(cells) > MAX_TILES:
+        hyjal = map_id == 2981 and directory == '2981'
+        if len(cells) > (HYJAL_MAX_TILES if hyjal else MAX_TILES):
             raise CompatError('Selected raid exceeds tactical terrain budget')
         areas, tiles, floors, placements = [], [], [], {}
         triangles = 0
@@ -353,7 +372,7 @@ class World:
             if not indices:
                 return
             triangles += len(indices) // 3
-            if triangles > MAX_TRIANGLES:
+            if triangles > (HYJAL_MAX_TRIANGLES if hyjal else MAX_TRIANGLES):
                 raise CompatError('Selected raid exceeds tactical floor budget')
             if any(not all(math.isfinite(v) and abs(v) < 1e6 for v in p) for p in vertices):
                 raise CompatError('Invalid world floor coordinate')
@@ -372,7 +391,10 @@ class World:
                 if not global_wmo:
                     pos = [CENTER-pos[2], CENTER-pos[0], pos[1]]
                 # One placement commonly occurs in several adjacent object ADTs.
-                placements[uid] = (world_name(name), pos, rot)
+                scale = 1.0
+                if not global_wmo and name.startswith('__classic/') and read(blob, '<H', p+56)[0] & 4:
+                    scale = (read(blob, '<H', p+62)[0] or 1024) / 1024
+                placements[uid] = (world_name(name), pos, rot, scale)
 
         if read(wdt['MPHD'], '<I', 0)[0] & 1:
             add_placements(parts(adapt_wdt(pack(wdt))), True)
@@ -402,7 +424,7 @@ class World:
         if terrain_heights:
             areas.append({'id': 'terrain', 'name': 'Terrain', 'height': sum(terrain_heights)/len(terrain_heights)})
         group_count = 0
-        for uid, (path, position, rotation) in placements.items():
+        for uid, (path, position, rotation, scale) in placements.items():
             root = parts(self.resource(path))
             count = read(root['MOHD'], '<I', 4)[0]
             group_count += count
@@ -420,7 +442,7 @@ class World:
                 label = text(names, offset) if 0 <= offset < len(names) else ''
                 area = f'{uid}:{group}'
                 data = self.resource(path[:-4] + f'_{group:03}.wmo')
-                vertices, indices = wmo_floor(data, position, rotation)
+                vertices, indices = wmo_floor(data, position, rotation, scale)
                 add_floor(area, vertices, indices, bool(read(group_info, '<I', record)[0] & 0x2000))
                 before = len(tiles)
                 # Same minimap grid and U/V orientation as planner-map-art.py.
@@ -435,10 +457,10 @@ class World:
                             resource = self.minimap(f'{stem}_{group:03}_{col:02}_{row:02}.blp')
                         if resource:
                             x, y = lo[0]+col*dx, lo[1]+row*dy
-                            corners = [transform([a, b, lo[2]], position, rotation)[:2] for a, b in [(x, y+dy), (x+dx, y+dy), (x+dx, y), (x, y)]]
+                            corners = [transform([a, b, lo[2]], position, rotation, scale)[:2] for a, b in [(x, y+dy), (x+dx, y+dy), (x+dx, y), (x, y)]]
                             tiles.append({'resource': resource, 'corners': corners, 'area': area, 'cell': [col, row]})
                 if indices or len(tiles) > before:
-                    height = sum(p[2] for p in vertices)/len(vertices) if vertices else transform([(lo[i]+hi[i])/2 for i in range(3)], position, rotation)[2]
+                    height = sum(p[2] for p in vertices)/len(vertices) if vertices else transform([(lo[i]+hi[i])/2 for i in range(3)], position, rotation, scale)[2]
                     areas.append({'id': area, 'name': label or f'Area {group+1}', 'height': height})
         points = [p for tile in tiles for p in tile['corners']] + [p for floor in floors for p in floor['vertices']]
         if not points or not areas:
@@ -454,7 +476,7 @@ def minimap_grid(extent):
     return max(1, math.ceil(extent/128)), pixels*.5
 
 
-def wmo_floor(data, position, rotation):
+def wmo_floor(data, position, rotation, scale=1.0):
     group = parts(data).get('MOGP')
     if group is None:
         raise CompatError('Expected WMO group geometry')
@@ -479,7 +501,7 @@ def wmo_floor(data, position, rotation):
         tri = read(raw_indices, '<3H', p)
         if any(i >= len(local) for i in tri):
             raise CompatError('WMO floor index exceeds vertices')
-        placed = [transform(local[i], position, rotation) for i in tri]
+        placed = [transform(local[i], position, rotation, scale) for i in tri]
         if not floor_face(placed):
             continue
         for i, point in zip(tri, placed):

@@ -1,0 +1,3 @@
+-- The optional packager adds numeric NPC entries from local replays here.
+local _, addon = ...
+addon.extra = {}

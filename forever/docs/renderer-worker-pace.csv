@@ -1,0 +1,11 @@
+fight,kind,title,start_ms,pass,seconds,frames,fps,p50_ms,p95_ms,p99_ms,over_50ms,worst_ms,worst_at_ms,actors_ms,map_ms,hud_ms,submit_ms,gpu_ms,over_60fps_budget
+5,Kill,"Ancient of Decay",93187,first,5.1,347,68.6,12.1,31.7,50.5,4,58.4,95645,,,,,,43
+5,Kill,"Ancient of Decay",93187,repeat,5,397,79.3,11.9,19,29.5,0,45.9,93187,,,,,,33
+52,Kill,"Tracker Stillwind",86961,first,5,351,70,13.4,17.4,37.4,2,78,88334,,,,,,23
+52,Kill,"Tracker Stillwind",86961,repeat,5,331,66,14,21.4,26.4,0,38.6,86961,,,,,,95
+61,Wipe,"Council of Thorns",94129,first,5,303,60.3,15.3,22.1,36.1,2,100.6,94771,,,,,,98
+61,Wipe,"Council of Thorns",94129,repeat,5,317,63.2,15,21.6,26.6,1,67.1,94129,,,,,,87
+62,Kill,"Council of Thorns",129289,first,5,361,72,13.7,17.1,18.7,0,19.7,132182,,,,,,23
+62,Kill,"Council of Thorns",129289,repeat,5,368,73.4,13.2,17.1,18.9,0,49.3,129289,,,,,,26
+72,Kill,"The Wild King",160774,first,5,512,102.1,9.6,12,13.3,0,15.5,165741,,,,,,0
+72,Kill,"The Wild King",160774,repeat,5,499,99.5,9.8,12.8,14.3,0,43.5,160774,,,,,,2

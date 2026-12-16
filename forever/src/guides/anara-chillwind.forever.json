@@ -1,0 +1,995 @@
+{
+  "version": 3,
+  "map": 2981,
+  "encounter": 3341,
+  "name": "Sweep the rim, keep the center clear",
+  "layers": [
+    {
+      "name": "Start near the rim",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -5337,
+            5011,
+            1252.0866613292694
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Melee",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                -5342.46,
+                5009.9,
+                1251.8610916591645
+              ],
+              [
+                -5344,
+                5005.5,
+                1251.755831336975
+              ],
+              [
+                -5341.62,
+                5001.7,
+                1251.7807505981446
+              ],
+              [
+                -5336.3,
+                5001,
+                1252.0819912834168
+              ],
+              [
+                -5330.63,
+                5003.3,
+                1251.6618201992035
+              ],
+              [
+                -5330,
+                5007.9,
+                1251.7062389831542
+              ],
+              [
+                -5332.87,
+                5010.2,
+                1251.6189636440279
+              ]
+            ]
+          },
+          "ink": "mint",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        },
+        {
+          "point": [
+            -5331,
+            5035,
+            1251.4771576690675
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Ranged + heals",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                -5338.8,
+                5033.02,
+                1251.2724348011018
+              ],
+              [
+                -5341,
+                5025.1,
+                1251.508714357376
+              ],
+              [
+                -5337.6,
+                5018.26,
+                1252.014013457489
+              ],
+              [
+                -5330,
+                5017,
+                1251.6965085029601
+              ],
+              [
+                -5321.9,
+                5021.14,
+                1251.6792627510072
+              ],
+              [
+                -5321,
+                5029.42,
+                1252.0873275154113
+              ],
+              [
+                -5325.1,
+                5033.56,
+                1253.8031155895399
+              ]
+            ]
+          },
+          "ink": "gold",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        },
+        {
+          "point": [
+            -5349,
+            4986,
+            1251.3332941627502
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Star drops",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                -5359,
+                4993,
+                1252.4545078468323
+              ],
+              [
+                -5364,
+                5014,
+                1251.718303632736
+              ],
+              [
+                -5360,
+                5029,
+                1253.1419371414186
+              ],
+              [
+                -5346,
+                5048,
+                1252.589842147827
+              ],
+              [
+                -5330,
+                5049,
+                1251.6757218360901
+              ],
+              [
+                -5336,
+                5041,
+                1251.23034198761
+              ],
+              [
+                -5351,
+                5025,
+                1251.3063860702514
+              ],
+              [
+                -5353,
+                5010,
+                1251.594423866272
+              ],
+              [
+                -5345,
+                4996,
+                1251.2747129440309
+              ]
+            ]
+          },
+          "ink": "violet",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        },
+        {
+          "point": [
+            -5338,
+            5006,
+            1252.071606502533
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Anara",
+          "marker": 8,
+          "anchor": {
+            "kind": "boss",
+            "entry": 249787
+          }
+        }
+      ],
+      "rule": {
+        "title": "Start near the rim",
+        "trigger": {
+          "kind": "health",
+          "entry": 249787,
+          "from": 100,
+          "to": 96
+        }
+      }
+    },
+    {
+      "name": "Drop stars outside",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -5349,
+            4986,
+            1251.3332941627502
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Star drops",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                -5359,
+                4993,
+                1252.4545078468323
+              ],
+              [
+                -5364,
+                5014,
+                1251.718303632736
+              ],
+              [
+                -5360,
+                5029,
+                1253.1419371414186
+              ],
+              [
+                -5346,
+                5048,
+                1252.589842147827
+              ],
+              [
+                -5330,
+                5049,
+                1251.6757218360901
+              ],
+              [
+                -5336,
+                5041,
+                1251.23034198761
+              ],
+              [
+                -5351,
+                5025,
+                1251.3063860702514
+              ],
+              [
+                -5353,
+                5010,
+                1251.594423866272
+              ],
+              [
+                -5345,
+                4996,
+                1251.2747129440309
+              ]
+            ]
+          },
+          "ink": "violet",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        },
+        {
+          "point": [
+            -5335,
+            5006,
+            1252.239346250087
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "spell": 1271351,
+          "stamp": 136057,
+          "anchor": {
+            "kind": "affected",
+            "timer": true
+          }
+        },
+        {
+          "point": [
+            -5336,
+            5006,
+            1252.2393462657928
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "shape": {
+            "kind": "route",
+            "points": [
+              [
+                -5355,
+                5000,
+                1251.599539680481
+              ]
+            ]
+          },
+          "ink": "gold",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2,
+          "replay": "paths"
+        },
+        {
+          "point": [
+            -5334,
+            5028,
+            1251.8737458229066
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "to": [
+            -5339,
+            5043,
+            1251.4774266815184
+          ],
+          "ink": "mint",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 3
+        }
+      ],
+      "rule": {
+        "title": "Lunar Mark",
+        "trigger": {
+          "kind": "debuff",
+          "subject": {
+            "kind": "raid"
+          },
+          "spell": 1271351
+        }
+      }
+    },
+    {
+      "name": "Swap and carry Fire away",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -5341,
+            5005,
+            1251.9387007141113
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "spell": 1270650,
+          "stamp": 136096,
+          "anchor": {
+            "kind": "affected",
+            "timer": true
+          }
+        },
+        {
+          "point": [
+            -5341,
+            5005,
+            1251.9387007141113
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "shape": {
+            "kind": "route",
+            "points": [
+              [
+                -5352,
+                4985,
+                1252.1642760849
+              ]
+            ]
+          },
+          "ink": "gold",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2,
+          "replay": "paths"
+        },
+        {
+          "point": [
+            -5352,
+            4991,
+            1251.5911163711546
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Tank dispel",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                -5356.68,
+                4989.68,
+                1252.4120712509157
+              ],
+              [
+                -5358,
+                4984.4,
+                1253.4329402580263
+              ],
+              [
+                -5355.96,
+                4979.84,
+                1254.1915482841493
+              ],
+              [
+                -5351.4,
+                4979,
+                1253.6211909713745
+              ],
+              [
+                -5346.54,
+                4981.76,
+                1251.427763697052
+              ],
+              [
+                -5346,
+                4987.28,
+                1251.106020275879
+              ],
+              [
+                -5348.46,
+                4990.04,
+                1251.2325480293275
+              ]
+            ]
+          },
+          "ink": "gold",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        }
+      ],
+      "rule": {
+        "title": "Lunar Fire",
+        "trigger": {
+          "kind": "debuff",
+          "subject": {
+            "kind": "raid"
+          },
+          "spell": 1270650
+        }
+      }
+    },
+    {
+      "name": "Leave a clear landing",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -5317,
+            5009,
+            1251.7498779296875
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "spell": 1288388,
+          "stamp": 135753,
+          "anchor": {
+            "kind": "boss",
+            "entry": 249787
+          }
+        },
+        {
+          "point": [
+            -5311,
+            5031,
+            1252.3689975870525
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Run in",
+          "to": [
+            -5315,
+            5015,
+            1251.7498877048492
+          ],
+          "ink": "mint",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 3
+        },
+        {
+          "point": [
+            -5328,
+            5033,
+            1251.7500240135191
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "to": [
+            -5321,
+            5015,
+            1251.8098265647889
+          ],
+          "ink": "mint",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 3
+        },
+        {
+          "point": [
+            -5316,
+            5031,
+            1252.2919983943636
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Clear lane",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                -5325.36,
+                5029.68,
+                1252.0376270694733
+              ],
+              [
+                -5328,
+                5024.4,
+                1252.239345550537
+              ],
+              [
+                -5323.92,
+                5019.84,
+                1251.694475670624
+              ],
+              [
+                -5314.8,
+                5019,
+                1251.8073987426758
+              ],
+              [
+                -5305.08,
+                5021.76,
+                1252.2393457889557
+              ],
+              [
+                -5304,
+                5027.28,
+                1252.024781520462
+              ],
+              [
+                -5308.92,
+                5030.04,
+                1251.7518270276187
+              ]
+            ]
+          },
+          "ink": "gold",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        }
+      ],
+      "rule": {
+        "title": "Lunar Cascade",
+        "trigger": {
+          "kind": "channel",
+          "subject": {
+            "kind": "boss",
+            "entry": 249787
+          },
+          "spell": 1288388
+        }
+      }
+    },
+    {
+      "name": "Erase stars with Umbral Mark",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -5349,
+            4986,
+            1251.3332941627502
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Star drops",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                -5359,
+                4993,
+                1252.4545078468323
+              ],
+              [
+                -5364,
+                5014,
+                1251.718303632736
+              ],
+              [
+                -5360,
+                5029,
+                1253.1419371414186
+              ],
+              [
+                -5346,
+                5048,
+                1252.589842147827
+              ],
+              [
+                -5330,
+                5049,
+                1251.6757218360901
+              ],
+              [
+                -5336,
+                5041,
+                1251.23034198761
+              ],
+              [
+                -5351,
+                5025,
+                1251.3063860702514
+              ],
+              [
+                -5353,
+                5010,
+                1251.594423866272
+              ],
+              [
+                -5345,
+                4996,
+                1251.2747129440309
+              ]
+            ]
+          },
+          "ink": "violet",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        },
+        {
+          "point": [
+            -5308,
+            5006,
+            1251.7549951171875
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "spell": 1271352,
+          "stamp": 1392545,
+          "anchor": {
+            "kind": "affected",
+            "timer": true
+          }
+        },
+        {
+          "point": [
+            -5309,
+            5005,
+            1251.7498779296875
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "shape": {
+            "kind": "route",
+            "points": [
+              [
+                -5340,
+                5027,
+                1251.5107253932952
+              ]
+            ]
+          },
+          "ink": "gold",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2,
+          "replay": "paths"
+        },
+        {
+          "point": [
+            -5321,
+            5014,
+            1251.7876195335389
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "to": [
+            -5340,
+            5025,
+            1251.5932270526887
+          ],
+          "ink": "mint",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 3
+        }
+      ],
+      "rule": {
+        "title": "Umbral Mark",
+        "trigger": {
+          "kind": "debuff",
+          "subject": {
+            "kind": "raid"
+          },
+          "spell": 1271352
+        }
+      }
+    },
+    {
+      "name": "Outrun Singularity",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -5317,
+            5009,
+            1251.7498779296875
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "spell": 1293989,
+          "stamp": 631503,
+          "anchor": {
+            "kind": "boss",
+            "entry": 249787
+          }
+        },
+        {
+          "point": [
+            -5311,
+            5009,
+            1251.7498779296875
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "to": [
+            -5285,
+            5009,
+            1251.5452325725555
+          ],
+          "ink": "mint",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 3
+        },
+        {
+          "point": [
+            -5324,
+            5009,
+            1251.7498779296875
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "to": [
+            -5351,
+            5009,
+            1251.594482421875
+          ],
+          "ink": "mint",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 3
+        },
+        {
+          "point": [
+            -5317,
+            5016,
+            1251.7498779296875
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "to": [
+            -5317,
+            5040,
+            1257.3170015631156
+          ],
+          "ink": "mint",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 3
+        },
+        {
+          "point": [
+            -5317,
+            5002,
+            1251.7498779296875
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "to": [
+            -5317,
+            4975,
+            1251.274775390625
+          ],
+          "ink": "mint",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 3
+        }
+      ],
+      "rule": {
+        "title": "Singularity",
+        "trigger": {
+          "kind": "cast",
+          "subject": {
+            "kind": "boss",
+            "entry": 249787
+          },
+          "spell": 1293989
+        },
+        "tail": 12000
+      }
+    }
+  ],
+  "steps": [
+    {
+      "title": "Start near the rim",
+      "instruction": "Tank Anara just inside the edge. Leave a strip of floor behind the group for stars so later pushes have a clear landing.",
+      "cue": 0,
+      "layers": [
+        0
+      ],
+      "frame": {
+        "eye": [
+          -5320,
+          5064.82,
+          1390.7498779296875
+        ],
+        "aim": [
+          -5320,
+          5012,
+          1251.7498779296875
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "e55e4c23d65d17257ff8432c37ab791b000387a4387448f0ab25ce0a027fffbe",
+        "fight": 41
+      }
+    },
+    {
+      "title": "Drop stars outside",
+      "instruction": "Run Lunar Mark to the nearest free stretch of wall. Dispel only once clear of teammates so the stars stay out of the raid's path.",
+      "cue": 1,
+      "layers": [
+        1
+      ],
+      "frame": {
+        "eye": [
+          -5320,
+          5064.82,
+          1390.7498779296875
+        ],
+        "aim": [
+          -5320,
+          5012,
+          1251.7498779296875
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "e55e4c23d65d17257ff8432c37ab791b000387a4387448f0ab25ce0a027fffbe",
+        "fight": 41
+      }
+    },
+    {
+      "title": "Swap and carry Fire away",
+      "instruction": "Taunt as Lunar Fire lands. The outgoing tank takes the blast away from the group before calling for a dispel.",
+      "cue": 2,
+      "layers": [
+        2
+      ],
+      "frame": {
+        "eye": [
+          -5320,
+          5064.82,
+          1390.7498779296875
+        ],
+        "aim": [
+          -5320,
+          5012,
+          1251.7498779296875
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "e55e4c23d65d17257ff8432c37ab791b000387a4387448f0ab25ce0a027fffbe",
+        "fight": 41
+      }
+    },
+    {
+      "title": "Leave a clear landing",
+      "instruction": "Line up with a clear lane before Cascade pushes you out. Run back against the pulses to avoid getting knocked into stars.",
+      "cue": 3,
+      "layers": [
+        3
+      ],
+      "frame": {
+        "eye": [
+          -5320,
+          5064.82,
+          1390.7498779296875
+        ],
+        "aim": [
+          -5320,
+          5012,
+          1251.7498779296875
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "e55e4c23d65d17257ff8432c37ab791b000387a4387448f0ab25ce0a027fffbe",
+        "fight": 41
+      }
+    },
+    {
+      "title": "Erase stars with Umbral Mark",
+      "instruction": "Take the mark back to a cluster of stars. Dispel beside them to pull them into the collapse, then move out of its pull.",
+      "cue": 4,
+      "layers": [
+        4
+      ],
+      "frame": {
+        "eye": [
+          -5320,
+          5064.82,
+          1390.7498779296875
+        ],
+        "aim": [
+          -5320,
+          5012,
+          1251.7498779296875
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "e55e4c23d65d17257ff8432c37ab791b000387a4387448f0ab25ce0a027fffbe",
+        "fight": 41
+      }
+    },
+    {
+      "title": "Outrun Singularity",
+      "instruction": "Get far from the center before the pull starts. Keep moving outward so the gravity well cannot drag you into lethal damage.",
+      "cue": 5,
+      "layers": [
+        5
+      ],
+      "frame": {
+        "eye": [
+          -5320,
+          5064.82,
+          1390.7498779296875
+        ],
+        "aim": [
+          -5320,
+          5012,
+          1251.7498779296875
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "e55e4c23d65d17257ff8432c37ab791b000387a4387448f0ab25ce0a027fffbe",
+        "fight": 39
+      }
+    }
+  ]
+}

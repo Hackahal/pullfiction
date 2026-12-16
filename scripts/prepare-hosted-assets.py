@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prepare hosted raid resources from one strict offline Classic Era CASC install.
+"""Check or prepare raid resources from a strict offline Forever install.
 
 Game bytes and generated reports are confined to a fresh ignored .agent output.
 No network access or deployment is performed by this command.
@@ -11,10 +11,13 @@ import json
 import os
 from pathlib import Path
 import re
+import subprocess
 import sys
 import time
 
+import pack_dependencies
 from hosted_assets import ChunkWriter, audit, digest, json_bytes, durable_write, sync_file, sync_directory
+from hosted_asset_optimization import keep_runtime_raw
 from classic_compat import CompatError, adapt_model
 from classic_world import World, parts, chunks as world_chunks, read as field
 from classic_table_strings import named_table
@@ -35,8 +38,110 @@ def module(name, filename):
 
 assets = module('hosted_classic_assets', 'classic-assets.py')
 catalog_tools = module('hosted_catalog_tools', 'renderer-catalogs.py')
-model_tools = module('hosted_model_tools', 'renderer-model-audit.py')
-world_tools = module('hosted_world_tools', 'renderer-world-audit.py')
+transform_tools = module('hosted_transform_tools', 'forever-transforms.py')
+
+
+def product_raids(product):
+    if product != 'wowf':
+        raise ValueError('Unknown raid product')
+    # Use the editor's registry, including its shared Onyxia definition.
+    result = subprocess.run(['node', '--input-type=module', '-e',
+        "import {raidsForVersion} from './forever/src/wcl/raids.mjs';"
+        "console.log(JSON.stringify(raidsForVersion('forever')))"],
+        cwd=ROOT, capture_output=True, check=True)
+    return json.loads(result.stdout)
+
+
+OPTIONAL_TEXTURES = ('textures/shadowblob.blp', 'textures/unitselecttexture.blp',
+                     'interface/spellshadow/spell-shadow-acceptable.blp',
+                     'interface/spellshadow/spell-shadow-unacceptable.blp')
+
+
+def boot_resources():
+    boot = [
+        "Fonts/FRIZQT__.TTF",
+        "Fonts/ARIALN.TTF",
+        "Fonts/MORPHEUS.TTF",
+        "Fonts/SKURRI.TTF",
+        "Interface/Buttons/WHITE8X8.blp",
+        "Interface/GLUES/CHARACTERCREATE/UI-CHARACTERCREATE-CLASSES.blp",
+        "Interface/TargetingFrame/UI-RaidTargetingIcons.blp",
+        "Interface/TargetingFrame/UI-TargetingFrame-BarFill.blp",
+        "Interface/Tooltips/UI-Tooltip-Background.blp",
+        "Interface/Tooltips/UI-Tooltip-Border.blp",
+        "Interface/Icons/INV_Misc_QuestionMark.blp",
+    ]
+    boot += ['textures/'+n+'.blp' for n in ('suncenter','sunglare','moon','moonglare','moon02','waterpoop02')]
+    boot += ['environments/stars/stars.blp','environments/stars/stars2.blp','textures/weather/raindrop01.blp','xtextures/splash/splash.blp','xtextures/splash/wake.blp']
+    for directory,stem,count in [('river','lake_a',30),('river','fast_a',16),('ocean','ocean_h',30),('lava','lava',30),('slime','slime',30)]:
+        boot += [f'xtextures/{directory}/{stem}.{i}.blp' for i in range(1,count+1)]
+    return [assets.resource(name) for name in boot]
+
+
+def boot_file_ids(listfile):
+    wanted = set(boot_resources()).union(OPTIONAL_TEXTURES)
+    ids = {}
+    with listfile.open(encoding='utf-8-sig') as stream:
+        for line in stream:
+            number, sep, name = line.rstrip().partition(';')
+            name = name.lower().replace('\\', '/')
+            if sep and name in wanted:
+                file_id = int(number)
+                assets.resource(file_id)
+                if ids.setdefault(name, file_id) != file_id:
+                    raise ValueError('Conflicting file IDs for '+name)
+    return ids
+
+
+def convert_raid(world, raid):
+    directory = raid['directory'].lower()
+    world.resource(f'world/maps/{directory}/{directory}.wdt')
+    wdt = world.wdt(directory)
+    terrain = 0
+    for y in range(64):
+        for x in range(64):
+            if field(wdt['MAIN'], '<I', (y*64+x)*8)[0] & 1:
+                world.resource(f'world/maps/{directory}/{directory}_{x}_{y}.adt')
+                terrain += 1
+    return world.map(raid['map'], directory), terrain
+
+
+def check_raids(storage, build, raids):
+    """Verify map conversion and minimap file reads independently of scene startup."""
+    rows, _ = named_table(storage.read('dbfilesclient/map.db2'), 'Map')
+    world = World(storage.read)
+    if any('WdtFileDataID' in row for row in rows.values()):
+        world.set_maps(rows.values())
+    report = {'product':build['product'], 'version':build['version'], 'maps':[]}
+    for raid in raids:
+        result = {'map':raid['map'], 'name':raid['name']}
+        report['maps'].append(result)
+        try:
+            row = rows.get(raid['map'])
+            if not row or row['Directory'].lower() != raid['directory'].lower():
+                raise ValueError('Map directory does not match the client')
+            result['wdt'] = row.get('WdtFileDataID')
+            tactical, terrain = convert_raid(world, raid)
+            textures = {tile['resource'] for tile in tactical['tiles']}
+            result.update(terrain=terrain, tiles=len(tactical['tiles']), textures=len(textures),
+                          floors=len(tactical['floors']),
+                          triangles=sum(len(f['indices'])//3 for f in tactical['floors']))
+            for name in sorted(textures):
+                if storage.read(name)[:4] != b'BLP2':
+                    raise ValueError('Invalid minimap texture header for '+name)
+            if not textures or not result['triangles']:
+                raise ValueError('Missing minimap or floor geometry')
+            result['status'] = 'converted'
+        except (assets.AssetError, CompatError, ValueError) as error:
+            result.update(status='failed', reason=str(error))
+    missing = []
+    for name in boot_resources():
+        try:
+            storage.read(name)
+        except assets.AssetError:
+            missing.append(name)
+    report['missingBootResources'] = missing
+    return report
 
 
 def logical_resource(name):
@@ -44,6 +149,18 @@ def logical_resource(name):
     name = assets.resource(name)
     match = re.fullmatch(r'__classic/([1-9]\d*)\.(?:blp|m2|wmo)', name)
     return assets.resource(int(match[1])) if match else name
+
+
+def add_transform_templates(storage, build, creatures):
+    """Keep the numeric Transform lookup tied to the same installed creature build."""
+    if build['product'] != 'wowf':
+        return
+    if creatures.get('source') != build:
+        raise ValueError('Transform and creature catalog builds differ.')
+    rows, layout, coverage = transform_tools.load_effects(storage)
+    creatures['transformTemplates'] = transform_tools.checked_templates(rows, layout)
+    creatures['transformCoverage'] = {'layout': layout, 'sourceRecords': coverage['sourceRecords'],
+                                      'includedRecords': coverage['includedRecords']}
 
 
 def normalized_catalog_pairs(catalogs):
@@ -60,6 +177,21 @@ def creature_texture_resources(catalog):
         file = extra.get('bakeFileDataID', 0)
         if type(file) is int and file > 0: result.add(file)
     return sorted(result)
+
+
+def identical_creature_skins(catalog):
+    """Find runtime skin slots equivalent for every display of a model file."""
+    aliases = {}
+    models = {str(k): v for k, v in catalog.get('models', {}).items()}
+    for display in catalog.get('displays', {}).values():
+        file = models.get(str(display.get('modelID')), {}).get('fileDataID')
+        if not file:
+            continue
+        textures = display.get('textures') or []
+        same = {11 + i for i in (1, 2) if len(textures) > i and
+                textures[0] and textures[i] == textures[0]}
+        aliases.setdefault(f'id:{file}', same.copy()).intersection_update(same)
+    return {name: slots for name, slots in aliases.items() if slots}
 
 
 
@@ -80,7 +212,7 @@ def prune_prepared_chunks(writer):
     writer.manifest['chunks'] = {sha:entry for sha,entry in writer.manifest['chunks'].items() if sha in used}
 
 
-def prepare(storage, build, output, raids, *, chunk_bytes=16*1024*1024, max_bytes=64*1024**3, max_files=500000, resume=False):
+def prepare(storage, build, output, raids, *, chunk_bytes=16*1024*1024, max_bytes=64*1024**3, max_files=500000, resume=False, retry_unsupported=False):
     checkpoint_path = Path(str(output)+'.checkpoint.json')
     state = json.loads(checkpoint_path.read_bytes()) if resume else None
     if state:
@@ -93,7 +225,7 @@ def prepare(storage, build, output, raids, *, chunk_bytes=16*1024*1024, max_byte
         # writes. Request persistence once before publishing any newer state.
         referenced = {part['chunk'] for entry in writer.manifest['files'].values() for part in entry['parts']}
         for sha in referenced:
-            with (writer.output/'chunks'/(sha+'.bin.gz')).open('rb') as stream:
+            with (writer.output/'chunks'/(sha+'.bin.gz')).open('r+b' if os.name == 'nt' else 'rb') as stream:
                 sync_file(stream.fileno())
         sync_directory(writer.output/'chunks')
         sync_directory(writer.output)
@@ -110,6 +242,16 @@ def prepare(storage, build, output, raids, *, chunk_bytes=16*1024*1024, max_byte
         unsupported = {k:v for k,v in unsupported.items() if not v['reason'].startswith('Unavailable dependencies: ')}
         required = set(state['required'])
         dependency_graph = {k:set(v) for k,v in state['dependencyGraph'].items()}
+        if retry_unsupported:
+            # Re-run previously rejected inputs against updated converters.
+            # Keep completed payloads immutable and recheck all parents below.
+            for name in sorted(unsupported):
+                if name in processed:
+                    processed.remove(name)
+                    queue.append(name)
+                    unsupported.pop(name)
+                    models.pop(name, None)
+                    dependency_graph.pop(name, None)
     def checkpoint():
         record = {'build':build,'manifest':writer.manifest,'total':writer.total,'queue':list(queue),
             'queued':sorted(queued),'processed':sorted(processed),'unsupported':unsupported,'models':models,
@@ -124,12 +266,27 @@ def prepare(storage, build, output, raids, *, chunk_bytes=16*1024*1024, max_byte
             queued.add(name); queue.append(name)
         return name
 
+    table_inputs = set()
+    forever = build['product'] == 'wowf'
+    collecting_tables = False
+
     def raw(name):
         name = logical_resource(name)
         if active_model is not None:
             dependency_graph.setdefault(active_model,set()).add(name)
         data = storage.read(name)
-        writer.add('read:'+name, data)
+        if forever and name in storage.table_names:
+            # The browser performs its own section rebasing on the original
+            # numeric file, while the Python exporters consume normalized rows.
+            key = 'read:'+assets.resource(storage.file_ids[name])
+            if collecting_tables and key not in table_inputs:
+                writer.add(key, storage.read_raw(name))
+                table_inputs.add(key)
+            return data
+        # Keep conversion-only raw payloads off the wire. The large Forever
+        # model and animation files are consumed here by the offline adapter.
+        if not forever or keep_runtime_raw('read:'+name, data, table_inputs):
+            writer.add('read:'+name, data)
         enqueue(name)
         return data
 
@@ -139,18 +296,20 @@ def prepare(storage, build, output, raids, *, chunk_bytes=16*1024*1024, max_byte
         if snapshot['manifest']['status'] != 'complete':
             raise ValueError('Required catalogs failed: '+json.dumps(snapshot['manifest']['catalogs']))
         catalogs = snapshot['catalogs']
+        add_transform_templates(storage, build, catalogs['creatures'])
+        skin_aliases = identical_creature_skins(catalogs['creatures']) if build['product'] == 'wowf' else {}
         catalogs['lighting'] = lighting_catalog(raw, build)
         catalogs['talents'] = talent_catalog(raw, build)
         for kind, value in catalogs.items():
             writer.add('catalog:'+kind, json_bytes(value))
         pairs = normalized_catalog_pairs(catalogs)
-        for file, refs in model_tools.inventory(pairs, build).items():
+        for file, refs in pack_dependencies.inventory(pairs, build).items():
             name = enqueue(file); references[name] = refs
-        for files in model_tools.appearance_dependencies(pairs).values():
+        for files in pack_dependencies.appearance_dependencies(pairs).values():
             for file in sorted(files): enqueue(file)
         for file in creature_texture_resources(catalogs['creatures']):
             enqueue(file)
-        for effect in model_tools.excluded_model_consumers(pairs):
+        for effect in pack_dependencies.excluded_model_consumers(pairs):
             enqueue(effect['fileDataID'])
         # Catalog region textures are selected dynamically for equipped items.
         def texture_rows(value):
@@ -173,32 +332,41 @@ def prepare(storage, build, output, raids, *, chunk_bytes=16*1024*1024, max_byte
         for skybox in catalogs['lighting'].get('skyboxes',[]):
             enqueue(skybox['path'])
             if skybox.get('celestialFileDataID'): enqueue(skybox['celestialFileDataID'])
+        collecting_tables = True
         appearances = Characters(raw, build)
         for table in sorted(set(CHARACTER_TABLES+ITEM_TABLES+['HelmetGeosetData'])):
             raw('dbfilesclient/'+table.lower()+'.db2')
+        collecting_tables = False
         # All authored candidate textures for every dynamic character material.
         materials = {row['MaterialResourcesID'] for row in appearances.tables['ChrCustomizationMaterial'].values()}
+        if forever:
+            # Only playable models participate in player customization.
+            # NPC bakes and equipment have their own inventories above.
+            material_ids = {element['ChrCustomizationMaterialID']
+                for model in appearances.races.values() for option in appearances.options[model]
+                for choice in appearances.choices[option['ID']] for element in appearances.elements[choice['ID']]
+                if element['ChrCustomizationMaterialID']}
+            materials = {appearances.tables['ChrCustomizationMaterial'][i]['MaterialResourcesID'] for i in material_ids}
         for row_id, row in appearances.tables['TextureFileData'].items():
             if row['UsageType'] == 0 and row['MaterialResourcesID'] in materials:
                 enqueue(row.get('FileDataID', row_id))
-        appearance_inputs = {key for key in writer.manifest['files'] if key.startswith('read:dbfilesclient/')}
+        appearance_inputs = table_inputs.copy() if build['product'] == 'wowf' else {
+            key for key in writer.manifest['files'] if key.startswith('read:dbfilesclient/')}
         aliases = {assets.resource(k):assets.resource(v) for k,v in catalogs['creatures']['characterModelPaths'].items()}
-        for alias, name in sorted(aliases.items()):
-            data = raw(name)
-            appearance_inputs.add('read:'+name)
-            for skin in assets.ids(assets.chunks(data).get('SFID', b'')):
-                raw(f'id:{skin}'); appearance_inputs.add(f'read:id:{skin}')
-        # Boot resources mirror original-client-assets.ts, with generated liquid frames.
-        ui_source = (ROOT/'web/editor/src/original-client-assets.ts').read_text()
-        ui_block = ui_source.split('export const ORIGINAL_UI_FILES = [',1)[1].split('] as const',1)[0]
-        boot = re.findall(r'"([^"]+)"', ui_block)
-        boot += ['textures/'+n+'.blp' for n in ('suncenter','sunglare','moon','moonglare','moon02','waterpoop02')]
-        boot += ['environments/stars/stars.blp','environments/stars/stars2.blp','textures/weather/raindrop01.blp','xtextures/splash/splash.blp','xtextures/splash/wake.blp']
-        for directory,stem,count in [('river','lake_a',30),('river','fast_a',16),('ocean','ocean_h',30),('lava','lava',30),('slime','slime',30)]:
-            boot += [f'xtextures/{directory}/{stem}.{i}.blp' for i in range(1,count+1)]
-        for name in boot:
+        if forever:
+            geometry = appearances.body_geometry(catalogs['creatures']['characterModelPaths'].values())
+            appearances.load_body_geometry(geometry)
+            writer.add('read:__classic/body-geometry.json', json_bytes(geometry))
+            appearance_inputs.add('read:__classic/body-geometry.json')
+        else:
+            for alias, name in sorted(aliases.items()):
+                data = raw(name)
+                appearance_inputs.add('read:'+name)
+                for skin in assets.ids(assets.chunks(data).get('SFID', b'')):
+                    raw(f'id:{skin}'); appearance_inputs.add(f'read:id:{skin}')
+        for name in boot_resources():
             required.add(logical_resource(name)); raw(name)
-        for name in ['textures/shadowblob.blp','textures/unitselecttexture.blp','interface/spellshadow/spell-shadow-acceptable.blp','interface/spellshadow/spell-shadow-unacceptable.blp']:
+        for name in OPTIONAL_TEXTURES:
             enqueue(name)
         world = World(raw)
         map_rows, _ = named_table(raw('dbfilesclient/map.db2'), 'Map')
@@ -218,20 +386,16 @@ def prepare(storage, build, output, raids, *, chunk_bytes=16*1024*1024, max_byte
             writer.add(key, data)
             if name.endswith('.adt'):
                 value = {tag:body for tag,body in world_chunks(data) if tag != 'MCNK'}
-                for ref in world_tools.object_dependencies(value): enqueue(ref)
+                for ref in pack_dependencies.object_dependencies(value): enqueue(ref)
                 for ref in value.get('MTEX', b'').split(b'\0'):
                     if ref: required.add(enqueue(ref.decode()))
             return data
         world.resource = world_resource
         for raid in sorted(raids, key=lambda r:r['map']):
             directory = raid['directory'].lower()
-            world.resource(f'world/maps/{directory}/{directory}.wdt')
-            wdt = world.wdt(directory)
-            for y in range(64):
-                for x in range(64):
-                    if field(wdt['MAIN'], '<I', (y*64+x)*8)[0] & 1:
-                        world.resource(f'world/maps/{directory}/{directory}_{x}_{y}.adt')
-            tactical = world.map(raid['map'], directory)
+            tactical, _ = convert_raid(world, raid)
+            for name in sorted({tile['resource'] for tile in tactical['tiles']}):
+                required_raw(name)
             writer.add('map:'+str(raid['map']), json_bytes(tactical))
             maps.append({'map':raid['map'], 'directory':directory, 'status':'prepared'})
             print(f"Map {raid['map']} prepared ({len(writer.manifest['files'])} resources)", flush=True)
@@ -251,7 +415,7 @@ def prepare(storage, build, output, raids, *, chunk_bytes=16*1024*1024, max_byte
                     unique = {tag:body for tag,body in world_chunks(data) if tag != 'MCNK'}
                     if any(tag == 'MCNK' for tag,_ in world_chunks(data)) or 'MHDR' in unique or 'MTXP' in unique or 'MDDF' in unique:
                         info, dependencies = {'format':'ADT'}, []
-                        for ref in world_tools.object_dependencies(unique): enqueue(ref)
+                        for ref in pack_dependencies.object_dependencies(unique): enqueue(ref)
                     else:
                         info, dependencies = assets.inspect_asset(data)
                 else:
@@ -267,7 +431,7 @@ def prepare(storage, build, output, raids, *, chunk_bytes=16*1024*1024, max_byte
                     try:
                         active_model = name
                         skins = [raw(f'id:{file}') for file in assets.ids(chunks.get('SFID', b''))[:info['views']]]
-                        converted = adapt_model(data, skins, raw)
+                        converted = adapt_model(data, skins, raw, skin_aliases=skin_aliases.get(name, ()))
                         writer.add('model:'+name, converted)
                         models[name] = {'status':'converted'}
                     except (CompatError, assets.AssetError) as error:
@@ -279,7 +443,7 @@ def prepare(storage, build, output, raids, *, chunk_bytes=16*1024*1024, max_byte
                     value = {tag:body for tag,body in world_chunks(data) if tag != 'MCNK'}
                     if 'MOHD' in value:
                         doodads = {f'id:{n}' for n in assets.ids(value.get('MODI',b''))}
-                        for ref in world_tools.root_dependencies(value):
+                        for ref in pack_dependencies.root_dependencies(value):
                             ref = enqueue(ref)
                             if name in required and ref not in doodads: required.add(ref)
                         if name.startswith('id:'):
@@ -362,25 +526,44 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--install', type=Path)
     parser.add_argument('--library', type=Path)
-    parser.add_argument('--output', required=True, type=output_path)
+    parser.add_argument('--product', choices=['wowf'], default='wowf')
+    parser.add_argument('--wow-definitions', type=Path, help='Local public WoW definitions for CascLib')
+    parser.add_argument('--listfile', type=Path, help='Verified file ID list for named startup textures')
+    parser.add_argument('--check-raids', action='store_true', help='Check raid geometry, minimap files and startup inputs without writing assets')
+    parser.add_argument('--output', type=output_path)
     parser.add_argument('--audit', action='store_true')
     parser.add_argument('--resume', action='store_true', help='Resume a local sibling checkpoint, verifying source identity')
+    parser.add_argument('--retry-unsupported', action='store_true', help='Retry unavailable and unsupported inputs when resuming')
     parser.add_argument('--max-bytes', type=int, default=64*1024**3)
     parser.add_argument('--max-files', type=int, default=500000)
     args = parser.parse_args()
+    if args.retry_unsupported and (not args.resume or args.audit):
+        parser.error('--retry-unsupported requires preparation with --resume')
+    if args.check_raids and (args.audit or args.resume or args.output):
+        parser.error('--check-raids cannot write, resume or audit a pack')
+    if not args.check_raids and not args.output:
+        parser.error('--output is required for preparation or audit')
     if args.audit:
         print(json.dumps(audit(args.output), sort_keys=True)); return
     if not args.install or not args.library:
         parser.error('--install and --library are required for preparation')
     if os.environ.get('CI') or os.environ.get('GITHUB_ACTIONS'):
         raise ValueError('Game asset preparation is local only and forbidden in CI')
-    import subprocess
-    if subprocess.run(['git', 'check-ignore', '-q', str(args.output)], cwd=ROOT).returncode != 0:
+    if args.output and subprocess.run(['git', 'check-ignore', '-q', str(args.output)], cwd=ROOT).returncode != 0:
         raise ValueError('Output must be ignored by Git')
-    build = assets.client_build(args.install)
-    raids = json.loads((ROOT/'web/planner/raids.json').read_bytes())
-    with assets.CascStorage(args.install, args.library) as storage:
-        _, report = prepare(storage, build, args.output, raids, max_bytes=args.max_bytes, max_files=args.max_files, resume=args.resume)
+    build = assets.client_build(args.install, args.product)
+    raids = product_raids(args.product)
+    ids = boot_file_ids(args.listfile) if args.listfile else {}
+    with assets.CascStorage(args.install, args.library, args.product,
+                            definitions=args.wow_definitions, file_ids=ids) as storage:
+        if args.check_raids:
+            report = check_raids(storage, build, raids)
+            print(json.dumps(report, sort_keys=True))
+            if report['missingBootResources'] or any(m['status'] != 'converted' for m in report['maps']):
+                sys.exit(1)
+            return
+        _, report = prepare(storage, build, args.output, raids, max_bytes=args.max_bytes, max_files=args.max_files,
+                            resume=args.resume, retry_unsupported=args.retry_unsupported)
     print(json.dumps(report, sort_keys=True))
 
 

@@ -1,0 +1,349 @@
+{
+  "version": 3,
+  "map": 2981,
+  "encounter": 3338,
+  "name": "Split for the Horrors and break Renewing Fog",
+  "layers": [
+    {
+      "name": "Gruesome Wail",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -4750.915926935492,
+            4623.284139704089,
+            1067.1204833984375
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Gruesome Wail",
+          "spell": 1271848,
+          "stamp": 136147,
+          "radius": 30,
+          "ink": "mint",
+          "stroke": 2,
+          "fill": "solid",
+          "anchor": {
+            "kind": "boss",
+            "entry": 250070
+          }
+        }
+      ],
+      "rule": {
+        "title": "Gruesome Wail",
+        "trigger": {
+          "kind": "release",
+          "spell": 1271848,
+          "subject": {
+            "kind": "boss",
+            "entry": 250070
+          },
+          "duration": 3000
+        },
+        "lead": 2000
+      }
+    },
+    {
+      "name": "Beseech the Mists",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -4742.82968460167,
+            4628.404710525603,
+            1067.1204833984375
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Beseech the Mists",
+          "spell": 1315307,
+          "stamp": 132331,
+          "anchor": {
+            "kind": "boss",
+            "entry": 250070
+          }
+        }
+      ],
+      "rule": {
+        "title": "Beseech the Mists",
+        "trigger": {
+          "kind": "cast",
+          "spell": 1315307,
+          "subject": {
+            "kind": "boss",
+            "entry": 250070
+          }
+        },
+        "lead": 3000
+      }
+    },
+    {
+      "name": "Mournful Blow",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -4752.108003264775,
+            4632.033531162788,
+            1067.1204833984375
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Mournful Blow",
+          "spell": 1306438,
+          "stamp": 132219,
+          "replay": "recipient"
+        }
+      ],
+      "rule": {
+        "title": "Mournful Blow",
+        "trigger": {
+          "kind": "release",
+          "spell": 1306438,
+          "subject": {
+            "kind": "boss",
+            "entry": 250070
+          },
+          "duration": 3000
+        }
+      }
+    },
+    {
+      "name": "Mist-Forgotten Horror",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -4711.920587512534,
+            4635.327634495352,
+            1067.1204833984375
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Skull",
+          "marker": 8,
+          "replay": "adds",
+          "radius": 0
+        },
+        {
+          "point": [
+            -4756.202353152891,
+            4636.462054714688,
+            1067.1204833984375
+          ],
+          "roughness": 2,
+          "curved": true,
+          "start": 0,
+          "end": 0,
+          "note": "DPS + 2 healers",
+          "to": [
+            -4719.178695250823,
+            4647.658832770812,
+            1067.1204833984375
+          ],
+          "ink": "mint",
+          "replay": "toAdd"
+        },
+        {
+          "point": [
+            -4735.6601921817455,
+            4620.6868716049985,
+            1067.1204833984375
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Healing the Horror",
+          "spell": 1289927,
+          "stamp": 627487,
+          "replay": "addAura"
+        }
+      ],
+      "rule": {
+        "trigger": {
+          "kind": "add",
+          "entry": 257495
+        },
+        "title": "Mist-Forgotten Horror"
+      }
+    },
+    {
+      "name": "Finish Gloomlurker",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            -4759.036102798292,
+            4652.5587655597,
+            1067.1204833984375
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Skull",
+          "marker": 8,
+          "anchor": {
+            "kind": "boss",
+            "entry": 250070
+          }
+        }
+      ],
+      "rule": {
+        "trigger": {
+          "kind": "health",
+          "entry": 250070,
+          "from": 3,
+          "to": 0
+        },
+        "title": "Boss health"
+      }
+    }
+  ],
+  "steps": [
+    {
+      "title": "Ranged, find the hidden Horror",
+      "instruction": "Beseech the Mists summons a Horror up to 50 yards away. You can only see 23 yards. Search, call its location and kill it to stop raid-wide damage every two seconds.",
+      "layers": [
+        1,
+        3
+      ],
+      "cue": 1,
+      "through": 3,
+      "example": {
+        "recording": "52c4687c600f14bebe8ce5f33e9c02a4f7a02ac98c46e316866d4c453e51039a",
+        "fight": 11,
+        "wave": 3
+      },
+      "frame": {
+        "eye": [
+          -4746.541203582733,
+          4582.731418938544,
+          1207.120483398437
+        ],
+        "aim": [
+          -4746.541203582733,
+          4638.731418938544,
+          1067.120483398437
+        ]
+      }
+    },
+    {
+      "title": "Send all DPS and two healers",
+      "instruction": "Call the nearest landmark so everyone can find the Horror. Split the healers between the DPS and the tanks. Both groups take Writhing Agony until the Horror dies.",
+      "layers": [
+        3
+      ],
+      "cue": 3,
+      "example": {
+        "recording": "52c4687c600f14bebe8ce5f33e9c02a4f7a02ac98c46e316866d4c453e51039a",
+        "fight": 11,
+        "wave": 2
+      },
+      "frame": {
+        "eye": [
+          -4746.541203582733,
+          4582.731418938544,
+          1207.120483398437
+        ],
+        "aim": [
+          -4746.541203582733,
+          4638.731418938544,
+          1067.120483398437
+        ]
+      }
+    },
+    {
+      "title": "Tank, pull Gloomlurker away",
+      "instruction": "A nearby boss heals the Horror through Renewing Fog. Move Gloomlurker away until the healing stops. The Horror needs no tank.",
+      "layers": [
+        3
+      ],
+      "cue": 3,
+      "example": {
+        "recording": "52c4687c600f14bebe8ce5f33e9c02a4f7a02ac98c46e316866d4c453e51039a",
+        "fight": 11,
+        "wave": 1
+      },
+      "frame": {
+        "eye": [
+          -4746.541203582733,
+          4582.731418938544,
+          1207.120483398437
+        ],
+        "aim": [
+          -4746.541203582733,
+          4638.731418938544,
+          1067.120483398437
+        ]
+      }
+    },
+    {
+      "title": "Off-tank, taunt after the knockback",
+      "instruction": "Mournful Blow knocks the tank back and wipes threat. Taunt immediately to keep Gloomlurker away from the Horror and the raid.",
+      "layers": [
+        2
+      ],
+      "cue": 2,
+      "example": {
+        "recording": "52c4687c600f14bebe8ce5f33e9c02a4f7a02ac98c46e316866d4c453e51039a",
+        "fight": 11,
+        "wave": 1
+      },
+      "frame": {
+        "eye": [
+          -4746.541203582733,
+          4582.731418938544,
+          1207.120483398437
+        ],
+        "aim": [
+          -4746.541203582733,
+          4638.731418938544,
+          1067.120483398437
+        ]
+      }
+    },
+    {
+      "title": "Heal through Gruesome Wail",
+      "instruction": "Wail hits everyone within 30 yards of the boss. Top them up before it lands, especially while the Horror is still hurting the whole raid.",
+      "layers": [
+        0
+      ],
+      "cue": 0,
+      "example": {
+        "recording": "52c4687c600f14bebe8ce5f33e9c02a4f7a02ac98c46e316866d4c453e51039a",
+        "fight": 11,
+        "wave": 7
+      },
+      "frame": {
+        "eye": [
+          -4746.541203582733,
+          4582.731418938544,
+          1207.120483398437
+        ],
+        "aim": [
+          -4746.541203582733,
+          4638.731418938544,
+          1067.120483398437
+        ]
+      }
+    },
+    {
+      "title": "Can you finish before the next pulses?",
+      "instruction": "If the boss is seconds from death, finish him. Otherwise, kill the new Horror first so Writhing Agony stops hitting the raid.",
+      "layers": [
+        4
+      ],
+      "cue": 4,
+      "frame": {
+        "eye": [
+          -4746.541203582733,
+          4582.731418938544,
+          1207.120483398437
+        ],
+        "aim": [
+          -4746.541203582733,
+          4638.731418938544,
+          1067.120483398437
+        ]
+      }
+    }
+  ]
+}

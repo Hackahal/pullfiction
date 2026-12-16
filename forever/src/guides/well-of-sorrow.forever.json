@@ -1,0 +1,541 @@
+{
+  "version": 3,
+  "map": 3052,
+  "encounter": 3483,
+  "name": "Manage Power and group the Tears",
+  "layers": [
+    {
+      "name": "Keep a tank in reach",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            1004,
+            579,
+            658.7065849304199
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Well",
+          "marker": 8,
+          "anchor": {
+            "kind": "boss",
+            "entry": 259866
+          }
+        },
+        {
+          "point": [
+            1006,
+            575,
+            659.397926964811
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Tank",
+          "token": "Tank"
+        },
+        {
+          "point": [
+            1006,
+            595,
+            659.9739036560059
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Ranged + heals",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                1016.14,
+                596.1,
+                659.9739036560059
+              ],
+              [
+                1019,
+                600.5,
+                659.9739036560059
+              ],
+              [
+                1014.58,
+                604.3,
+                659.9739036560059
+              ],
+              [
+                1004.7,
+                605,
+                659.9739036560059
+              ],
+              [
+                994.17,
+                602.7,
+                659.9739036560059
+              ],
+              [
+                993,
+                598.1,
+                659.9739036560059
+              ],
+              [
+                998.33,
+                595.8,
+                659.9739036560059
+              ]
+            ]
+          },
+          "ink": "mint",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        },
+        {
+          "point": [
+            1005,
+            586,
+            660.4361324820514
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Tears",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                1009.68,
+                586.88,
+                660.7016944885254
+              ],
+              [
+                1011,
+                590.4,
+                660.1415287791597
+              ],
+              [
+                1008.96,
+                593.44,
+                659.9871102217279
+              ],
+              [
+                1004.4,
+                594,
+                660.0487720809134
+              ],
+              [
+                999.54,
+                592.16,
+                660.1604520685634
+              ],
+              [
+                999,
+                588.48,
+                660.7016944885254
+              ],
+              [
+                1001.46,
+                586.64,
+                660.7016944885254
+              ]
+            ]
+          },
+          "ink": "violet",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        }
+      ],
+      "rule": {
+        "title": "Keep a tank in reach",
+        "trigger": {
+          "kind": "health",
+          "entry": 259866,
+          "from": 100,
+          "to": 95
+        }
+      }
+    },
+    {
+      "name": "Spend Power while safe",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            1004,
+            595,
+            659.9888657054386
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "spell": 1293537,
+          "stamp": 1394892,
+          "anchor": {
+            "kind": "affected",
+            "timer": true
+          }
+        }
+      ],
+      "rule": {
+        "title": "Power Overwhelming",
+        "trigger": {
+          "kind": "debuff",
+          "subject": {
+            "kind": "raid"
+          },
+          "spell": 1293537
+        }
+      }
+    },
+    {
+      "name": "Top up before Flood",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            1004,
+            579,
+            658.7065849304199
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "spell": 1293569,
+          "stamp": 1385912,
+          "anchor": {
+            "kind": "boss",
+            "entry": 259866
+          }
+        }
+      ],
+      "rule": {
+        "title": "Merciless Flood",
+        "trigger": {
+          "kind": "cast",
+          "subject": {
+            "kind": "boss",
+            "entry": 259866
+          },
+          "spell": 1293569
+        },
+        "tail": 1000
+      }
+    },
+    {
+      "name": "Gather the Tears",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            1005,
+            586,
+            660.4361324820514
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Gather",
+          "shape": {
+            "kind": "area",
+            "points": [
+              [
+                1008.9,
+                586.88,
+                660.7016944885254
+              ],
+              [
+                1010,
+                590.4,
+                660.1697522564072
+              ],
+              [
+                1008.3,
+                593.44,
+                660.0046674890494
+              ],
+              [
+                1004.5,
+                594,
+                660.04668348629
+              ],
+              [
+                1000.45,
+                592.16,
+                660.1584115547388
+              ],
+              [
+                1000,
+                588.48,
+                660.7016944885254
+              ],
+              [
+                1002.05,
+                586.64,
+                660.7016944885254
+              ]
+            ]
+          },
+          "ink": "gold",
+          "fill": "hatch",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 2
+        },
+        {
+          "point": [
+            997,
+            596,
+            659.9739036560059
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "to": [
+            1004,
+            590,
+            660.2926023588378
+          ],
+          "ink": "mint",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 3
+        },
+        {
+          "point": [
+            1012,
+            594,
+            659.9739036560059
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "",
+          "to": [
+            1006,
+            590,
+            660.2946178593114
+          ],
+          "ink": "mint",
+          "roughness": 2,
+          "curved": true,
+          "stroke": 3
+        },
+        {
+          "point": [
+            1004,
+            579,
+            658.7065849304199
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Well",
+          "marker": 8,
+          "anchor": {
+            "kind": "boss",
+            "entry": 259866
+          }
+        }
+      ],
+      "rule": {
+        "title": "Summon Tears",
+        "trigger": {
+          "kind": "release",
+          "subject": {
+            "kind": "boss",
+            "entry": 259866
+          },
+          "spell": 1293400,
+          "duration": 4200
+        },
+        "tail": 4000
+      }
+    },
+    {
+      "name": "Cover Hydraulic Press",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            1005,
+            585,
+            659.8334552632126
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Press",
+          "spell": 1293599,
+          "stamp": 1385912,
+          "replay": "recipient"
+        }
+      ],
+      "rule": {
+        "title": "Hydraulic Press",
+        "trigger": {
+          "kind": "release",
+          "subject": {
+            "kind": "boss",
+            "entry": 259866
+          },
+          "spell": 1293599,
+          "duration": 4200
+        }
+      }
+    },
+    {
+      "name": "Corrupted Tear",
+      "visible": true,
+      "marks": [
+        {
+          "point": [
+            1009.24,
+            586.69,
+            660.4361324820514
+          ],
+          "start": 0,
+          "end": 0,
+          "note": "Corrupted Tear",
+          "radius": 2,
+          "ink": "gold",
+          "stroke": 2,
+          "fill": "clear",
+          "replay": "adds"
+        }
+      ],
+      "rule": {
+        "title": "Corrupted Tear",
+        "trigger": {
+          "kind": "add",
+          "entry": 264891
+        }
+      }
+    }
+  ],
+  "steps": [
+    {
+      "title": "Keep a tank in reach",
+      "instruction": "Keep one player in melee at all times. Leave space between the Well and ranged for the tank to gather the Tears.",
+      "cue": 0,
+      "layers": [
+        0
+      ],
+      "frame": {
+        "eye": [
+          1004,
+          556.46,
+          743.7016944885254
+        ],
+        "aim": [
+          1004,
+          588,
+          660.7016944885254
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "6806c9ac9413a26417703270e3460eebf402c1bae33c5e4abc0e92b0bb71565f",
+        "fight": 27
+      }
+    },
+    {
+      "title": "Spend Power while safe",
+      "instruction": "Use the free casts and stacking haste while healers can cover the damage. Clear stacks before the ticks become lethal, especially before Flood.",
+      "cue": 1,
+      "layers": [
+        1
+      ],
+      "frame": {
+        "eye": [
+          1004,
+          556.46,
+          743.7016944885254
+        ],
+        "aim": [
+          1004,
+          588,
+          660.7016944885254
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "6806c9ac9413a26417703270e3460eebf402c1bae33c5e4abc0e92b0bb71565f",
+        "fight": 27
+      }
+    },
+    {
+      "title": "Top up before Flood",
+      "instruction": "Heal the raid before the frost hit. Give extra attention to players carrying high Power stacks so the next tick cannot finish them.",
+      "cue": 2,
+      "layers": [
+        2,
+        1
+      ],
+      "frame": {
+        "eye": [
+          1004,
+          556.46,
+          743.7016944885254
+        ],
+        "aim": [
+          1004,
+          588,
+          660.7016944885254
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "6806c9ac9413a26417703270e3460eebf402c1bae33c5e4abc0e92b0bb71565f",
+        "fight": 27
+      }
+    },
+    {
+      "title": "Gather the Tears",
+      "instruction": "Pick up all three adds before they reach the healers. Bring them together so cleave hits all three and the tank can stay in reach of the Well.",
+      "cue": 3,
+      "layers": [
+        3,
+        5
+      ],
+      "frame": {
+        "eye": [
+          1004,
+          556.46,
+          743.7016944885254
+        ],
+        "aim": [
+          1004,
+          588,
+          660.7016944885254
+        ]
+      },
+      "example": {
+        "wave": 1,
+        "recording": "6806c9ac9413a26417703270e3460eebf402c1bae33c5e4abc0e92b0bb71565f",
+        "fight": 27
+      }
+    },
+    {
+      "title": "Cover Hydraulic Press",
+      "instruction": "Spot-heal the tank immediately after the hit. Save a personal defensive for overlaps with the Tears' melee swings.",
+      "cue": 4,
+      "layers": [
+        4,
+        5
+      ],
+      "frame": {
+        "eye": [
+          1004,
+          556.46,
+          743.7016944885254
+        ],
+        "aim": [
+          1004,
+          588,
+          660.7016944885254
+        ]
+      },
+      "example": {
+        "wave": 2,
+        "recording": "6806c9ac9413a26417703270e3460eebf402c1bae33c5e4abc0e92b0bb71565f",
+        "fight": 27
+      }
+    }
+  ]
+}

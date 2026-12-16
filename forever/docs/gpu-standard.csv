@@ -1,0 +1,7 @@
+fight,kind,title,start_ms,pass,seconds,frames,fps,p50_ms,p95_ms,p99_ms,over_50ms,worst_ms,worst_at_ms,actors_ms,map_ms,hud_ms,submit_ms,gpu_ms,over_60fps_budget
+52,Kill,"Tracker Stillwind",86961,first,5,274,54.9,17.5,34.7,39.7,0,46.6,87072,,,,,,163
+52,Kill,"Tracker Stillwind",86961,repeat,5,284,56.6,17.1,34.3,37.1,0,39.8,87505,,,,,,168
+61,Wipe,"Council of Thorns",94129,first,5,271,54.3,16.6,36.6,45.3,0,47.2,94184,,,,,,134
+61,Wipe,"Council of Thorns",94129,repeat,5,283,56.2,16.5,35.5,45.7,1,56.3,94130,,,,,,136
+62,Kill,"Council of Thorns",129289,first,5,313,62.4,14.8,30.5,33.8,0,39.7,132417,,,,,,100
+62,Kill,"Council of Thorns",129289,repeat,5,326,64.7,14.3,24.6,34.8,0,41.5,129295,,,,,,82

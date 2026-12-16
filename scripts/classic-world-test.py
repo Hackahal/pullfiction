@@ -130,6 +130,23 @@ class WorldTests(unittest.TestCase):
         result = list(chunks(parts(adapt_wmo(repeated))['MOGP'][68:]))
         self.assertEqual([v for name,v in result if name=='MOTV'],[b'first',b'second'])
 
+    def test_modern_mask_without_bake_does_not_black_out_exterior(self):
+        body = bytearray(parts(modern_group())['MOGP'])
+        struct.pack_into('<I', body, 8, 0x01000008)
+        mask = bytes([0, 0, 0, 128]) * (len(parts(body[68:])['MOVT']) // 12)
+        data = adapt_wmo(blob(MOGP=bytes(body) + chunk('MOCV', mask)))
+        colors = [v for k, v in chunks(parts(data)['MOGP'][68:]) if k == 'MOCV']
+        self.assertEqual(colors, [b'\xff' * len(mask), mask])
+        self.assertEqual(adapt_wmo(data), data)
+        legacy = parts(adapt_wmo(modern_group()))['MOGP']
+        fields = b''.join(chunk(k, v) for k, v in chunks(legacy[68:]) if k != 'MPY2')
+        # Some modern groups still use 8-bit triangle and batch materials.
+        layer_only = blob(MOGP=bytes(body[:68]) + fields + chunk('MOCV', mask))
+        converted = parts(adapt_wmo(layer_only))['MOGP']
+        self.assertEqual([v for k, v in chunks(converted[68:]) if k == 'MOCV'], colors)
+        vertices, _ = wmo_floor(data, (10, 5, 1), (0, 180, 0), 2.5)
+        self.assertEqual(sorted({p[2] for p in vertices}), [1, 26])
+
     def test_modern_group_rejects_unrepresentable_fields_and_corrupt_triangle_metadata(self):
         source = parts(modern_group())['MOGP']
         geometry = parts(source[68:])

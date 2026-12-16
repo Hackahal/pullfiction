@@ -4,11 +4,26 @@ Field storage layout follows the public WDC5 format, independently implemented.
 Names/layout hashes for the two catalogs follow wowdev/WoWDBDefs. Unknown layouts
 and sparse/encrypted sections fail explicitly rather than returning partial tables.
 """
+import re
 import struct
 
 
 class DB2Error(ValueError):
     pass
+
+
+def catalog_product(source):
+    """Validate identity only. Each catalog must also check its product's layouts."""
+    if isinstance(source, dict):
+        product = source.get('product')
+        version = source.get('version')
+        key = source.get('buildKey')
+        if (isinstance(product, str) and isinstance(version, str) and isinstance(key, str)
+                and re.fullmatch(r'[0-9a-f]{32}', key)):
+            prefix = {'wow_classic_era': '1.15.9.', 'wowf': '1.60.1.'}.get(product)
+            if prefix and re.fullmatch(re.escape(prefix) + '[0-9]+', version):
+                return product
+    raise DB2Error('Unsupported catalog source. Expected Classic Era 1.15.9 or Forever 1.60.1.')
 
 
 def unpack(data, fmt, offset):

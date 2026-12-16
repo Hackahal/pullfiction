@@ -1,3 +1,0 @@
-[alias]
-# Verify the production browser renderer without starting a native game client.
-check-viewer = "check --target wasm32-unknown-unknown -p pullfiction-viewer --no-default-features --features browser-static"

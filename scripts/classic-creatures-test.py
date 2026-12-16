@@ -4,6 +4,7 @@ import argparse
 import importlib.util
 import json
 from pathlib import Path
+import runpy
 import struct
 import sys
 import unittest
@@ -65,6 +66,29 @@ def fixture(model=7):
 
 
 class CreatureTests(unittest.TestCase):
+    def test_forever_keeps_contextual_modifiers_and_verifier_rejects_changed_zero_alpha(self):
+        source = dict(SOURCE, product='wowf', version='1.60.1.1')
+        with patch.dict(LAYOUTS, CreatureDisplayInfo='7275f5f6', CreatureModelData='0f5449f8',
+                        CreatureDisplayInfoExtra='4d9fe25c'):
+            files = fixture()
+            files['dbfilesclient/creaturedisplayinfo.db2'] = table('CreatureDisplayInfo', 100,
+                {'ID': 100, 'ModelID': 7, 'CreatureModelScale': bits(2), 'CreatureModelAlpha': 0,
+                 'PetInstanceScale': bits(0.75), 'StateSpellVisualKitID': 88, 'AnimReplacementSetID': 9})
+            files['dbfilesclient/creaturemodeldata.db2'] = table('CreatureModelData', 7,
+                {'FileDataID': 1001, 'ModelScale': bits(1.5), 'WorldEffectScale': bits(0.5),
+                 'HoverHeight': bits(4), 'MountScaleOther': [bits(1), bits(2)]})
+        catalog = creature_catalog(files.__getitem__, source, include_character_aliases=False)
+        display, model = catalog['displays'][100], catalog['models'][7]
+        self.assertEqual((display['scale'], display['petInstanceScale'], display['stateSpellVisualKitID'],
+                          display['animReplacementSetID']), (2, 0.75, 88, 9))
+        self.assertEqual((model['scale'], model['hoverHeight'], model['worldEffectScale'],
+                          model['mountScaleOther']), (1.5, 4, 0.5, [1, 2]))
+        verify = runpy.run_path(str(Path(__file__).with_name('verify-forever-creatures.py')))['verify_table']
+        storage = unittest.mock.Mock(read=files.__getitem__)
+        verify(storage, 'CreatureDisplayInfo', {'100': display})
+        with self.assertRaisesRegex(ValueError, 'CreatureModelAlpha'):
+            verify(storage, 'CreatureDisplayInfo', {'100': dict(display, alpha=255)})
+
     def test_display_palette_is_resolved_from_authored_particle_color_reference(self):
         files = fixture()
         files['dbfilesclient/creaturedisplayinfo.db2'] = table('CreatureDisplayInfo', 100,

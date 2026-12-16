@@ -1,0 +1,629 @@
+import {barrowEffects} from "./barrow-effects.ts";
+import { battalion, type Roll } from "./battalion.ts";
+import type { readPull } from "./log.ts";
+import { hyjalGround, type Landing } from "./hyjal-ground.ts";
+import { rangedVisuals } from "./cues.ts";
+import { effectRange, type ScaleRange } from "./effect-scale.ts";
+import { beamStyle, type Beam, type BeamStyle } from "./beam-events.ts";
+import { projectiles, type FlightTime } from "./projectile-events.ts";
+import { attachmentClock, type EffectClock } from "./effect-clock.ts";
+
+type Row = Record<string, unknown>;
+type Actor = { id: number; instance: number };
+type Vec = [number,number,number];
+type Model = { offset?:Vec; rotation?:Vec; kit: number; fileDataID: number; attachment: number; scale: number; scaleRange?: ScaleRange; loop: boolean; alpha?:number; clock?:EffectClock };
+type Flight = Actor & { attachment:number; speed:number; estimated?:FlightTime["estimated"];
+  motion?:number; index?:number; ranged?:boolean };
+export type Visual = Actor & Model & {
+  start: number; end: number; spell: number; animation?: number; missile?: Flight; plantedAt?:number;
+  travel?:{from:{x:number;y:number};to:{x:number;y:number};start:number;end:number;arc:boolean};
+  roll?:Roll;
+  orb?:{x:number;y:number;shadow:boolean;estimated:true};
+  positioned?:boolean;
+  ground?:{source:string;stage:string;part:number;point?:Landing;witness:number};
+};
+export type Trace = {stage:string; kit?:number; part?:number};
+type Options = {
+  height?:(x:number,y:number)=>number|undefined;
+  trace?:(visual:Visual|Beam, origin:Trace)=>void;
+  items?: unknown;
+  motion?: unknown;
+  beams?: Beam[];
+  decision?: (spell:number, stage:string, reason:string, file?:number, at?:number) => void;
+};
+type Rule = {
+  yaw?:number;
+  ground?: "source"|"target"|"point";
+  event: Row; part?:number; model?: Model; reason?: string; file?: number; record?: number; multiples?: boolean;
+  beam?: BeamStyle; motion?:number; index?:number; ranged?:boolean;
+  birth?: number; hold?: number; decay?: number; destination?: number; attachMs?: number;
+};
+type Plan = { info: Row; stages: Map<string,Rule[]>; reason?: string };
+type Pending = { spell:number; target?:Actor; list:{end:number}[] };
+
+const row = (v: unknown): v is Row => v !== null && typeof v === "object" && !Array.isArray(v);
+const id = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v > 0;
+const slot = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 0 && v < 0xffff;
+const positive = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v > 0;
+const lookup = (table: unknown, key: unknown) => row(table) && id(key) ? table[key] : undefined;
+const vector = (v:unknown):v is Vec => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
+const stage = (e:Row) => String(e.start) + "/" + String(e.target);
+const array = (v:unknown):Row[] => Array.isArray(v) ? v.filter(row) : [];
+
+// SpellMissileMotion.db2 (897955), layout 0200ab02. Only enable the
+// formulas verified for this client. No script execution from the catalog.
+const motions=new Set([13,38,4659,4708,4900,5063,5069,5084,5217,5218]);
+const motionBuild="c92e92629e8cc3b3e5c28db0b6429cc4";
+
+// Only static, single-state, source-socket positioners. Rot/scale entries
+// must have the same default styles as the inspected client records.
+function socket(catalog:Row,p:Row,event:Row) {
+  if (p.attachment!==-1 || !row(catalog.source) || catalog.source.buildKey!==motionBuild) return;
+  const windup=event.start==="Precast Start"&&event.target==="Caster"&&p.positioner===3841;
+  if (!windup && (event.start!=="Aura Start" || event.target!=="Target" ||
+      ![113,4253].includes(Number(p.positioner)))) return;
+  const tables=(catalog.referenceDefinitions as Record<string,any>)?.tables;
+  const root=tables?.Positioner?.rows?.[Number(p.positioner)];
+  const state=tables?.PositionerState?.rows?.[root?.FirstStateID];
+  if (!state || root.Flags || state.NextStateID || state.TransformMatrixID || state.Flags!==256) return;
+  const entries=tables.PositionerStateEntry?.rows;
+  const a=entries?.[state.PosEntryID],b=entries?.[state.RotEntryID],c=entries?.[state.ScaleEntryID];
+  // Forceful Kick has a position entry only. Its source is the caster's
+  // foot, with no separate rotation or scale tracks.
+  if(windup&&!state.RotEntryID&&!state.ScaleEntryID&&a?.EntryType===0&&a.Style===0&&
+      a.SrcType===0&&a.SrcValType===1&&a.SrcVal===47&&a.DstType===-1&&
+      !a.CurveID&&!a.ParamA&&!a.ParamB)return a.SrcVal;
+  if ([a,b,c].some((v,i)=>!v || v.CurveID || v.ParamA || v.ParamB || v.EntryType!==i ||
+      v.Style!==[0,4,1][i] || v.DstType!==-1)) return;
+  if (a.SrcType===0 && a.SrcValType===1 && [19,34].includes(a.SrcVal)) return a.SrcVal;
+}
+
+// Select only the default unconditional visual. As in Benilla resolve_stages,
+// the ranged display can fill absent stages but never overwrite an authored one.
+function plan(catalog:Row, spell:number, weapon?:number, selectors:Row[]=[], local=false, related?:Row[]): Plan {
+  const info = lookup(catalog.spells,spell);
+  const stages = new Map<string,Rule[]>();
+  if (spell===1 || !row(info)) return {info:{}, stages, reason:spell===1 ? "melee swing" : "missing spell"};
+  // 1258753 creates a ground trigger but has no direct visual. The
+  // companion aura supplies the area kit. Never inherit its caster kit.
+  const patch=local && spell===1258753 && selectors.some(r=>r.effect===179 && r.a===62 && r.areaTrigger===39965)
+    && related?.some(r=>r.effect===6 && r.areaTrigger===39965);
+  const linked=patch && lookup(catalog.spells,1258772);
+  const refs = array(row(linked) ? linked.visuals : info.visuals);
+  const defaults = refs.filter(v => v.difficulty === 0 && Array.isArray(v.conditions) && !v.conditions.some(Boolean));
+  if (defaults.length>1 || !defaults.length && refs.length) return {info,stages,reason:"conditional or ambiguous"};
+  const own = lookup(catalog.visuals,defaults[0]?.id);
+  const fallback = Array.isArray(info.attributes) && (info.attributes[0]&2) && lookup(catalog.visuals,weapon);
+  if (!row(own) && !row(fallback)) return {info,stages,reason:defaults.length && defaults[0].id!==0 ? "missing visual" : "no visual"};
+  const events = row(own) ? array(own.events).filter(e=>!patch || e.target==="Area") : [];
+  if (row(fallback)) {
+    const present = new Set(events.map(stage));
+    events.push(...array(fallback.events).filter(e=>!present.has(stage(e))));
+  }
+  function add(event:Row, rule:Omit<Rule,"event">) {
+    const key = String(event.start), group = stages.get(key) ?? [];
+    group.push({event, ...rule});
+    stages.set(key,group);
+  }
+  // SpellEffect.ImplicitTarget (SharedDefines.h). 62 explicitly projects
+  // to caster ground. 63 needs a real primary target, never a splash victim.
+  const points=selectors.flatMap(s=>[s.a,s.b]);
+  const caster=points.includes(18)||points.includes(62);
+  const target=points.includes(63);
+  // DEST_DEST (87) can consume an earlier destination in the same spell
+  // (e.g. Consecration). It supplies no point on its own. Random offsets do.
+  const ground=local ? "point" : caster===target || points.includes(86) ? undefined :
+    caster ? "source" : "target";
+  for (const e of events) {
+    const kit = lookup(catalog.kits,e.kit);
+    if (!row(kit) || !id(e.kit)) { add(e,{reason:"missing kit"}); continue; }
+    const words = row(kit.authored) ? kit.authored.Flags : undefined;
+    const flags = Number(Array.isArray(words) ? words[0] : words) >>> 0;
+    const procedures=array(kit.proceduralEffects);
+    for (const [part,proc] of procedures.entries()) {
+      const channel=e.start==="Channel Start" && e.end==="Channel End" && e.target==="Target";
+      const bolt=e.start==="Cast" && e.end==="One-Shot" && e.target==="Caster";
+      const beam=(channel || bolt) &&
+        e.delay===0 && e.maxDelay===0 && (!row(e.authored) || !Object.keys(e.authored).length)
+        ? beamStyle(catalog.chainEffects,own,proc,channel,catalog.referenceDefinitions) : undefined;
+      add(e,beam ? {beam,part} : {part,reason:"procedural effect"});
+    }
+    const parts = array(kit.effects);
+    // Empty model lists are valid for sound and animation kits. The independent
+    // inventory checks unsupported kit features before accepting these events.
+    for (const [part,p] of parts.entries()) {
+      const fx = lookup(catalog.effects,p.effect);
+      const file = row(fx) && id(fx.fileDataID) ? fx.fileDataID : undefined;
+      const fail = (reason:string) => add(e, {reason,file});
+      const star=local && spell===1271357 && e.kit===265153 && p.positioner===113;
+      const joint=socket(catalog,p,e);
+      const starfall=local && spell===1294725 && e.kit===265071 && row(p.authored) && p.authored.YawVariation===1078530011;
+      const growth=patch && e.kit===245423 && p.flags===8;
+      const zone=e.start==="Area Trigger Start" && e.end==="Area Trigger End" &&
+        (positive(info.durationMs) || local && info.durationMs===-1);
+      const instant=e.end==="One-Shot" && ["Cast","Impact","Travel End"].includes(String(e.start));
+      const planted=e.target==="Area" && !!ground && (zone || instant) && (local || !positive(info.speed));
+      const timing=row(e.authored)?e.authored:undefined;
+      const fixedEnd=timing&&e.start==="Precast Start"&&e.end==="Precast End"&&
+        slot(timing.EndMinOffsetMs)&&timing.EndMinOffsetMs===timing.EndMaxOffsetMs&&
+        Object.keys(timing).every(k=>k==="EndMinOffsetMs"||k==="EndMaxOffsetMs");
+      if ((e.target==="Area" && !planted) || e.target==="Missile Destination") fail("no world destination");
+      else if (e.start==="Impact" && e.target==="Caster") fail("caster impact mirror");
+      else if (e.start==="Channel Start" && e.target!=="Caster" &&
+        events.some(a=>a.start===e.start && a.target==="Caster")) fail("channel uses caster kit");
+      else if (!planted && !["Caster","Target","Target (Not Caster)"].includes(String(e.target))) fail("unknown target");
+      else if (!slot(e.delay) || e.delay!==e.maxDelay || timing && Object.keys(timing).length && !fixedEnd ||
+          !(planted || e.end==="One-Shot" || e.end==="Aura End" && e.start==="Aura Start" ||
+            e.end==="Precast End" && e.start==="Precast Start" ||
+            e.end==="Channel End" && e.start==="Channel Start")) fail("unsupported timing");
+      else if (!(slot(p.attachment) || p.attachment===-1) || p.positioner!==0 && !star && joint===undefined || !vector(p.offset) || !vector(p.rotation)) fail("placement");
+      else if (typeof p.delay!=="number" || p.delay<0 || !Number.isFinite(p.delay) ||
+          p.flags!==0 && p.flags!==4 && !(p.flags===8 && (star || growth)) || row(p.authored) &&
+          Object.keys(p.authored).some(k=>!["StartAnimID","AnimID","EndAnimID","AnimKitID"].includes(k) && !(starfall && k==="YawVariation"))) fail("attachment options");
+      else if (!row(fx) || fx.assetFormat!=="m2" || fx.type!==0 || !file ||
+          fx.speed!==0 || !positive(fx.alpha) || fx.alpha>1 || !positive(fx.scale) || !positive(p.scale)) fail("unsupported effect");
+      else {
+        const a = row(p.animation) ? p.animation : {};
+        const animKit=row(p.authored) ? p.authored.AnimKitID : undefined;
+        const clock=id(animKit) ? attachmentClock(catalog.referenceDefinitions,animKit) : undefined;
+        if (animKit!=null && (!clock || !((starfall || instant && clock.kit===37557 && clock.clip===153) && clock.speed>0 || zone && clock.kit===29677 || e.start==="Aura Start" && e.end==="Aura End") ||
+            [a.start,a.loop,a.end].some(v=>v!=null))) { fail("unsupported attachment animation kit"); continue; }
+        if ([a.start,a.loop,a.end].some(v=>v!=null && !slot(v))) { fail("animation"); continue; }
+        // classic_spells.py has already multiplied the attachment by the effect scale.
+        const scaleRange:ScaleRange|undefined=joint!==undefined ? [p.scale,p.scale] : planted ? undefined : effectRange(flags,e.start==="Impact",p.scale,row(fx.authored)?fx.authored:undefined);
+        // SpellVisualKitModelAttach.StartDelay is seconds from the kit's
+        // queue time (Benilla spell_fx). The event delay is already in ms.
+        add(e,{part,ground:planted?ground:undefined,record:id(p.id)?p.id:undefined,multiples:!!(flags & 0x200000),attachMs:1000*p.delay,
+          yaw:starfall?Math.PI:undefined,
+          model:{kit:e.kit,fileDataID:file,attachment:planted?-1:joint??p.attachment,scale:p.scale,loop:e.end!=="One-Shot" && !growth,
+            ...(fx.alpha!==1 && {alpha:fx.alpha}), ...(clock && {clock}),
+            ...(joint!==undefined&&{positioned:true}),...(p.offset.some(Boolean)&&{offset:p.offset}), ...(p.rotation.some(Boolean)&&{rotation:p.rotation}),
+            ...(scaleRange && {scaleRange})},
+          birth:clock?.clip ?? (slot(a.start)?a.start:0),
+          hold:clock ? undefined : slot(a.loop)?a.loop:e.start==="Aura Start" || zone?158:undefined,
+          decay:clock ? undefined : slot(a.end)?a.end:159});
+      }
+    }
+  }
+  const missile = row(own) && own.hasMissile ? own : fallback;
+  if (row(missile) && missile.hasMissile) {
+    const event = { start:"Missile", target:"Caster", delay:0 };
+    if (!array(missile.missiles).length) add(event,{reason:"missing missile set"});
+    for (const [part,m] of array(missile.missiles).entries()) {
+      const fx = lookup(catalog.effects,m.effect);
+      const file = row(fx) && id(fx.fileDataID) ? fx.fileDataID : undefined;
+      if (!m.effect) add(event,{reason:"ammo display unavailable"});
+      else if (!positive(info.speed)) add(event,{reason:"instant spell",file});
+      else if (!row(fx) || !file || fx.assetFormat!=="m2" || fx.type!==0 || !positive(fx.alpha) || fx.alpha>1 ||
+          !positive(fx.scale) || !id(m.id)) add(event,{reason:"unsupported missile",file});
+      else if (m.positioner!==0 || m.motion!==0 && !(row(catalog.source) &&
+          catalog.source.buildKey===motionBuild && id(m.motion) && motions.has(m.motion)) ||
+          !(slot(m.attachment) || m.attachment===-1) || !slot(m.destination))
+        add(event,{reason:"missile motion or placement",file});
+      else {
+        const ranged=Array.isArray(info.attributes) && (info.attributes[0]&2);
+        const count=m.motion===5217 ? 4 : 1;
+        for (let i=0;i<count;i++) add(event,{part,
+          model:{kit:m.id,fileDataID:file,attachment:m.attachment,scale:fx.scale,loop:true,...(fx.alpha!==1 && {alpha:fx.alpha})},
+          destination:m.destination, motion:id(m.motion)?m.motion:undefined,
+          index:count>1?i:undefined, ranged:m.attachment===-1 ? !!ranged : undefined});
+      }
+    }
+  }
+  return {info, stages};
+}
+
+/** Pull-relative [start,end) in ms. Estimated flight clocks are explicitly
+ * marked. Positions on cast rows describe actors, not ground aim. */
+export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spells:unknown,
+  duration?:(fileDataID:number, animation?:number)=>number|undefined, options:Options={}): Visual[] {
+  if (!row(raw) || !Array.isArray(raw.events)) throw Error("Missing replay events");
+  if (!row(spells) || !row(spells.source) || spells.source.product!=="wowf" ||
+      typeof spells.source.buildKey!=="string" || !/^[a-f0-9]{32}$/.test(spells.source.buildKey))
+    throw Error("Expected a Forever spell catalog");
+  const { decision, motion } = options;
+  if (motion!=null && (!row(motion) || motion.product!=="wowf" || motion.buildKey!==spells.source.buildKey))
+    throw Error("Motion catalog must match the Forever asset build");
+  const targets:Record<string,unknown>=row(motion) && row(motion.targets) ? motion.targets : {};
+  const weapons = rangedVisuals(raw,pull,spells,options.items);
+  const actors = new Map<string,Actor>();
+  for (const {id,instance} of pull.units) actors.set(id+":"+instance,{id,instance});
+  const actor = (key:unknown,n:unknown) => id(key)
+    ? actors.get(key+":"+(!pull.players.has(key) && id(n) ? n : 1)) : undefined;
+  const lengths = new Map<string,number>(), defaults=spells.modelDurations;
+  function length(file:number, anim=0) {
+    const key = file+":"+anim;
+    const value = lengths.get(key) ?? duration?.(file,anim) ?? (!anim && lookup(defaults,file));
+    const ms = id(value) ? value : 0;
+    lengths.set(key,ms);
+    return ms;
+  }
+  const plans = new Map<string,Plan>();
+  const endOffsets=new WeakMap<{end:number},number>();
+  const casts = new Map<Actor,Pending>(), channels = new Map<Actor,Pending>();
+  const auras = new Map<string,{start:number;end:number}[]>(), flights=projectiles(pull,targets);
+  const output: Visual[] = [], rules = new WeakMap<Visual,Rule>();
+  const beams: Beam[]=[];
+  // Each periodic trigger belongs to the aura carrier. Keep instances separate
+  // and require a matching logged burst before consuming a client clock tick.
+  type Pulse={owner:Actor; since:number; until:number; period:number; last:number};
+  const pulses=new Map<string,Map<string,Pulse>>();
+  function end(map:Map<Actor,Pending>, who:Actor|undefined, t:number, spell?:unknown, confirmed=false) {
+    const prev = who && map.get(who);
+    if (!who || !prev || spell && spell!==prev.spell) return;
+    for (const v of prev.list) {
+      const stop=Math.min(pull.duration,t+(endOffsets.get(v)??0));
+      v.end = confirmed ? stop : Math.min(v.end,stop);
+    }
+    map.delete(who);
+  }
+  const events = raw.events.filter((e:unknown):e is Row & {type:string;timestamp:number} =>
+    row(e) && typeof e.timestamp==="number" && Number.isSafeInteger(e.timestamp) &&
+    e.timestamp>=pull.startTime && e.timestamp<=pull.startTime+pull.duration &&
+    (e.fight==null || e.fight===pull.id) && !e.fake && !e.isFake &&
+    (!e.tick || [1289130,1290793,1272606].includes(Number(e.abilityGameID ?? (row(e.ability) ? e.ability.guid : undefined)))) &&
+    typeof e.type==="string" && /^(begincast|cast|summon|interrupt|despawn|death|instakill|damage|heal|(apply|refresh|remove)(de)?buff|applydebuffstack|removedebuffstack)$/.test(e.type))
+    .sort((a,b)=>a.timestamp-b.timestamp);
+  // A frontal can log a targetless cast and several simultaneous hits.
+  // Match by instance and exact batch, including hits ordered before release.
+  const frontal=new Set([1322304]); // Crystal Breaker
+  const hits=new Map<string,Set<Actor>>();
+  const batch=(u:Actor,spell:number,time:number)=>[u.id,u.instance,spell,time].join(":");
+  for(const e of events){
+    if(e.type!=="damage"||e.tick||[0,7,8,10,13,14].includes(Number(e.hitType)))continue;
+    const spell=e.abilityGameID??(row(e.ability)?e.ability.guid:undefined);
+    if(!id(spell)||!frontal.has(spell))continue;
+    const from=actor(e.sourceID,e.sourceInstance),to=actor(e.targetID,e.targetInstance);
+    if(!from||!to)continue;
+    const key=batch(from,spell,e.timestamp),group=hits.get(key)??new Set<Actor>();
+    group.add(to);
+    hits.set(key,group);
+  }
+  const {rolls,attacks,impacts}=battalion(pull,events);
+  // The damage row has no visual. Its launch belongs to the spell that
+  // triggers it at the destination (SpellEffect 32).
+  const chaotic=array(targets[1291026]).some(r=>r.effect===32&&r.trigger===1294592);
+  const hyjal=hyjalGround(pull,events,spells,targets,options.height);
+  for (const e of [...events,...hyjal.triggered]) {
+    if (e.type==="summon" || e.type==="despawn" || e.tick || e.type.endsWith("stack") && !hyjal.landings.has(e)) continue;
+    const t=e.timestamp-pull.startTime;
+    const source=actor(e.sourceID,e.sourceInstance), target=actor(e.targetID,e.targetInstance);
+    if (e.type==="interrupt" || e.type==="death" || e.type==="instakill") {
+      if (e.isFeign) continue;
+      const extra=e.type==="interrupt" ? e.extraAbilityGameID ?? (row(e.extraAbility)?e.extraAbility.guid:undefined) : undefined;
+      end(casts,target,t,extra,true);
+      end(channels,target,t,extra,true);
+      if (target && e.type!=="interrupt")
+        for (const [caster,pending] of channels) if (pending.target===target) end(channels,caster,t);
+      continue;
+    }
+    const ability=e.abilityGameID ?? (row(e.ability)?e.ability.guid:undefined);
+    if (!id(ability)) continue;
+    const splash=ability===1294592&&chaotic&&attacks.has(e);
+    const spell=splash?1291026:ability;
+    const release=e.type==="cast", begin=e.type==="begincast";
+    if (begin) { end(casts,source,t); end(channels,source,t); }
+    if (release) end(casts,source,t,spell,true);
+    const weapon=source && weapons.get(source.id), key=spell+":"+(weapon ?? 0);
+    const recipe=plans.get(key) ?? plan(spells,spell,weapon,array(targets[spell]),hyjal.handles(spell),
+      spell===1258753 ? array(targets[1258772]) : undefined);
+    plans.set(key,recipe);
+    const triggerKey=(child:number)=>[source?.id,source?.instance,child].join(":");
+    if (source && target && e.type.endsWith("buff")) {
+      for (const r of array(targets[spell])) {
+        if (r.effect!==6 || !id(r.trigger) || !id(r.periodMs)) continue;
+        const index=triggerKey(r.trigger), active=pulses.get(index) ?? new Map<string,Pulse>();
+        const token=[spell,target.id,target.instance].join(":");
+        if (e.type.startsWith("remove")) {
+          // A natural expiry and its final triggered damage can be logged
+          // in either order in the same batch. Dispelled auras end immediately.
+          const previous=active.get(token);
+          if (previous && Math.abs(t-previous.until)>50) active.delete(token);
+        }
+        else if (e.type.startsWith("apply") && positive(recipe.info.durationMs))
+          active.set(token,{owner:target,since:t,until:t+recipe.info.durationMs,period:r.periodMs,last:0});
+        pulses.set(index,active);
+      }
+    }
+    if (recipe.reason) { decision?.(spell,e.type,recipe.reason,undefined,t); continue; }
+    const {info,stages}=recipe;
+    const pair = [spell,source?.id,source?.instance,target?.id,target?.instance].join(":");
+    const until = positive(info.durationMs) ? Math.min(t+info.durationMs,pull.duration) : pull.duration;
+    function play(stage:string, stop=until, flight?:FlightTime, area?:{primary?:Actor;point?:Landing},hit?:Actor) {
+      const held:(Visual|Beam)[]=[];
+      for (const rule of stages.get(stage) ?? []) {
+        const {event,model}=rule;
+        if ((event.target==="Area")!==!!area) continue;
+        // Target rows are emitted once for each logged victim below.
+        if(!hit&&!target&&stage==="Cast"&&frontal.has(spell)&&
+          (event.target==="Target"||event.target==="Target (Not Caster)")&&source&&hits.has(batch(source,spell,e.timestamp)))continue;
+        if(hit&&(event.target!=="Target"&&event.target!=="Target (Not Caster)"||!model))continue;
+        const report = (why:string) => decision?.(spell,stage,why,model?.fileDataID ?? rule.file,t);
+        if (rule.beam) {
+          if (!source || !target || source===target) { report("missing beam endpoint"); continue; }
+          const end=rule.beam.lifeMs ? Math.min(t+rule.beam.lifeMs,pull.duration) : stop;
+          const beam={...rule.beam,start:t,end,spell,
+            from:source.id+":"+source.instance,to:target.id+":"+target.instance};
+          if(!rule.beam.lifeMs) held.push(beam);
+          beams.push(beam);
+          options.trace?.(beam,{stage,kit:Number(event.kit),part:rule.part});
+          report(rule.beam.lifeMs ? "chain bolt" : "channel beam");
+          continue;
+        }
+        if (!model) { report(rule.reason!); continue; }
+        if (event.target==="Target (Not Caster)" && (!source || source===target)) continue;
+        // The caster row of an aura applies only to a witnessed self aura.
+        if (stage.startsWith("Aura") && event.target==="Caster" && source!==target) continue;
+        const owner=rule.ground==="source" || rule.ground==="point" ? source : rule.ground==="target" ? area?.primary :
+          event.target==="Caster" || stage==="Channel Start" ? source : hit??target;
+        if (!owner) { report("missing actor"); continue; }
+        const start=(flight?.start ?? area?.point?.at ?? t)+Number(event.delay)+(rule.attachMs ?? 0);
+        if (start>=pull.duration) { report("outside pull"); continue; }
+        const needsClip=!model.loop || !!rule.birth || !!model.clock;
+        const span=needsClip ? length(model.fileDataID,rule.birth) : 0;
+        if (needsClip && !span) { report("missing clip"); continue; }
+        if (model.clock) {
+          if (model.clock.startMs>=span) { report("invalid animation start"); continue; }
+          if (model.clock.flags || model.clock.speed!==1 && model.clock.kit!==37557 || model.clock.startMs)
+            report("unverified attachment animation clock "+model.clock.kit);
+        }
+        const lifetime=!model.loop && model.clock && model.clock.speed>0 ? (span-model.clock.startMs)/model.clock.speed : span;
+        const v:Visual={...owner,...model,spell:splash?ability:spell,start,end:model.loop?Math.min(stop,pull.duration):Math.min(start+lifetime,pull.duration)};
+        if(stage==="Precast Start"&&model.loop&&row(event.authored)&&slot(event.authored.EndMinOffsetMs)){
+          const offset=event.authored.EndMinOffsetMs;
+          endOffsets.set(v,offset);
+          v.end=Math.min(stop+offset,pull.duration);
+        }
+        if (rule.yaw && area?.point) {
+          const hash=Math.imul(Math.round(area.point.x*100),73856093)^Math.imul(Math.round(area.point.y*100),19349663)^Math.imul(t,83492791);
+          v.rotation=[(model.rotation?.[0]??0)+rule.yaw*hash/2147483648,model.rotation?.[1]??0,model.rotation?.[2]??0];
+        }
+        if (rule.ground && source) v.ground={source:source.id+":"+source.instance,stage,part:rule.part!,witness:t,point:area?.point};
+        if (model.attachment===-1 && rule.destination===undefined) v.plantedAt=rule.ground ? area?.point?.at ?? t : start;
+        if (rule.birth) v.animation=rule.birth;
+        if (rule.destination!==undefined) {
+          if (!target || !flight || start>=flight.end || target===source || !positive(info.speed)) {
+            report("no measured flight"); continue;
+          }
+          // A bounce leaves the exact socket where the previous leg landed.
+          if(flight.from){
+            v.id=flight.from.id;
+            v.instance=flight.from.instance;
+            v.attachment=rule.destination;
+          }
+          v.missile={...target,attachment:rule.destination,speed:info.speed};
+          if (flight.estimated) v.missile.estimated=flight.estimated;
+          if (rule.motion) v.missile.motion=rule.motion;
+          if (rule.index!==undefined) v.missile.index=rule.index;
+          if (rule.ranged!==undefined) v.missile.ranged=rule.ranged;
+          // A projectile can author its trail only in the InFlight clip.
+          if (length(model.fileDataID,144)) v.animation=144;
+          v.end=flight.end;
+        } else if (model.loop) held.push(v);
+        rules.set(v,rule);
+        output.push(v);
+        report("scheduled");
+      }
+      return held;
+    }
+    const missile=stages.has("Missile") && positive(info.speed);
+    function groundAt(primary?:Actor,point?:Landing) {
+      for (const stage of ["Cast","Impact","Travel End","Area Trigger Start"]) {
+        if (e.type==="ground" && e.groundStages && !e.groundStages.includes(stage)) continue;
+        if (!stages.has(stage)) continue;
+        play(stage,point?.until ?? until,undefined,{primary,point});
+      }
+    }
+    for (const point of hyjal.landings.get(e) ?? []) groundAt(undefined,point);
+    if (e.type==="ground" || e.type.endsWith("stack")) continue;
+    if (begin) {
+      const list=play("Precast Start",positive(info.castMs)?Math.min(t+info.castMs,pull.duration):t);
+      if (source && list.length) casts.set(source,{spell,list});
+    } else if (release) {
+      if (!hyjal.handles(spell)) groundAt(target);
+      play("Cast");
+      if(!target&&source&&frontal.has(spell))
+        for(const hit of hits.get(batch(source,spell,e.timestamp))??[])play("Cast",until,undefined,undefined,hit);
+      for (const stage of ["Area Trigger Start","Travel Start","Travel End"])
+        if (stages.has(stage) && !(missile && stage==="Travel End")) play(stage);
+      if (info.channel && source) {
+        end(channels,source,t);
+        const list=play("Channel Start");
+        if (list.length) channels.set(source,{spell,list,target});
+      }
+      if (stages.has("Missile")) {
+        if (!source || source===target) decision?.(spell,"Missile","no unit destination",undefined,t);
+        else if (!positive(info.speed)) decision?.(spell,"Missile","instant spell",undefined,t);
+        else flights.add({kind:"cast",spell,source,target,speed:info.speed,t,
+          emit:flight=>play("Missile",flight.end,flight)});
+      }
+    } else {
+      if (!hyjal.handles(spell) && source && e.type==="damage" && pulses.has(triggerKey(spell))) {
+        const matches=[...pulses.get(triggerKey(spell))!.values()].filter(p=>{
+          const age=t-p.since, tick=Math.round(age/p.period);
+          // Server batches split one pulse over multiple rows. Never synthesize
+          // unobserved ticks or pick a carrier when two clocks coincide.
+          return tick>0 && t<=p.until+50 && Math.abs(age-tick*p.period)<=50;
+        });
+        if (matches.length===1) {
+          const p=matches[0], tick=Math.round((t-p.since)/p.period);
+          if (tick>p.last) { p.last=tick; groundAt(p.owner); }
+        }
+      }
+      const aura = e.type.endsWith("buff"), remove=e.type.startsWith("remove");
+      if (!remove && target) {
+        // Misses fly too, but never activate a successful impact kit.
+        const missed = e.type==="damage" && [0,7,8,10,13,14].includes(Number(e.hitType));
+        if (missile && source && source!==target && positive(info.speed)) {
+          flights.add({kind:aura?"aura":"result",spell,source,target,speed:info.speed,t,emit:flight=>{
+            if(splash)play("Cast",flight.end,flight);
+            play("Missile",flight.end,flight);
+            play("Travel End");
+            if (aura) play("Impact");
+          }});
+        }
+        // Upheaval's parent cast (1302987) has no target. Each primary
+        // hit is the only witness for the child spell's Target/Cast kit.
+        // Splash bystanders (1305105) must never grow a second spike.
+        if (!missed && e.type==="damage" && spell===1302989 && pull.map===3052)
+          play("Cast",until,undefined,undefined,target);
+        if (!missed && !aura) play("Impact");
+      }
+      if (!aura || !target) continue;
+      const auraKey=pair+":"+e.type.endsWith("debuff");
+      const prev=auras.get(auraKey);
+      if (remove) {
+        for (const v of prev ?? []) v.end=t;
+        auras.delete(auraKey);
+        play("Aura End");
+        if (info.channel && source && channels.get(source)?.target===target) end(channels,source,t,spell);
+      } else if (prev && (e.type.startsWith("refresh") || prev[0].start===t)) {
+        for (const v of prev) v.end=until;
+      } else {
+        for (const v of prev ?? []) v.end=Math.min(v.end,t);
+        const list=play("Aura Start");
+        if (list.length) auras.set(auraKey,list);
+      }
+    }
+  }
+  flights.resolve((spell,reason)=>decision?.(spell,"Missile",reason));
+  for (const beam of beams) if (beam.end>beam.start) options.beams?.push(beam);
+  // One state kit per owner even if the aura is held by multiple sources.
+  const last = new Map<string,Visual>();
+  const slots = new Map<string,Visual>(), replaced = new WeakSet<Visual>();
+  const unique = output.sort((a,b)=>a.start-b.start).filter(v=>{
+    if (v.end<=v.start) return false;
+    const {record,multiples}=rules.get(v)!;
+    if (multiples) return true;
+    const key=[v.id,v.instance,v.spell,v.kit,record,v.fileDataID,v.attachment,v.scale,v.loop,v.missile?.id,v.missile?.instance,v.missile?.index,v.ground?.source,v.ground?.stage,v.ground?.part,v.ground?.point?.x,v.ground?.point?.y].join(":");
+    const prior=last.get(key);
+    if (prior && !replaced.has(prior) && (prior.start===v.start || (v.loop && !v.missile && v.plantedAt===undefined && prior.end>v.start))) {
+      prior.end=Math.max(prior.end,v.end);
+      return false;
+    }
+    // Benilla's replace_same_slot keys on the kit attachment row. Spells
+    // and casters can share that row. Different rows can share an M2.
+    // Cut emission here and let particles already born finish naturally.
+    if (record && v.plantedAt===undefined && !v.missile) {
+      const slotKey=[v.id,v.instance,record,v.attachment].join(":");
+      const active=slots.get(slotKey);
+      if (active && active.end>v.start) {
+        active.end=v.start;
+        replaced.add(active);
+      }
+      slots.set(slotKey,v);
+    }
+    last.set(key,v);
+    return true;
+  });
+  // Benilla's persistent state starts on Stand, hands over to Hold when
+  // authored, then plays Decay once on release. Nothing wraps a one-shot.
+  const result:Visual[]=[];
+  for (const v of unique) {
+    if (v.end<=v.start) continue;
+    const rule=rules.get(v)!;
+    function append(part:Visual) {
+      options.trace?.(part,{stage:String(rule.event.start),kit:v.kit,part:rule.part});
+      result.push(part);
+    }
+    append(v);
+    if (!v.loop || v.missile) continue;
+    const {fileDataID:file,end}=v;
+    for (const clip of [rule.hold,rule.decay]) {
+      if (clip!==undefined && clip!==158 && clip!==159 && !length(file,clip))
+        decision?.(v.spell,String(rule.event.start),"missing requested clip "+clip,file,v.start);
+    }
+    if (rule.hold!==undefined && rule.hold!==rule.birth && length(file,rule.hold)) {
+      const span=length(file,rule.birth);
+      if (span && v.start+span<end) {
+        v.end=v.start+span;
+        append({...v,start:v.end,end,animation:rule.hold});
+      }
+    }
+    if (!replaced.has(v) && rule.decay!==undefined && end<pull.duration) {
+      const span=length(file,rule.decay);
+      if (span) append({...v,start:end,end:Math.min(end+span,pull.duration),loop:false,animation:rule.decay});
+    }
+  }
+  if(impacts.length){
+    // Aegis 1291148 pulses every two seconds. 1291151 has a delayed
+    // area kit and triggers damage spell 1291152 on arrival. Use that
+    // delay, not distance/speed, to reconstruct the missing launch.
+    const orb=plan(spells,1291151);
+    const ref=array(orb.info.visuals).find(v=>v.difficulty===0);
+    const visual=lookup(spells.visuals,ref?.id);
+    const landing=row(visual)&&array(visual.events).find(e=>e.target==="Area"&&e.kit===262908);
+    const linked=array(targets[1291151]).some(r=>r.effect===32&&r.trigger===1291152);
+    if(linked&&landing&&id(landing.delay)&&landing.delay===landing.maxDelay){
+      // The area row uses equal start and end offsets. Play its one-shot
+      // kit at the observed time without applying the delay a second time.
+      const burst=plan({...spells,visuals:{[Number(ref?.id)]:{events:[
+        {...landing,start:"Impact",end:"One-Shot",delay:0,maxDelay:0,authored:{}}
+      ]}}},1291151,undefined,[],true);
+      for(const {at,x,y,caster} of impacts){
+        const start=at-landing.delay;
+        for(const rule of [...orb.stages.get("Missile")??[],...orb.stages.get("Cast")??[],
+            ...burst.stages.get("Impact")??[]]){
+          const model=rule.model;
+          if(!model)continue;
+          const stage=String(rule.event.start),begin=stage==="Impact"?at:start;
+          if(begin<0||begin>=pull.duration)continue;
+          const end=stage==="Missile"?at:Math.min(pull.duration,begin+length(model.fileDataID));
+          if(end<=begin)continue;
+          const v:Visual={...model,...caster,spell:1291152,start:begin,end};
+          if(stage==="Missile"){
+            v.orb={x,y,shadow:model.kit===30206,estimated:true};
+            if(model.kit===28630)v.clock={kit:36692,clip:0,startMs:100,speed:.05,flags:2};
+          }else if(stage==="Impact"){
+            v.plantedAt=at;
+            v.ground={source:caster.id+":"+caster.instance,stage,part:rule.part!,witness:at,
+              point:{at,x,y,estimated:true,method:"Prismatic Aegis hit cluster"}};
+          }
+          options.trace?.(v,{stage,kit:v.kit,part:rule.part});
+          result.push(v);
+        }
+      }
+    }
+  }
+  if(rolls.length){
+    // Continue the actual Boulder_Missile model from Basaltus's hand.
+    // The summon has no actor coordinates. Its companion area trigger
+    // provides the moving dirt and smoke, independent of player impacts.
+    const precast=plan(spells,1291080).stages.get("Precast Start")??[];
+    const debris=plan(spells,1291087,undefined,array(targets[1291087]),true).stages.get("Area Trigger Start")??[];
+    for(const {start,end,caster,roll} of rolls){
+      for(const rule of [...precast,...debris]){
+        const dust=rule.event.target==="Area",model=rule.model;
+        if(!model||!dust&&model.attachment!==22)continue;
+        const v:Visual={...model,...caster,spell:1291080,start,end,attachment:-1,loop:true,roll:{...roll,dust}};
+        if(!dust)v.animation=0;
+        options.trace?.(v,{stage:dust?"Rolling debris":"Rolling summon",kit:v.kit,part:rule.part});
+        result.push(v);
+      }
+    }
+  }
+  // A Freezing Arrow leaves a trap, even when nobody steps on it.
+  // WCL records the damage trigger much later, so use the located
+  // missile landing and the client's 60-second trap lifetime.
+  if(pull.map===2981&&pull.units.some(u=>u.entry===250074)){
+    const trap=plan(spells,1288851).stages.get("Aura Start")?.find(r=>r.model?.kit===264774);
+    const duration=plan(spells,1288852).info.durationMs;
+    if(trap?.model&&positive(duration)){
+      const model=trap.model;
+      for(const hit of result.filter(v=>v.kit===264748&&v.spell===1288847&&v.ground?.point)){
+        const start=hit.start,end=Math.min(start+duration,pull.duration);
+        const point={...hit.ground!.point!,at:start,until:end,method:"Freezing Arrow landing",estimated:true};
+        const hold=start+length(model.fileDataID);
+        for(const [a,b,animation] of [[start,Math.min(end,hold),0],[hold,end,158],[end,Math.min(end+length(model.fileDataID,159),pull.duration),159]]){
+          if(b<=a)continue;
+          const v:Visual={...model,id:hit.id,instance:hit.instance,spell:1288851,start:a,end:b,animation,
+            attachment:-1,plantedAt:start,ground:{...hit.ground!,point}};
+          options.trace?.(v,{stage:"Aura Start",kit:model.kit,part:trap.part});
+          result.push(v);
+        }
+      }
+    }
+  }
+  barrowEffects(pull,events,spells,result,length,options.trace);
+  return result.sort((a,b)=>a.start-b.start);
+}
