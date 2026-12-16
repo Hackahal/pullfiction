@@ -2,7 +2,7 @@
 // encounter boundaries, appearance lookups and Forever zone corrections.
 import {reportData} from "./library-report-data.ts";
 import {BrowserLogs,browserQuery} from "./wcl/wcl-browser.ts";
-import {WclSession} from "./wcl/wcl-auth.ts";
+import {WclSession,WclSignInRequired} from "./wcl/wcl-auth.ts";
 import {registeredCallback} from "./wcl/production-callback.ts";
 import {raidForZone,resolveFightZone,reportRaids} from "./wcl/raids.mjs";
 import {fullRunFight} from "./wcl/wcl-report.mjs";
@@ -109,7 +109,7 @@ async function authorize(auth,signal){
   }
 }
 
-export function warcraft(clientId){
+export function warcraft(clientId,onExpired){
   let connection;
   function disconnect(){
     connection?.controller.abort();
@@ -121,7 +121,7 @@ export function warcraft(clientId){
     return connection;
   }
   return {
-    async connect(){
+    async connect(restore=false){
       disconnect();
       if(!clientId)throw Error("Configure the local Warcraft Logs client before signing in.");
       const controller=new AbortController();
@@ -131,13 +131,26 @@ export function warcraft(clientId){
         setItem:(key,value)=>pending.set(key,value),
         removeItem:key=>pending.delete(key),
       });
-      const query=browserQuery(auth),logs=new BrowserLogs(query);
+      const request=browserQuery(auth);
+      const query=async (...args)=>{
+        try{return await request(...args);}
+        catch(error){
+          if(error instanceof WclSignInRequired&&connection===session&&session.ready)onExpired?.();
+          throw error;
+        }
+      };
+      const logs=new BrowserLogs(query);
       const session=connection={auth,logs,query,controller,signal:controller.signal,ready:false};
       session.feeds=new Map();
       session.boards=new Map();
       session.bosses=new Map();
       try{
-        await authorize(auth,controller.signal);
+        if(restore){
+          if(!await auth.restore(controller.signal)){
+            if(connection===session)disconnect();
+            return;
+          }
+        }else await authorize(auth,controller.signal);
         const account=await logs.account(version,controller.signal);
         controller.signal.throwIfAborted();
         session.ready=true;

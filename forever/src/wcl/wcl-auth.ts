@@ -1,7 +1,8 @@
 import * as oauth from "oauth4webapi";
 
 // WCL documents PKCE for browser clients at https://www.warcraftlogs.com/api/docs.
-// Only a public client ID belongs in the static application. Tokens stay in memory.
+// Only a public client ID belongs in the static application. The hosted
+// app exchanges the grant via a Worker so JS never sees the refresh token.
 const server: oauth.AuthorizationServer = {
   issuer: "https://www.warcraftlogs.com",
   authorization_endpoint: "https://www.warcraftlogs.com/oauth/authorize",
@@ -10,7 +11,49 @@ const server: oauth.AuthorizationServer = {
 const PENDING_KEY = "pullfiction.wcl.authorization.v1";
 const MAX_PENDING_AGE = 10 * 60 * 1000;
 type StoragePort = Pick<Storage, "getItem" | "setItem" | "removeItem">;
-export type WclAuthConfig = { clientId: string; redirectUri: string };
+export type WclAuthConfig = { clientId: string; redirectUri: string; hosted?: boolean };
+export const hostedWcl = typeof location !== "undefined" && location.origin === "https://forever.pullfiction.com";
+export const sessionHint = "pullfiction.wcl.version";
+
+// This marker only avoids calling the Worker for anonymous visitors and
+// signals account changes to other tabs. It cannot authorize a request.
+export function hasSavedSession() {
+  if (!hostedWcl) return false;
+  try { return !!localStorage.getItem(sessionHint); } catch { return true; }
+}
+function remember(version?: string) {
+  try {
+    if (version) localStorage.setItem(sessionHint, version);
+    else localStorage.removeItem(sessionHint);
+  } catch { /* Cookie access may still work. */ }
+}
+
+function sessionRequest(request: typeof fetch, body: BodyInit, signal?: AbortSignal) {
+  const run = async () => {
+    signal?.throwIfAborted();
+    const response = await request("/api/wcl/session", {
+      method:"POST", credentials:"same-origin", mode:"same-origin", redirect:"error",
+      cache:"no-store", referrerPolicy:"origin", body,
+      headers:{"X-Pull-Fiction":"session", "Content-Type":"application/x-www-form-urlencoded"},
+      signal: signal ?? AbortSignal.timeout(30000),
+    });
+    if (response.status === 401) {
+      remember();
+      throw new WclSignInRequired();
+    }
+    if (response.status === 409) throw new WclSignInRequired();
+    if (!response.ok) throw Error("Couldn’t reach the Warcraft Logs sign-in service. Try again.");
+    return response;
+  };
+  // Serialize cookie updates across tabs, including rotating refresh grants.
+  return globalThis.navigator?.locks?.request("pullfiction.wcl.session", run) ?? run();
+}
+
+export async function forgetSession() {
+  if (!hostedWcl) return;
+  await sessionRequest(fetch, new URLSearchParams({grant_type:"logout"}));
+  remember();
+}
 type Pending = {
   clientId: string;
   redirectUri: string;
@@ -37,6 +80,7 @@ export class WclSession {
   private expires = 0;
   private epoch = 0;
   private refreshing: Promise<string> | null = null;
+  private readonly hosted: boolean;
   constructor(
     config: WclAuthConfig,
     storage: StoragePort,
@@ -44,6 +88,7 @@ export class WclSession {
     now = Date.now,
   ) {
     this.storage = storage;
+    this.hosted = config.hosted ?? hostedWcl;
     this.request = request;
     this.now = now;
     if (!/^[A-Za-z0-9_-]{1,160}$/.test(config.clientId))
@@ -162,40 +207,68 @@ export class WclSession {
       signal: signal
         ? AbortSignal.any([signal, AbortSignal.timeout(45000)])
         : AbortSignal.timeout(45000),
-      [oauth.customFetch]: (url, options) =>
-        this.request.call(globalThis, url, {
+      [oauth.customFetch]: (url, options) => {
+        if (this.hosted) return sessionRequest(this.request, options.body!, options.signal ?? undefined);
+        return this.request.call(globalThis, url, {
           ...options,
           credentials: "omit",
           cache: "no-store",
           referrerPolicy: "no-referrer",
-        }),
+        });
+      },
     };
   }
 
   private accept(tokens: oauth.TokenEndpointResponse) {
     if (tokens.token_type.toLowerCase() !== "bearer" || !tokens.expires_in)
       throw new Error("Warcraft Logs returned an unsupported access token.");
+    if (this.hosted) {
+      if (typeof tokens.session_version !== "string") throw new WclSignInRequired();
+      remember(tokens.session_version);
+    }
     this.tokens = tokens;
     this.expires = this.now() + tokens.expires_in * 1000;
   }
 
-  async accessToken(signal?: AbortSignal): Promise<string> {
+  async restore(signal?: AbortSignal) {
+    if (!this.hosted) return false;
+    const epoch = this.epoch;
+    try {
+      const response = await sessionRequest(this.request, new URLSearchParams({grant_type:"resume"}),
+        signal && AbortSignal.any([signal, AbortSignal.timeout(30000)]));
+      const tokens = await oauth.processRefreshTokenResponse(server, this.client, response);
+      signal?.throwIfAborted();
+      if (epoch !== this.epoch) throw new WclSignInRequired();
+      this.accept(tokens);
+      return true;
+    } catch (error) {
+      if (error instanceof WclSignInRequired) return false;
+      throw error;
+    }
+  }
+
+  async accessToken(signal?: AbortSignal, rejected?: string): Promise<string> {
     signal?.throwIfAborted();
-    if (this.tokens && this.now() < this.expires - 30000)
+    if (this.tokens && this.tokens.access_token !== rejected && this.now() < this.expires - 30000)
       return this.tokens.access_token;
     if (this.refreshing) return this.waitForToken(this.refreshing, signal);
-    if (!this.tokens?.refresh_token) throw new WclSignInRequired();
+    if (!this.tokens || (!this.hosted && !this.tokens.refresh_token)) throw new WclSignInRequired();
     const refresh = this.tokens.refresh_token;
+    const version = this.tokens.session_version;
     const epoch = this.epoch;
     const operation: Promise<string> = (async () => {
       try {
-        const response = await oauth.refreshTokenGrantRequest(
-          server,
-          this.client,
-          oauth.None(),
-          refresh,
-          this.options(),
-        );
+        const response = this.hosted
+          ? await sessionRequest(this.request, new URLSearchParams({
+              grant_type:"resume", version:String(version), ...(rejected ? {rejected} : {}),
+            }))
+          : await oauth.refreshTokenGrantRequest(
+              server,
+              this.client,
+              oauth.None(),
+              refresh!,
+              this.options(),
+            );
         const tokens = await oauth.processRefreshTokenResponse(
           server,
           this.client,
@@ -208,7 +281,7 @@ export class WclSession {
         });
         return tokens.access_token;
       } catch (error) {
-        if (epoch === this.epoch) this.tokens = null;
+        if (epoch === this.epoch && (!this.hosted || error instanceof WclSignInRequired)) this.tokens = null;
         throw error;
       }
     })().finally(() => {
