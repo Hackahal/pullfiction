@@ -8,6 +8,7 @@ import {layerLinkStyle} from "./layer-link-style.ts";
 import {studioStyle} from "./studio-style.ts";
 import {graphStyle} from "./graph-style.ts";
 import {characterStyle} from "./character-style.ts";
+import {damageNumberStyle} from "./damage-number-style.ts";
 export const hudStyle=`
 body.replay-ui>header,body.replay-ui>footer,body.replay-ui>#hint{display:none}
 body.replay-ui>#stats{top:105px;bottom:auto;right:315px;pointer-events:none;z-index:91}
@@ -781,9 +782,9 @@ body.replay-ui>#stats.moveHead{pointer-events:auto}
 #hud .plateLayer{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:2}
 #hud.overhead:not(.presenting) .plateLayer{display:none}
 #hud.presenting .plateLayer{z-index:8}
-#hud .settings :is(.enemyPlates,.friendlyPlates):before{content:"";width:8px;height:8px;border:1px solid #728190;box-sizing:border-box}
-#hud .settings :is(.enemyPlates,.friendlyPlates)[aria-pressed=true]:before{background:var(--a);border-color:var(--a)}
-#hud .settings :is(.enemyPlates,.friendlyPlates) span{color:var(--dim);font-weight:500}
+#hud .settings :is(.enemyPlates,.friendlyPlates,.toggleNumbers):before{content:"";width:8px;height:8px;border:1px solid #728190;box-sizing:border-box}
+#hud .settings :is(.enemyPlates,.friendlyPlates,.toggleNumbers)[aria-pressed=true]:before{background:var(--a);border-color:var(--a)}
+#hud .settings :is(.enemyPlates,.friendlyPlates,.toggleNumbers) span{color:var(--dim);font-weight:500}
 #hud .actorPlate{position:absolute;left:0;top:0;display:flex;flex-direction:column;justify-content:flex-end;color:#fff;text-align:left;font:600 13px/1 "Segoe UI",sans-serif;font-variant-numeric:tabular-nums;text-shadow:0 1px 2px #000,0 0 3px #000,0 0 5px #03060a;isolation:isolate;--rail-h:4px}
 #hud .actorPlate .leader{position:absolute;z-index:-1;top:100%;left:50%;width:1px;height:1px;transform-origin:left center;background:white;opacity:.34}
 #hud .plateHP,#hud .plateCast{box-sizing:border-box;position:relative;display:flex;align-items:center;gap:4px;flex-shrink:0;height:26px;padding:0 0 6px}
@@ -2342,6 +2343,7 @@ ${combatLogStyle}
 ${timelineStyle}
 ${layerLinkStyle}
 ${studioStyle}
+${damageNumberStyle}
 #hud .mapTools{padding:4px;gap:3px;background:#090f17dc;box-shadow:0 6px 22px #0005}
 #hud .mapTools>i{height:16px;width:1px;background:#ffffff25;margin:0 3px}
 #hud .mapTools button{padding:0 7px;min-width:30px}
