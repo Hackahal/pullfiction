@@ -106,7 +106,7 @@ function splits(body:HTMLElement,ctx:PanelContext):Panel{
 }
 
 export function analysisPanels(root:HTMLElement,ctx:PanelContext,signal:AbortSignal,
-  forms:Parameters<typeof channelMenu>[2],markers:Channel[],review:ReviewMoment){
+  forms:Parameters<typeof channelMenu>[2],markers:Channel[],review:ReviewMoment,mountNumbers:(body:HTMLElement)=>Panel){
   const launch=root.querySelector<HTMLButtonElement>(".toolbox")!,menu=node("div","toolMenu smoke");
   const clock=root.querySelector<HTMLButtonElement>(".runClock")!;
   clock.setAttribute("aria-label","Open run splits from report clock");
@@ -147,6 +147,7 @@ export function analysisPanels(root:HTMLElement,ctx:PanelContext,signal:AbortSig
       el.classList.add("playerStrip");
       menu.append(item);
     }
+    if(key==="numbers")menu.append(item);
     const entry:Entry={el,toggle};
     entries.set(key,entry);
     let version=0;
@@ -200,6 +201,7 @@ export function analysisPanels(root:HTMLElement,ctx:PanelContext,signal:AbortSig
   graphGlyph.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="'+graphPath+'"/></svg>';
   launchGraph.append(graphGlyph,node("span","","Combat graph"),node("span","push"),node("span","","＋"));
   launchGraph.setAttribute("aria-label","Combat graph");menu.append(launchGraph);
+  add("numbers","Damage numbers","M10 3 6 21M18 3l-4 18M4 9h17M3 15h17",{local:mountNumbers});
   const sheets:{entry:Entry;state:SheetSettings}[]=[];
   const sheetPath="M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2Z";
   function registerSheet(state:SheetSettings){
@@ -296,6 +298,7 @@ export function analysisPanels(root:HTMLElement,ctx:PanelContext,signal:AbortSig
       }
       requestedDeath={id,t};void deaths.toggle(true);
     },
+    recapOpen:()=>!deaths.el.hidden,
     closeDeath(){if(!deaths.el.hidden)deaths.toggle(false);},
     rankings(id:number){
     if(ranks.view?.pinPlayer){

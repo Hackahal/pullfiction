@@ -12,6 +12,7 @@ import {analysisPanels} from "./hud-panels.ts";
 import {bookmarks} from "./hud-bookmarks.ts";
 import {resolveView,subjectRef,type Orbit,type Overhead,type Viewpoint} from "./bookmarks.ts";
 import {nameplates} from "./hud-plates.ts";
+import {damageNumbers} from "./hud-damage-numbers.ts";
 import {unitLocator} from "./hud-locator.ts";
 import {unitKeys} from "./hud-hostiles.ts";
 import {translatedOrbit} from "./unit-locator.ts";
@@ -105,6 +106,7 @@ export function replayHud(canvas:HTMLCanvasElement,data:Scene,stats:HudData,raid
       <label>Lighting <select aria-label="Lighting"></select></label>
       <button class="enemyPlates">Enemy nameplates <span class="push"></span>V</button>
       <button class="friendlyPlates">Friendly names <span class="push"></span>Shift + V</button>
+      <button class="toggleNumbers" title="Configure in Tools → Damage numbers">Damage numbers</button>
       <button class="perf">Frame timings</button>
       <button class="inspectVisibility" hidden title="Freeze the raid camera and inspect the scene from another angle">Inspect visibility</button>
       <button class="layout">Reset layout</button>
@@ -344,6 +346,7 @@ export function replayHud(canvas:HTMLCanvasElement,data:Scene,stats:HudData,raid
       loop:span=>{if(span)playback.cancel();ops.setLoop(span);},
       live:()=>{mode(false);plan.previewOverlay(true);if(!playing)ops.toggle();}}});
   const point=new Vector3();
+  const numbers=damageNumbers(root,stats,signal,review.records,redrawFrames,()=>selected,plates);
   const extra=analysisPanels(root,{stats,raid,scene:data,review,colors,inspectModel:ops.inspectModel,time:()=>t,range:()=>span,
     follow(id){
       // Frame the player only on explicit Replay. Keep the current viewing
@@ -366,7 +369,7 @@ export function replayHud(canvas:HTMLCanvasElement,data:Scene,stats:HudData,raid
       if(Math.abs(point.z)>1||Math.abs(point.x)>1||Math.abs(point.y)>1)return;
       return {x:(1+point.x)*innerWidth/2,y:(1-point.y)*innerHeight/2};
     },
-    setRange:track.setRange,selected:()=>selected,select,seek:ops.seek,change:ops.change,positionAt:ops.positionAt},signal,forms,markers?.tracks??[],momentActions);
+    setRange:track.setRange,selected:()=>selected,select,seek:ops.seek,change:ops.change,positionAt:ops.positionAt},signal,forms,markers?.tracks??[],momentActions,numbers.mount);
   syncPins=extra.phases;
   const subjects=subjectFrames(root,data,stats,colors,{
     clock:paintUnits.clock,select:targetUnit,
@@ -723,7 +726,10 @@ export function replayHud(canvas:HTMLCanvasElement,data:Scene,stats:HudData,raid
       locator.draw(frame,expanded?tactical.camera:camera,t,tracked,expanded,on);
       markers?.project(t,expanded?tactical.camera:camera);
       plan.update(t,expanded?tactical.camera:camera);
-      if(!expanded)plates.draw(rows,camera,t,selected,other,paintUnits.clock,on,pulse);
+      if(!expanded){
+        const placed=plates.draw(rows,camera,t,selected,other,paintUnits.clock,on,pulse);
+        numbers.draw(t,placed,extra.recapOpen());
+      }
       if(!on&&!pulse.full)return;
       if(pulse.log)review.updateLog(t);
       if(!group.hidden){

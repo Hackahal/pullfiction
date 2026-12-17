@@ -14,7 +14,7 @@ import type {Unit} from "./log.ts";
 import type {prepareFrame} from "./frame.ts";
 
 type Rows=ReturnType<ReturnType<typeof prepareFrame>>;
-type Point={id:number;x:number;y:number;footX:number;footY:number;hot:number;dead:boolean;cast?:Cast;mark:number;auras:Aura[];plain:boolean;opacity?:number};
+type Point={id:number;x:number;y:number;footX:number;footY:number;hot:number;dead:boolean;boss:boolean;cast?:Cast;mark:number;auras:Aura[];plain:boolean;opacity?:number};
 
 function makePlate(){
   const el=node("div","actorPlate"),link=node("i","leader"),name=node("b"),hp=node("div","plateHP"),fill=node("i");
@@ -206,7 +206,7 @@ export function nameplates(root:HTMLElement,canvas:HTMLCanvasElement,stats:HudDa
         labelY=top-3;
       }
       const mark=guide?0:targets?.icon(id,t)??0;
-      const p:Point={id,x,y,footX,footY,hot,dead,mark,auras:[],plain,opacity:pose.opacity};
+      const p:Point={id,x,y,footX,footY,hot,dead,boss,mark,auras:[],plain,opacity:pose.opacity};
       seen.set(id,p);
       const show=!!guide||(friendly?enabled.friendly||!plain:enabled.enemy);
       if(!show&&!mark)continue;
@@ -340,5 +340,5 @@ export function nameplates(root:HTMLElement,canvas:HTMLCanvasElement,stats:HudDa
     if(hover&&!seen.has(hover))pointer(0);
     return placed;
   }
-  return {draw,pick,marked:()=>highlight,obstacles:()=>obstacles};
+  return {draw,pick,points:seen,marked:()=>highlight,obstacles:()=>obstacles};
 }
