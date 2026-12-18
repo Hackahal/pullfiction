@@ -815,11 +815,11 @@ function mount(data:Scene,files:Assets,loaded:LoadedWorld,renderer:T.WebGLRender
     inspectModel:inspectModel(renderer,data,read,textures,!!remote),
     fallDuration:(unit,time)=>game.cast.fallDuration(unit,time),
     nameSeats:seats,
-    // A burst of HUD layout callbacks can request the same scene several
-    // times before the first tick. During playback the pending tick already
-    // renders the latest HUD state. Paused edits still repaint immediately.
-    redraw:()=>{if(!playing)draw();},
-    reproject:projectionOnly?()=>{if(!playing&&!journey&&!inspecting?.())draw(undefined,true,true);}:undefined,
+    // Restoring HUD preferences can request a repaint before replayHud
+    // returns. resize() draws the first frame with the installed HUD.
+    // During playback the pending tick already renders the latest state.
+    redraw:()=>{if(hud&&!playing)draw();},
+    reproject:projectionOnly?()=>{if(hud&&!playing&&!journey&&!inspecting?.())draw(undefined,true,true);}:undefined,
     seek:seekTo, change:hooks.change, toggle:resume,positionAt:frameAt.positionAt,displayAt:frameAt.displayAt,heights,
     initialView:hooks.initialView,setLoop:span=>{loop=span;if(span)reviewEnd=Infinity;},
     ...stage,

@@ -29,6 +29,8 @@ async function run(){
     const base="/run/"+run+"/";
     const [raid,scene,hud,arena]=await Promise.all([json(base+"raid.json"),json(base+"chapter/"+fight),json(base+"hud/"+fight),json("/arena/"+id)]);
     if(!raid.chapters.length||!scene.units.length||!hud.actors.length||arena.encounter!==id)throw Error("Invalid chapter "+id);
+    // A single pull only seeks. Use the two Anara attempts for real HUD remounts.
+    if(id===3341)sessionStorage.setItem("runUrl","/?run="+run+"&fight="+raid.chapters[0].id);
   }
   await send({showcases:22});
   const body=new Uint8Array(await (await fetch("${session}/fixture")).arrayBuffer());
@@ -57,6 +59,38 @@ const watch=`
 const done=message=>fetch("${session}",{method:"POST",body:JSON.stringify(message)});
 window.addEventListener("error",e=>done({error:e.message}));
 window.addEventListener("unhandledrejection",e=>done({error:String(e.reason)}));
+const button=name=>document.querySelector("#hud ."+name);
+function checkPlan(map){
+  if(button("plan").getAttribute("aria-pressed")!=="true"||
+     button("studioMap").getAttribute("aria-pressed")!==String(map)||
+     document.querySelector("#hud").classList.contains("overhead")!==map)
+    throw Error("Expected Plan in "+(map?"2D":"3D"));
+}
+async function switchChapter(id,map){
+  const old=button("plan");
+  const control=document.getElementById(id);
+  if(control.disabled)throw Error(id+" unavailable");
+  control.click();
+  while(old.isConnected||!button("plan")){
+    const failed=document.querySelector("#status.failed");
+    if(failed)throw Error(failed.textContent);
+    await new Promise(r=>setTimeout(r,50));
+  }
+  await new Promise(requestAnimationFrame);
+  checkPlan(map);
+}
+async function transitions(){
+  button("plan").click();
+  button("studioMap").click();
+  checkPlan(true);
+  await switchChapter("next",true);
+  button("studioMap").click();
+  checkPlan(false);
+  await switchChapter("prev",false);
+  button("review").click();
+  if(button("review").getAttribute("aria-pressed")!=="true")throw Error("Review unavailable");
+  await done({complete:true});
+}
 const poll=setInterval(()=>{
   if(document.querySelector("main .launch .reel")&&sessionStorage.getItem("editorUrl")){
     clearInterval(poll);
@@ -69,8 +103,12 @@ const poll=setInterval(()=>{
   if(failed){clearInterval(poll);done({error:failed.textContent});}
   if(document.querySelector("#hud .miniMap")&&!document.body.classList.contains("starting")){
     clearInterval(poll);
-    if(sessionStorage.getItem("reloaded"))done({complete:true});
-    else{
+    const run=sessionStorage.getItem("runUrl");
+    if(!run)transitions().catch(e=>done({error:e.message}));
+    else if(sessionStorage.getItem("reloaded")){
+      sessionStorage.removeItem("runUrl");
+      done({reloaded:true}).then(()=>location.replace(run));
+    }else{
       sessionStorage.setItem("reloaded","1");
       done({first:true}).then(()=>location.reload());
     }
@@ -113,5 +151,5 @@ const server=createServer(async(req,res)=>{
 server.listen(port,"127.0.0.1",()=>{
   const chrome=process.env.CHROME??(process.platform==="win32"?"C:/Program Files/Google/Chrome/Application/chrome.exe":"google-chrome");
   child=spawn(chrome,["--headless=new","--no-first-run","--enable-gpu","--user-data-dir="+profile,"http://127.0.0.1:"+port+session],{windowsHide:true,stdio:"ignore"});
-  setTimeout(()=>{console.error("Static check timed out",{calls,unexpected});finish(1);},150000).unref();
+  setTimeout(()=>{console.error("Static check timed out",{calls,unexpected});finish(1);},240000).unref();
 });
