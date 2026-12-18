@@ -9,7 +9,7 @@ import { supportsBatch } from "../src/skin.ts";
 import { readParticles } from "../src/particles.ts";
 import { readBlp } from "../src/blp.ts";
 import { readRgba } from "../src/rgba.ts";
-import { liquidResources } from "../src/liquid.ts";
+import { liquidResources, oceanBump } from "../src/liquid.ts";
 import { skyResources } from "../src/sky.ts";
 
 // One inventory per client map. Keep collision selection independent. A roof,
@@ -92,7 +92,9 @@ export function worldFiles(map:number, read:(key:string)=>Buffer, has:(key:strin
     if (effect) world.clutter[id]={...effect,slots:effect.slots.map(s=>s && ready.has(s.file) ? s : null)};
   }
   world.doodads=world.doodads.filter(d=>ready.has(d.fileDataID));
-  for (const key of [...liquidResources(world,read),...skyResources(map,read)]) {
+  const liquids=liquidResources(world,read);
+  if(liquids.some(key=>/^read:xtextures\/(river|ocean)\//.test(key)) && has(oceanBump))textures.add(oceanBump);
+  for (const key of [...liquids,...skyResources(map,read)]) {
     if (key.startsWith("read:")) textures.add(key);
     else keys.add(key);
   }

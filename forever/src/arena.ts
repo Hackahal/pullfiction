@@ -13,7 +13,7 @@ import { doodadMeshes, updateDoodads } from "./doodads.ts";
 import { modelHull, obstructions } from "./obstruction.ts";
 import type { WorldDoodad, WorldGeometry } from "./stage.ts";
 import { scatter } from "./clutter.ts";
-import { liquid, updateLiquid } from "./liquid.ts";
+import { liquid, oceanBump, updateLiquid } from "./liquid.ts";
 import {mapLayers} from "./tactical-layout.ts";
 import { sky, updateSky } from "./sky.ts";
 import { clipBuilding, clipTile, visibilityWindow } from "./visibility.ts";
@@ -86,9 +86,10 @@ export function arena(info:WorldData, read: Reader, load: Textures, msaa=false,r
   const structures:(ReturnType<typeof blockers.building>&{mesh:T.Mesh<T.BufferGeometry,T.ShaderMaterial[]>;clip:ReturnType<typeof clipBuilding>})[]=[];
   const cutDepth={value:0},cutPoint=new T.Vector3();
   const origin:Scene["origin"]=[0,0,0];
+  const banks=new Map<string,T.Mesh>();
   const buildings=new Map<string,ReturnType<typeof building>>();
   const vents:Vent[]=[];
-  for (const {placement,group} of world.groups) {
+  for (const {placement,group,wet} of world.groups) {
     const id=placement.root+":"+group;
     // The entrance tunnel shares the lava material with the brood chamber.
     const chamber=world.map===249&&group===7;
@@ -101,6 +102,7 @@ export function arena(info:WorldData, read: Reader, load: Textures, msaa=false,r
       layers.add(mesh,placement.instance+":"+group);
       mesh.matrixAutoUpdate=false;
       mesh.matrix.copy(matrix);
+      if(wet)banks.set(placement.instance+":"+group,mesh);
       const clip=clipBuilding(mesh,!!compute);
       if(reference)cullers.push(clip);
       if(!reference)structures.push({...blockers.building(template.mesh.geometry,matrix),mesh,clip});
@@ -118,7 +120,8 @@ export function arena(info:WorldData, read: Reader, load: Textures, msaa=false,r
   const props=doodadMeshes(world.doodads,origin,read,load,emitterIDs,undefined,cover,reference?undefined:blockers,room,compute);
   const grass=doodadMeshes(plants,origin,read,load,emitterIDs,{msaa},cover,undefined,room,compute);
   grass.name="Ground clutter";
-  const water=liquid(world,read,load,layers.add), heavens=sky(world.map,read,load);
+  const bump=info.aliases?.[oceanBump] || info.blocks.some(block=>block.some(([key])=>key===oceanBump)) ? load(oceanBump,3) : undefined;
+  const water=liquid(world,read,load,layers.add,banks,bump), heavens=sky(world.map,read,load);
   stage.add(props,grass,water,heavens);
   cullers.push(clipTile(water,compute));
   stage.updateMatrixWorld(true);
