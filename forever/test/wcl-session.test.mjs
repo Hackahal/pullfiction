@@ -169,3 +169,11 @@ test("the session endpoint refuses cross-origin, simple, and arbitrary grants",a
   assert.equal((await post({},"authorization_code")).status,400);
   assert.equal(b.grants.length,0);
 });
+
+test("the session handler rejects GET and URLs with query parameters",async ()=>{
+  const url=origin+"/api/wcl/session";
+  assert.equal((await worker.fetch(new Request(url),env)).status,403);
+  const response=await worker.fetch(new Request(url+"?invalid",{method:"POST"}),env);
+  assert.equal(response.status,404);
+  assert.equal(response.headers.has("Set-Cookie"),false);
+});

@@ -10,6 +10,16 @@ Configure the GitHub environment `production` for selected branches with one bra
 
 To reproduce the hosted build in a clean checkout, run `npm ci --ignore-scripts` and `npm run build:production` from `forever`. The output is `dist/site`. The production hostnames and the separate game-data deployment are managed outside GitHub. After deployment, run `node tools/check-deployment.ts dist --apex` to check the published bytes and showcases.
 
+## Static routing and rollback
+
+No one-time setup is needed. Keep the existing Worker, custom domain, deployment token and session key. The main-only workflow ships the script and static site together and checks for a nonempty root `404.html` before publishing. The game asset host and apex redirect stay independent.
+
+Keep the exact `run_worker_first` array **and** the [static 404 fallback](https://developers.cloudflare.com/workers/static-assets/routing/static-site-generation/). [An array alone](https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/) still allows unmatched paths to invoke the script. Static serving now handles missing GET/HEAD requests with HTTP 404 and unsupported methods with 405. The session path invokes the Worker for all methods. Query strings on that path also reach it and fail its exact URL check with 404. Replay and callback queries on `/` still load the app.
+
+Run `node tools/check-routing.mjs` with both dependency sets installed, or add `--hosted` after a production build to check the actual site. The local test on port 18232 substitutes a distinctive response for every script invocation. Run `node --test test/wcl-session.test.mjs` for the real handler with simulated WCL responses.
+
+Before merging, note the current Worker version. After publication check a replay link, a missing JS file (404), GET on the session path (403), and session restore, sign-in, renewal and disconnect. Compare script invocations by path in Cloudflare with the previous day, without exporting cookies or callback URLs. If necessary restore the previous Worker version with its assets and revert the routing change through main before the next release. This restores the previous miss traffic. Leave the key in place.
+
 ## Warcraft Logs sessions
 
 The app Worker handles same-origin POSTs to `/api/wcl/session`. It exchanges the public PKCE grant, restores or renews access, and clears the browser cookie on disconnect. The browser queries WCL directly with the access token in memory. The session is sealed in an authenticated, host-only Secure HttpOnly cookie for at most 30 days. A random version marker in local storage coordinates tabs and skips anonymous restores. It grants no access. Disconnect clears this browser's session. It does not revoke the authorization at WCL or invalidate copies of a stolen cookie.

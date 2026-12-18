@@ -69,6 +69,7 @@ jobs:
         run: |
           set -eu
           test -s forever/dist/site/index.html
+          test -s forever/dist/site/404.html
           test -s forever/dist/site/replay-cache.js
           test -s forever/dist/site/_headers
           test -z "$(find forever/dist/site ! -type f ! -type d -print -quit)"
