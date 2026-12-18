@@ -84,6 +84,7 @@ body.replay-ui>#status:not(.failed){top:48px;transform:translateX(-50%);margin:0
 #hud .map:not(.big){padding:0}
 #hud .map:not(.big) .head{position:absolute;inset:0 0 auto;color:transparent;background:#080b1059}
 #hud .map:not(.big) button svg{color:#eef2f5}
+#hud .planTools .routeMode[aria-pressed=true]{color:var(--a);background:#87e8da24;box-shadow:inset 0 -2px var(--a)}
 #hud .planTools .add{margin-right:6px}
 #hud .transport .play{border-radius:0}
 #hud .standings button,#hud .roster button{font-family:"Segoe UI",sans-serif;font-weight:600;font-size:12px;padding-top:0}

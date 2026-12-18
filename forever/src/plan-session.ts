@@ -11,6 +11,7 @@ export function planSession(params:URLSearchParams){
   const live=params.get("live")==="1"&&!!guideSource(Number(params.get("guide")));
   let all=live,book:string|undefined;
   return {
+    route:undefined as string|undefined,
     get all(){return all;},
     get book(){return book;},
     useBook(key?:string){
