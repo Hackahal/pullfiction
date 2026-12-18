@@ -4,7 +4,7 @@ import {parseTime} from "./playback.ts";
 
 // A fixed clip uses pull time. Typing, choosing a range or sampling the
 // playhead only changes this draft until the author applies it.
-export function clipTimeEditor(root:HTMLElement,signal:AbortSignal,duration:number,now:()=>number,range:()=>Interval|undefined){
+export function clipTimeEditor(root:HTMLElement,signal:AbortSignal,duration:number,now:()=>number,range:()=>Interval|undefined,clock="pull"){
   const form=document.createElement("form");
   form.className="planFiles exactClip smoke";form.hidden=true;
   form.innerHTML=`<b></b>
@@ -22,7 +22,7 @@ export function clipTimeEditor(root:HTMLElement,signal:AbortSignal,duration:numb
     const invalid=(msg:string)=>{apply.disabled=true;status.textContent=msg;};
     if(a===undefined||b===undefined){invalid("Enter seconds or mm:ss.sss");return;}
     if(b<=a){invalid("End must be after start");return;}
-    if(b>duration){invalid("The pull ends at "+timecode(duration));return;}
+    if(b>duration){invalid("The "+clock+" ends at "+timecode(duration));return;}
     apply.disabled=false;status.textContent="Duration "+timecode(b-a);return [a,b];
   }
   function show(span:Interval){start.value=timecode(span[0]);end.value=timecode(span[1]);validate();}

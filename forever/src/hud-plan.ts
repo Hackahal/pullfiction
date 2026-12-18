@@ -2,6 +2,7 @@ import {roleSymbol} from "./plan-roles.ts";
 import {liveCalls} from "./live-plan.ts";
 import {draftKey,saveDraft} from "./plan-catalog.ts";
 import {raidIndex,sectionKey,type RaidIndex} from "./raid-plans.ts";
+import {routeClock} from "./plan-route.ts";
 import {sessionFor} from "./plan-session.ts";
 import {guideReplay} from "./guide-replay.ts";
 import {keepRun} from "./run-url.ts";
@@ -39,7 +40,7 @@ import type {PlanArena} from "./plan-arena.ts";
 import {assignments,type ReviewOps} from "./hud-assignments.ts";
 import {assignee,destinations,type Reading} from "./plan-review.ts";
 
-import {clipTargets,clipClusters,type SnapPoint} from "./plan-clips.ts";
+import {adjustClip,clipTargets,clipClusters,type SnapPoint} from "./plan-clips.ts";
 import {clipDrag} from "./hud-clip-drag.ts";
 import {clipTimeEditor} from "./hud-clip-time.ts";
 import {layerObjects,type ObjectRow} from "./hud-layer-objects.ts";
@@ -96,12 +97,14 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
   const covered=()=>!!book?.bosses.includes(encounter);
   if(book&&covered())personalKey=sectionKey(book.key,encounter);
   const offersGuides=!!session&&(!!source||raid.chapters.some(c=>c.encounterID&&guideMaps.get(c.encounterID)===scene.map));
-  const applied=()=>session?.get(sessionKey,!!source,covered());
+  const route=room?undefined:routeClock(raid,scene.map,scene.fight);
+  let routing=false;
+  const applied=()=>routing?"mine":session?.get(sessionKey,!!source,covered());
   let demo=applied()==="guide"||launchGuide;
   let key=demo?guideKey(encounter):personalKey;
   const tools=root.querySelector<HTMLElement>(".planTools")!,lanes=root.querySelector<HTMLElement>(".layers")!;
   tools.innerHTML=`
-    <button class="restoreLayers" hidden>Show all layers</button><button class="add">＋ Layer</button>
+    <button class="routeMode" title="Plan a route across pulls on this map" aria-pressed="false">Route</button><button class="restoreLayers" hidden>Show all layers</button><button class="add">＋ Layer</button>
     <button class="objects" title="Find and select drawings, actors and markers">Objects</button>
     <button class="pick" aria-pressed="false" title="Drag a box to select · Ctrl-click adds or removes · Esc exits">Select</button><button class="pickMenu" aria-label="Selection actions">▾</button>
     <button class="place">＋ Position</button>
@@ -202,6 +205,9 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
   let castPlates:readonly import("./plate-layout.ts").Obstacle[]|undefined;
   const duration=scene.duration,pct=(t:number)=>duration?100*t/duration+"%":"0%";
   const exact=clipTimeEditor(root,signal,duration,()=>now,range);
+  const routeTime=route&&clipTimeEditor(root,signal,route.duration,()=>route.offset+now,()=>{
+    const span=range();return span&&route.fromPull(span);
+  },"recording");
   const clipRange=(t:number):Interval=>range()??[Math.max(0,Math.round(t)-5000),Math.min(duration,Math.round(t)+5000)];
   let planName=chapter.title,phases:Phase[]=[];
   let phaseListener:((items:Phase[],saved:boolean)=>void)|undefined;
@@ -306,7 +312,7 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
     hideCall.title=session?.all&&demo?"Hide for this boss":"Hide plan";
     hideCall.setAttribute("aria-label",hideCall.title);
     compare.hidden=!tools.hidden||(!offersGuides&&!source&&!review.available()&&!layers.some(l=>l.marks.length));
-    compare.textContent=session?.book&&book?(overlay?"Raid plan active ▾":"Raid plan ▾"):offersGuides&&session?.all&&(overlay?demo:!source)?"Raid guides ▾":
+    compare.textContent=routing?(overlay?"Hide route":"Show route"):session?.book&&book?(overlay?"Raid plan active ▾":"Raid plan ▾"):offersGuides&&session?.all&&(overlay?demo:!source)?"Raid guides ▾":
       source||offersGuides?(overlay?"Plan active ▾":"Apply plan ▾"):overlay?"Hide plan":"Show plan";
   }
   compare.title="Hold C to temporarily hide the plan";
@@ -320,7 +326,8 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
   function setOverlay(on:boolean){
     props.length=0;overlay=on;frozen=undefined;syncPhases();review.overlay(on);reveal();
     root.classList.toggle("comparePlanOn",on);
-    session?.set(sessionKey,on?demo?"guide":"mine":"off");
+    if(routing&&session)session.route=on?key:undefined;
+    else session?.set(sessionKey,on?demo?"guide":"mine":"off");
     canCompare();compare.setAttribute("aria-pressed",String(on));
     art.style.display=on||!tools.hidden?"block":"none";
     if(on)render();else {notifyConflicts([]);missing.hidden=true;for(const item of items)for(const {el} of allInstances(item))el.hidden=true;}
@@ -334,6 +341,40 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
     return {doc:documentValue(),readOnly,undo:undo.slice(),redo:redo.slice(),active,status:status.textContent};
   }
   const drafts=new Map<string,ReturnType<typeof captureDraft>>();
+  function activateDraft(target:string,guide:boolean,doc:Strategy,cached?:ReturnType<typeof captureDraft>){
+    drafts.set(key,captureDraft());
+    useDoc(doc);key=target;demo=guide;
+    readOnly=cached?.readOnly??false;
+    undo.splice(0,undo.length,...cached?.undo??[]);redo.splice(0,redo.length,...cached?.redo??[]);
+    active=cached?.active??0;selected=undefined;picked.clear();isolated=false;
+    previous=snapshot();status.textContent=cached?.status??(guide?"Guide copy":"Your plan");
+  }
+  const routeButton=button("routeMode");
+  routeButton.hidden=!route;
+  let previousPlan={key,demo};
+  function toggleRoute(){
+    if(!route||!session)return;
+    const target=routing?previousPlan.key:route.key;
+    let next=drafts.get(target);
+    if(!next){
+      try{
+        const rows=route.load(localStorage);
+        next={doc:{version:3,map:scene.map,encounter,name:"Route",layers:rows},active:0,
+          readOnly:false,status:"Route · This recording",undo:[],redo:[]};
+      }catch{notice("Could not open this route · current plan kept",true);return;}
+    }
+    if(!routing)previousPlan={key,demo};
+    routing=!routing;
+    session.route=routing?route.key:undefined;
+    activateDraft(target,!routing&&previousPlan.demo,next.doc,next);
+    routeButton.setAttribute("aria-pressed",String(routing));
+    routeButton.title=routing?"Return to the pull plan":"Plan a route across pulls on this map";
+    button("files").hidden=routing;
+  }
+  routeButton.onclick=()=>{
+    files.hidden=true;drawing.reset();builder.close();objects.close();notes.close();review.close();follow.close();
+    toggleRoute();presenter?.changed();presenter?.enable(!routing);syncPhases();render();requestScene();
+  };
   function switchPlan(guide:boolean,all=false,target=guide?guideKey(encounter):personalKey){
     choices.hidden=true;
     if(target!==key||guide!==demo){
@@ -342,12 +383,7 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
         const raw=!cached&&localStorage.getItem(target);
         const doc=cached?.doc??(raw?readPlan(raw,guide):guide?buildGuide():undefined);
         if(!doc){notice("No saved plan for this encounter");return;}
-        drafts.set(key,captureDraft());
-        useDoc(doc);key=target;demo=guide;
-        readOnly=cached?.readOnly??false;
-        undo.splice(0,undo.length,...cached?.undo??[]);redo.splice(0,redo.length,...cached?.redo??[]);
-        active=cached?.active??0;selected=undefined;picked.clear();isolated=false;
-        previous=snapshot();status.textContent=cached?.status??(guide?"Guide copy":"Your plan");
+        activateDraft(target,guide,doc,cached);
         presenter?.changed();
       }catch{notice("Could not open this plan · current plan kept",true);return;}
     }
@@ -374,7 +410,7 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
     personalKey=target;book=next;session.useBook(next?.key);canCompare();
   }
   compare.onclick=()=>{
-    if(!source&&!offersGuides){setOverlay(!overlay);return;}
+    if(routing||!source&&!offersGuides){setOverlay(!overlay);return;}
     const heading=document.createElement("b");heading.textContent=chapter.title;
     choices.replaceChildren(heading);
     function option(label:string,action:()=>void){
@@ -559,6 +595,7 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
     savePlanFile(documentValue(),chapter.title+".forever.json");files.hidden=true;
   };
   function loadCopy(doc:Strategy){
+    if(routing)throw Error("Switch off Route before importing a pull plan");
     if(!readOnly){
       try{
         const fresh=localStorage.getItem(key)===null;
@@ -918,9 +955,10 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
     buttons();
     if(readOnly){status.textContent="Session only · original protected";return false;}
     try{
-      if(portable)saveDraft(localStorage,key,value);
+      if(routing&&route)route.save(localStorage,layers);
+      else if(portable)saveDraft(localStorage,key,value);
       else localStorage.setItem(key,JSON.stringify(layers));
-      status.textContent=demo?"Guide copy saved":portable?"Plan saved":"Draft saved";return true;
+      status.textContent=routing?"Route saved":demo?"Guide copy saved":portable?"Plan saved":"Draft saved";return true;
     }
     catch{status.textContent="Session only · storage unavailable";return false;}
   }
@@ -1447,7 +1485,7 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
     if(!shown&&drawing.active())drawing.draw(cam,editingVisible);
   }
   const links=layerLinks(root,lanes,evidence,signal,{
-    layers:()=>layers,phases:()=>phases,now:()=>now,seek,tracks,readOnly:()=>readOnly||!!frozen,
+    layers:()=>layers,phases:()=>phases,now:()=>now,seek,tracks,readOnly:()=>routing||readOnly||!!frozen,
     prepare(){timing.close();exact.close();},
     preview(layer,rule,windows,follow){
       const track=lanes.children[layers.indexOf(layer)]?.querySelector<HTMLElement>(".clips");
@@ -1493,6 +1531,14 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
     if(layer.locked){notice("Unlock "+layer.name+" to edit timing",true);return;}
     active=layers.indexOf(layer);
     edit(selected&&layer.marks.includes(selected)?selected:undefined);
+    if(routing&&route&&routeTime){
+      if(suggestion){notice("Switch off Route to link a pull event");return;}
+      routeTime.open(track.closest(".layerRow")!.querySelector(".timing")!.getBoundingClientRect(),
+        layer.name+" · Recording time",route.span(rule),span=>{
+          layer.rule=route.rule(span);save();render();
+        });
+      return;
+    }
     timing.open(rule,tracks(),(next,change)=>{
       if(change)next=commitPhase({layers,phases},change,next);
       setLayerTiming(layer,next,room?undefined:clipRange(now));save();render();
@@ -1507,7 +1553,8 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
     e.preventDefault();e.stopPropagation();
     links.close();timing.close();
     const windows=resolved.get(layer)??[],width=track.clientWidth;
-    if(!width||!windows.length)return;
+    const clock=routing?route:undefined;
+    if(!width||!clock&&!windows.length)return;
     // The parent survives replacement of the preview spans.
     track.setPointerCapture(e.pointerId);
     clearTimeout(dismissTip);
@@ -1516,6 +1563,17 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
     const events=new AbortController(),opts={signal:events.signal};
     function move(p:PointerEvent){
       if(e.pointerId!==p.pointerId)return;
+      if(clock){
+        const delta=Math.round((p.clientX-e.clientX)*duration/width);
+        const span=adjustClip(clock.span(layer.rule),delta,edge,clock.duration);
+        rule=delta?clock.rule(span):layer.rule;
+        previewTiming(track,layer,clock.windows(rule),rule);
+        dragTip.textContent="Recording · "+timecode(span[0])+" – "+timecode(span[1]);
+        dragTip.classList.remove("invalid");dragTip.hidden=false;
+        dragTip.style.left=Math.max(0,Math.min(innerWidth-dragTip.offsetWidth,p.clientX+8))+"px";
+        dragTip.style.top=Math.max(0,p.clientY-45)+"px";
+        return;
+      }
       const overTracks=edge==="end"&&!!document.elementFromPoint(p.clientX,p.clientY)?.closest(".transport .tracks");
       if(overTracks!==aiming){aiming=overTracks;links.aim(aiming);}
       const hit=aiming&&links.candidate(p);
@@ -1537,6 +1595,7 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
       if(track.hasPointerCapture(e.pointerId))track.releasePointerCapture(e.pointerId);
       previewTiming(track,layer);
       if(apply&&rule!==layer.rule){
+        if(clock){layer.rule=rule;save();render();return;}
         const spans=resolveTiming(rule,evidence).windows;
         if(!spans.length||aiming&&spans.every(w=>w.open))notice("No matching interval for this link",true);
         else applyLink(layer,rule);
@@ -1566,6 +1625,10 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
     for(const node of track.querySelectorAll(".ruleSpan"))node.remove();
     track.classList.toggle("linked",preview||layer.rule.trigger.kind!=="clips");
     const summary=preview?undefined:formationSummary(layer);
+    if(routing&&route){
+      const [a,b]=route.span(rule);
+      spans=[{start:a-route.offset,end:b-route.offset}];
+    }
     for(const cluster of clipClusters(spans)){
       const count=cluster.members.length;
       const w:Window=count===1?cluster.members[0]:{start:cluster.start,end:cluster.end,
@@ -1586,13 +1649,15 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
         label.textContent=count+" intervals";
         const total=document.createElement("b");total.textContent="×"+count;segment.append(total);
       }
-      segment.append(label);segment.setAttribute("aria-label",label.textContent+" · "+timecode(w.start)+" – "+timecode(w.end));
+      const offset=routing&&route?route.offset:0;
+      const times=timecode(w.start+offset)+" – "+timecode(w.end+offset);
+      segment.append(label);segment.setAttribute("aria-label",label.textContent+" · "+times);
       if(!preview&&count===1&&mark&&(mark.marker||mark.stamp))segment.prepend(badge(mark));
-      segment.title=timecode(w.start)+" – "+timecode(w.end)+(w.note?" · "+w.note:"")+(w.open?" · End unobserved":"");
-      if(!preview&&!layer.locked&&layer.rule.trigger.kind!=="always"&&layer.rule.trigger.kind!=="fixed"){
+      segment.title=(routing?"Recording · ":"")+times+(w.note?" · "+w.note:"")+(w.open?" · End unobserved":"");
+      if(!preview&&!layer.locked&&(routing||layer.rule.trigger.kind!=="always"&&layer.rule.trigger.kind!=="fixed")){
         for(const edge of ["start","end"] as const){
           const grip=document.createElement("i");grip.className="ruleEdge "+edge;
-          grip.title="Drag to adjust the "+edge+" of all occurrences";
+          grip.title="Drag to adjust the "+edge+(routing?" of this route layer":" of all occurrences");
           grip.onpointerdown=e=>trim(track,layer,edge,e);
           grip.onclick=e=>e.stopPropagation();
           segment.append(grip);
@@ -1602,7 +1667,9 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
       segment.onclick=()=>{
         if(count>1&&!layer.locked&&!preview){editTiming(track,layer,layer.rule);return;}
         active=layers.indexOf(layer);edit(layer.marks.length===1?mark:undefined);
-        if(now<w.start||now>=w.end)seek(w.start);
+        if(now<w.start||now>=w.end){
+          if(routing)editTiming(track,layer,rule);else seek(w.start);
+        }
       };
       track.append(segment);
     }
@@ -1727,7 +1794,7 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
     }
   }
   function render(){
-    links.close();exact.close();timing.close();resolved.clear();
+    links.close();exact.close();routeTime?.close();timing.close();resolved.clear();
     animated=(frozen?.layers??layers).some(l=>l.marks.some(m=>m.motion||m.groundSpell));
     if(layers.length<2)isolated=false;
     button("restoreLayers").hidden=!isolated;
@@ -1772,9 +1839,15 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
         }
       };
       const timingButton=row.querySelector<HTMLButtonElement>(".timing")!;
-      const {windows,reason}=room?{windows:[],reason:undefined}:resolveTiming(layer.rule,evidence);
+      const {windows,reason}=room?{windows:[],reason:undefined}:
+        routing&&route?{windows:route.windows(layer.rule),reason:undefined}:resolveTiming(layer.rule,evidence);
       resolved.set(layer,windows);
       timingLabel(timingButton,layer.rule,stats);
+      if(routing&&route){
+        const [start,end]=route.span(layer.rule);
+        timingButton.textContent=layer.rule.trigger.kind==="always"?"Whole recording":"Recording time";
+        timingButton.title=timecode(start)+" – "+timecode(end);
+      }
       timingButton.disabled=!!layer.locked;
       timingButton.title+=" · "+(reason??"Change timing");
       if(reason)timingButton.classList.add("unresolved");
@@ -1789,7 +1862,7 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
         row.querySelector(".lane")!.append(empty);
       }
       timingButton.onclick=()=>editTiming(track,layer,layer.rule);
-      if(!room&&!frozen){
+      if(!room&&!frozen&&!routing){
         const link=document.createElement("button");link.className="linkButton";
         link.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7 0l4-4a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-4 4a5 5 0 0 0 7 7l2-2"/></svg>';
         menu.parentElement!.before(link);
@@ -1986,7 +2059,7 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
       }
       disclose(row,layer,i,windows,clips);
     });
-    targets?.mount(lanes,isolated,layers,(layer,skipped)=>{
+    if(!routing)targets?.mount(lanes,isolated,layers,(layer,skipped)=>{
       if(layer.marks.length){
         active=layers.length;layers.push(layer);selected=layer.marks[0];save();render();
         lanes.children[active]?.scrollIntoView({block:"nearest"});
@@ -2008,7 +2081,7 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
   function addTimedLayer(span?:Interval){
     if(readOnly||layers.length>=256){notice(readOnly?"This plan is read only":"Layer limit reached",true);return;}
     const layer=newLayer("Layer "+(layers.length+1));
-    if(span)layer.rule={title:"Selected time",trigger:{kind:"fixed",start:span[0],end:span[1]}};
+    if(span)layer.rule=routing&&route?route.rule(route.fromPull(span)):{title:"Selected time",trigger:{kind:"fixed",start:span[0],end:span[1]}};
     active=layers.length;layers.push(layer);
     selected=undefined;save();render();
     // Recorded raid markers follow the editable layers.
@@ -2056,7 +2129,7 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
   function placeMark(mark:Mark,t:number,keepPlayhead=false){
     if(!canPlace())return;
     const [start,end]=clipRange(t);
-    if(range()&&!layers[active].marks.length&&layers[active].rule.trigger.kind==="always"){
+    if(!routing&&range()&&!layers[active].marks.length&&layers[active].rule.trigger.kind==="always"){
       layers[active].rule={title:"Fixed clips",trigger:{kind:"clips"}};
     }
     selected=layers[active].rule.trigger.kind==="clips"?{...mark,start,end}:{...mark,start:0,end:0};
@@ -2089,7 +2162,7 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
     const asset=pending;
     if(!asset||!canPlace())return;
     const {parts,suggestion}=asset;
-    const rule=placementRule(suggestion,studio?.autoLink);
+    const rule=routing?undefined:placementRule(suggestion,studio?.autoLink);
     const dest=rule?newLayer((parts[0].groundSpell?"FX · ":"").concat(rule.title).slice(0,35)):layers[active];
     if(readOnly||rule&&layers.length>=256||dest.marks.length+parts.length>2000){
       notice("Cannot add more objects to this plan",true);return;
@@ -2156,6 +2229,7 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
   for(const panel of root.querySelectorAll<HTMLElement>(".studioRail,.studioLibrary")){
     cover.push(panel);panelSizes.observe(panel);
   }
+  if(route&&session?.route===route.key)toggleRoute();
   return {
     initial,props,get hand(){return !!studio?.hand;},
     get cameraAllowed(){return !drawing.dragging&&!root.matches(".movingDrawing,.boxing,.retiming");},
@@ -2267,13 +2341,13 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
       studio?.reset();props.length=0;links.close();
       targets?.restore();
       notes.close();
-      presenter?.enable(on);
+      presenter?.enable(on&&!routing);
       builder.close();
       drawing.reset();
       isolated=false;
       frozen=undefined;syncPhases();review.overlay(false);reveal();
       follow.close();missing.hidden=true;
-      exact.close();timing.close();closeSelectionMenu();palette.hidden=files.hidden=formation.hidden=true;
+      exact.close();routeTime?.close();timing.close();closeSelectionMenu();palette.hidden=files.hidden=formation.hidden=true;
       if(!on){drawing.reset();objects.close();notifyConflicts([]);boxMode=false;root.classList.remove("boxMode");canvas.classList.remove("boxMode");}
       tools.hidden=lanes.hidden=!on;
       card.hidden=choices.hidden=true;

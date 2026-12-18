@@ -104,13 +104,16 @@ export function validMark(m:Mark){
     &&(m.curved===undefined||typeof m.curved==="boolean")&&(m.head===undefined||typeof m.head==="boolean")
     &&(m.ink===undefined||["mint","coral","gold","violet"].includes(m.ink))&&validShape(m);
 }
+export function validateLayers(layers:Layer[]){
+  if(!Array.isArray(layers)||!layers.length||layers.length>256||!layers.every((l:Layer)=>
+    l&&text(l.name)&&typeof l.visible==="boolean"&&(l.locked===undefined||typeof l.locked==="boolean")&&(l.followAffected===undefined||l.followAffected===true)&&validRule(l.rule)&&Array.isArray(l.marks)&&l.marks.length<=2000&&l.marks.every(validMark)))
+    throw Error("Invalid layer, timing rule or drawing");
+}
 export function readStrategy(raw:string,map:number,encounter:number){
   const doc:Strategy=JSON.parse(raw);
   if(doc?.version!==3||!text(doc.name)||!id(doc.map)||!id(doc.encounter))throw Error("Invalid Forever plan");
   if(doc.map!==map||doc.encounter!==encounter)throw Error("This plan belongs to another encounter or map");
-  if(!Array.isArray(doc.layers)||!doc.layers.length||doc.layers.length>256||!doc.layers.every((l:Layer)=>
-    l&&text(l.name)&&typeof l.visible==="boolean"&&(l.locked===undefined||typeof l.locked==="boolean")&&(l.followAffected===undefined||l.followAffected===true)&&validRule(l.rule)&&Array.isArray(l.marks)&&l.marks.length<=2000&&l.marks.every(validMark)))
-    throw Error("Invalid layer, timing rule or drawing");
+  validateLayers(doc.layers);
   checkPhases({layers:doc.layers,phases:doc.phases===undefined?[]:doc.phases},validRule);
   if(doc.steps!==undefined&&!validSteps(doc.steps,doc.layers.length))throw Error("Invalid teaching step, layer link or camera");
   return doc;

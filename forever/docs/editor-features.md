@@ -256,6 +256,8 @@ Sections 01 and 02 are deferred. The editor header in section 03 remains in scop
 
 **Details.** Drawings inherit the layer's timing. Link a layer directly from an aura, phase, health bar or cast. Each occurrence gets its own span on the current pull. Trim a linked edge to adjust its offset. Fixed clips retain ordinary move, trim, snap and cross-layer dragging. A marked range offers Fixed time explicitly. Hide a layer without removing its clips.
 
+**Routes across pulls.** In a recording with multiple pulls, choose **Route** in the planning toolbar. Draw a path or add markers. Each route layer starts out visible for the whole recording on this map. Zoom out on the timeline and drag either edge, or click the layer timing to enter start and end times measured from the first pull. Gaps count toward elapsed time even though playback skips them. Route layers autosave locally for this recording and map. Choose **Route** again to return to the pull plan. Exporting a boss plan leaves the route out.
+
 **Overlap.** Include a clip's start and exclude its end. At an exact cut only the incoming clip appears. If two active edits place the same player, show the conflict and which layer wins. Preserve the existing later-row priority for imported plans. A locked layer cannot be changed by a group drag.
 
 ### 28 · Steps and presentation
