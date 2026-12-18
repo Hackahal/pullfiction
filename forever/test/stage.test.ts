@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import * as T from "three";
 import type { Floor } from "../src/ground.ts";
+import { readResource, type PackIndex } from "../src/static-pack.ts";
 import { liquid, liquidResources, updateLiquid } from "../src/liquid.ts";
 import { stageGround, stageSelector, terrainChunks, worldGeometry } from "../src/stage.ts";
 
@@ -93,14 +94,17 @@ test("a named WDT-only map uses the same global WMO for drawing and player heigh
   head.writeUInt32LE(1,4);
   modf.writeUInt32LE(42,4);
   [5,4,3].forEach((value,i)=>modf.writeFloatLE(value,8+4*i));
-  const read = (key: string) => {
-    if (key === "catalog:world") return Buffer.from(JSON.stringify({maps:[{id:9,directory:"Cave"}]}));
-    if (key === "world:world/maps/cave/cave.wdt") return Buffer.concat([wdt(),
-      chunk("MPHD",Buffer.from([1,0,0,0])),chunk("MODF",modf),chunk("MWMO",Buffer.from("__classic/7.wmo\0"))]);
-    if (key === "world:__classic/7.wmo") return chunk("MOHD",head);
-    if (key === "world:__classic/7_000.wmo") return chunk("MOGP",Buffer.alloc(68));
-    throw Error("Missing pack resource: "+key);
+  const files = {
+    "catalog:world": Buffer.from(JSON.stringify({maps:[{id:9,directory:"Cave"}]})),
+    "world:world/maps/cave/cave.wdt": Buffer.concat([wdt(),
+      chunk("MPHD",Buffer.from([1,0,0,0])),chunk("MODF",modf),chunk("MWMO",Buffer.from("__classic/7.wmo\0"))]),
+    "world:__classic/7.wmo": chunk("MOHD",head),
+    "world:__classic/7_000.wmo": chunk("MOGP",Buffer.alloc(68)),
   };
+  const entries: PackIndex["entries"] = {};
+  const chunks = Object.values(files);
+  Object.keys(files).forEach((key,id)=>entries[key]=[[id,0,chunks[id].length]]);
+  const read = (key: string) => readResource(entries,key,id=>chunks[id]);
   const world = worldGeometry(read,9);
   assert.deepEqual(world.terrain,[]);
   assert.equal(world.groups.length,1);

@@ -4,7 +4,7 @@ import {encodeIcon} from "./png.ts";
 import {reconstruct} from "../tools/reconstruct.ts";
 import {reportSpellArt} from "../tools/report-spells.ts";
 import {readImport,type ImportData} from "./import-data.ts";
-import {checkIndex,unpack} from "./static-pack.ts";
+import {checkIndex,readResource} from "./static-pack.ts";
 import {saveRun} from "./local-runs.ts";
 import {guildIndex} from "./guilds.ts";
 const hash=(bytes:Uint8Array)=>Buffer.from(sha256(bytes)).toString("hex");
@@ -43,9 +43,7 @@ async function prepare(job:ImportData&{append?:string}){
     return bytes;
   }
   function file(key:string){
-    if(!has(key))throw Error("Missing client resource "+key);
-    const parts=index.entries[key];
-    return Buffer.from(unpack(parts,parts.map(([id])=>chunk(id))).buffer);
+    return Buffer.from(readResource(index.entries,key,chunk).buffer);
   }
   const original=readImport(job,id=>has("map:"+id),s=>gunzipSync(Buffer.from(s,"base64")));
   const logArt=reportSpellArt(original.abilities,has("extra:icons")?file("extra:icons").toString():"");
