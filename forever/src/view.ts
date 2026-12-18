@@ -16,7 +16,7 @@ import {returnToLibrary} from "./editor-return.ts";
 import { textureLoader } from "./texture.ts";
 import type { Scene } from "./scene.ts";
 import { playlist, type Raid } from "./raid.ts";
-import {drawDistance,setViewRange,unlimited} from "./draw-distance.ts";
+import {defaultRange,fogWidth,drawDistance,setViewRange,unlimited} from "./draw-distance.ts";
 import {frameMonitor} from "./frame-monitor.ts";
 import { timings } from "./timings.ts";
 import { lighting } from "./lighting.ts";
@@ -106,6 +106,7 @@ function mount(data:Scene,files:Assets,loaded:LoadedWorld,renderer:T.WebGLRender
   let cameraAt=0;
   ui("status").hidden=false;
   const camera=new T.PerspectiveCamera(42,1,.12,unlimited);
+  let renderDistance=defaultRange;
   const limited=!reviewing&&params.get("fog")!=="0";
   const world=loaded.local!;
   world?.setRoomCover(params.get("roomCover")!=="0");
@@ -291,7 +292,7 @@ function mount(data:Scene,files:Assets,loaded:LoadedWorld,renderer:T.WebGLRender
     const running=playing&&!journey&&!preparingCombat;
     const at=running&&started?undefined:t;
     remote.view({
-      width:innerWidth,height:innerHeight,ratio:Math.min(devicePixelRatio,2),mode:mode.value,cameraAt,
+      width:innerWidth,height:innerHeight,ratio:Math.min(devicePixelRatio,2),mode:mode.value,renderDistance,cameraAt,
       cameraEpoch:driven&&!journey&&!overhead?cameraEpoch:undefined,
       rotation:camera.quaternion.toArray(),eye:camera.position.toArray(),aim:controls.target.toArray(),offset:followOffset.toArray(),near,
       follow:follow?followId:-1,automatic,subject:"subject" in hud?hud.subject:0,
@@ -366,7 +367,7 @@ function mount(data:Scene,files:Assets,loaded:LoadedWorld,renderer:T.WebGLRender
         controls.target.sub(camera.position).setLength(Math.max(5,pivot.distance)).add(camera.position);
       }
       const near=automatic==="fly"?.12:T.MathUtils.clamp(sight*.012,.12,.95);
-      setViewRange(camera,near,limited?drawDistance(sight,automatic==="fly"):unlimited);
+      setViewRange(camera,near,limited?drawDistance(sight,automatic==="fly",renderDistance):unlimited);
       camera.updateMatrixWorld();
       hud.update(t,rows,camera,controls.target,playing,follow?followId:-1);
       if(!received||started)sendView(near);
@@ -458,7 +459,7 @@ function mount(data:Scene,files:Assets,loaded:LoadedWorld,renderer:T.WebGLRender
       controls.target.sub(camera.position).setLength(Math.max(5,sight)).add(camera.position);
     }
     const near=automatic==="fly" ? .12 : T.MathUtils.clamp(sight*.012,.12,.95);
-    setViewRange(camera,near,limited?drawDistance(sight,automatic==="fly"):unlimited);
+    setViewRange(camera,near,limited?drawDistance(sight,automatic==="fly",renderDistance):unlimited);
     camera.updateMatrixWorld();
     world.blockers.reset(camera,checkFrames?t:performance.now(),newView||reviewing);
     newView=false;
@@ -829,6 +830,27 @@ function mount(data:Scene,files:Assets,loaded:LoadedWorld,renderer:T.WebGLRender
       follow=id>=0;followId=Math.max(0,id);rememberOrbit();draw();
     },
   },signal);
+  if(hud&&limited){
+    const label=document.createElement("label");
+    label.textContent="Render distance ";
+    label.title="Fog fades in over the last "+fogWidth+" yards. Zooming out extends the range to keep the focus clear.";
+    const select=document.createElement("select");
+    label.append(select);
+    hud.settings.querySelector(".menuHead")!.after(label);
+    const key="forever.renderDistance";
+    const distances=[200,defaultRange,320,400,600,800,1200];
+    try{
+      const saved=Number(localStorage.getItem(key));
+      if(distances.includes(saved))renderDistance=saved;
+    }catch{}
+    for(const yards of distances)select.add(new Option(yards+" yd",String(yards)));
+    select.value=String(renderDistance);
+    select.onchange=()=>{
+      renderDistance=Number(select.value);
+      try{localStorage.setItem(key,select.value);}catch{}
+      draw();
+    };
+  }
   // Register the observer before flyInput. Both use window capture, and
   // the normal camera consumes movement keys before they reach the HUD.
   let inspecting:(()=>boolean)|undefined;

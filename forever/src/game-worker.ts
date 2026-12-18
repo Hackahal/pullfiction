@@ -270,7 +270,7 @@ function playback(id:number,chapter:GameChapter,files:Assets,renderer:T.WebGLRen
     if(drive.enabled)camera.lookAt(aim);
     else camera.quaternion.fromArray(input.rotation);
     const sight=camera.position.distanceTo(aim);
-    const range=limited?drawDistance(sight,automatic==="fly"||reference):unlimited;
+    const range=limited?drawDistance(sight,automatic==="fly"||reference,input.renderDistance):unlimited;
     if(reference){camera.position.copy(observer.position);camera.quaternion.copy(observer.quaternion);}
     const near=drive.enabled&&automatic!=="fly"?T.MathUtils.clamp(sight*.012,.12,.95):input.near;
     setViewRange(camera,near,range);

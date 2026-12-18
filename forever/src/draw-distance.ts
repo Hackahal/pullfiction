@@ -5,8 +5,8 @@ export const fogWidth=100, defaultRange=240, unlimited=65536;
 
 // Keep 60 clear yards behind the orbit pivot at long zoom. The flight
 // pivot is an inferred focus and can jump to a distant object in one frame.
-export function drawDistance(zoom:number,fly=false){
-  return fly?defaultRange:Math.max(defaultRange,zoom+60+fogWidth);
+export function drawDistance(zoom:number,fly=false,base=defaultRange){
+  return fly?base:Math.max(base,zoom+60+fogWidth);
 }
 export function setViewRange(camera:T.PerspectiveCamera,near:number,far:number){
   if(camera.near===near&&camera.far===far)return;

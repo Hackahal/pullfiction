@@ -21,7 +21,7 @@ function fixture(){
   return {sent,errors,times,receive,open,frame};
 }
 const view:GameInput={
-  width:800,height:600,ratio:1,mode:"classic",rotation:[0,0,0,1],eye:[0,0,10],aim:[0,0,0],
+  width:800,height:600,ratio:1,mode:"classic",renderDistance:240,rotation:[0,0,0,1],eye:[0,0,10],aim:[0,0,0],
   offset:[0,0,10],near:.12,follow:0,subject:0,props:[],bare:false,travel:false,rate:1,end:10000,measure:false
 };
 
@@ -56,6 +56,16 @@ test("a tracking camera sends input changes without echoing every simulated step
   player.view({...view,subject:23,rate:2,offset:[0,1,10]},undefined,true);
   player.view(view,0,true);
   assert.equal(sent.filter(s=>s.op==="view").length,5);
+});
+
+test("changing render distance reaches the worker even with a stationary camera",()=>{
+  const {sent,open}=fixture();
+  const player=open();
+  player.view(view,0,true);
+  const extended={...view,renderDistance:600};
+  player.view(extended,undefined,true);
+  player.view(extended,undefined,true);
+  assert.deepEqual(sent.flatMap(s=>s.op==="view"?[s.input.renderDistance]:[]),[240,600]);
 });
 
 test("motion events bypass the HUD mailbox while pose updates do not echo back",()=>{

@@ -636,7 +636,7 @@ export function replayHud(canvas:HTMLCanvasElement,data:Scene,stats:HudData,raid
     }
   },{signal});
   return {
-    playState,
+    settings,playState,
     mapView:()=>expanded?tactical.snapshot():undefined,
     carryMap:(view:Overhead)=>{if(expanded)tactical.restore({...view,tracking:true});},
     get subject(){return selected;},
