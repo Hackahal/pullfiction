@@ -6,7 +6,7 @@ import {digest} from "./static-pack.ts";
 export const assetOrigin="https://forever-assets.pullfiction.com";
 // This pins the release metadata and the two public tables embedded in the
 // client. Changes to the game pack require an explicit release and review.
-export const releaseHash="0cd634aab177f07d1b8a810a94c00ee2efbf6322281e6f19e2a3a121d5b42280";
+export const releaseHash="e6dc7b4b40aab04c8beb6b63cd1c9c2c694831da7bede321a06ecaca14d23120";
 export const tables=["unit-font","plan-areas"] as const;
 
 export function publishInputs(root:string,clientId:string){
