@@ -26,6 +26,8 @@ export function* chunks(bytes: Uint8Array, start = 0) {
 
 /** Unmodified world heights, including each cell's center and the exact packed hole mask. */
 export function terrainChunks(bytes: Uint8Array): TerrainChunk[] {
+  // All cells share UV coordinates and most share a complete triangle fan.
+  let grid:number[]|undefined,solid:number[]|undefined;
   const result: TerrainChunk[] = [];
   const seen = new Set<number>();
   for (const { tag, body: data } of chunks(bytes)) {
@@ -56,14 +58,17 @@ export function terrainChunks(bytes: Uint8Array): TerrainChunk[] {
       const h = z + heights.getFloat32(vertices.length * 4, true);
       if (!Number.isFinite(x + y + h)) throw Error("Invalid MCNK coordinates");
       vertices.push([x - v * width / 16, y - u * width / 16, h]);
-      uv.push(u, v);
+      if(!grid)uv.push(u, v);
     }
-    for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
+    grid??=uv;
+    const complete=holes?!holes.some(Boolean):!low;
+    if(!complete||!solid)for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
       if (holes ? holes[r] & (1 << c) : low & (1 << ((r >> 1) * 4 + (c >> 1)))) continue;
       const a = r * 17 + c, m = a + 9;
       indices.push(a, a+17, m, a+17, a+18, m, a+18, a+1, m, a+1, a, m);
     }
-    result.push({ index: result.length, column, row, vertices, indices, uv, data });
+    if(complete)solid??=indices;
+    result.push({ index: result.length, column, row, vertices, indices:complete?solid!:indices, uv:grid, data });
   }
   return result;
 }

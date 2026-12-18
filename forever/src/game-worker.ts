@@ -5,7 +5,7 @@ import {compareGPU,compareVisibility} from "./webgpu-compare.ts";
 import {createRaidGPU,raidAdapter} from "./webgpu-raid.ts";
 type RaidGPU=Awaited<ReturnType<typeof createRaidGPU>>;
 import * as T from "three";
-import {arena} from "./arena.ts";
+import {arena,landscapeStage} from "./arena.ts";
 import {miniRenderer,type MiniView} from "./minimap.ts";
 import {textureLoader} from "./texture.ts";
 import {combatStage,displayPasses,firstFrame,prepareWorld} from "./game-graphics.ts";
@@ -37,6 +37,7 @@ export function renderWorker(){
   let backend:Promise<RaidGPU>|undefined;
   let compute:"compute"|"compare"|undefined;
   const worlds=new Map<number,World>(),assets:Assets=new Map();
+  const terrain=new Map<number,{files:Assets;load:ReturnType<typeof textureLoader>;land:ReturnType<typeof landscapeStage>;warm:Promise<void>}>();
   let active:ReturnType<typeof playback>|undefined;
   async function receive(msg:GameRequest){
     if(msg.op==="canvas"){
@@ -56,19 +57,37 @@ export function renderWorker(){
       passes=displayPasses(renderer);
       return;
     }
-    if(msg.op==="world"){
-      const {files,info}=msg;
+    if(msg.op==="terrain"||msg.op==="world"){
+      const {info}=msg,map=info.world.map;
+      const prior=msg.op==="world"?terrain.get(map):undefined;
+      const files=prior?.files??msg.files;
+      if(prior){
+        terrain.delete(map);
+        for(const [key,bytes] of msg.files)files.set(key,bytes);
+      }
       const read=(key:string)=>{
-        const bytes=files.get(key);
+        const bytes=files.get(info.aliases?.[key]??key);
         if(!bytes)throw Error("Missing world asset "+key);
         return bytes;
       };
-      const world=arena(info,read,textureLoader(read,{}),!!renderer.getContext().getContextAttributes()?.antialias,false,compute);
+      const load=prior?.load??textureLoader(read,{});
+      if(msg.op==="terrain"){
+        const land=landscapeStage(info,read,load,false,compute);
+        const warm=backend?backend.then(gpu=>gpu.warm(land.stage)):Promise.resolve();
+        void warm.catch(error);
+        terrain.set(map,{files,load,land,warm});
+        return;
+      }
+      // The cover is final once terrain is built. Let the UI prepare its HUD
+      // while props and shaders finish. Draw requests still wait below.
+      if(prior)reply({op:"map",map,cells:prior.land.cover.cells});
+      const world=arena(info,read,load,!!renderer.getContext().getContextAttributes()?.antialias,false,compute,prior?.land);
+      if(prior)await prior.warm;
       if(backend)await (await backend).warm(world.stage);
       else await Promise.all([passes.transitions.prepare(),passes.outline.prepare(),
         prepareWorld(renderer,world.stage,msg.occlusion?passes.ao.color:null)]);
       worlds.set(info.world.map,world);
-      reply({op:"map",map:info.world.map,cells:world.cover.cells});
+      if(!prior)reply({op:"map",map:info.world.map,cells:world.cover.cells});
       return;
     }
     if(msg.op==="open"){
@@ -90,7 +109,15 @@ export function renderWorker(){
       case "view":active.view(msg.input,msg.play,msg.revision,msg.at);break;
     }
   }
-  self.onmessage=({data}:MessageEvent<GameRequest>)=>{void receive(data).catch(error);};
+  let building:Promise<void>|undefined;
+  self.onmessage=({data}:MessageEvent<GameRequest>)=>{
+    const task=building?building.then(()=>receive(data)):receive(data);
+    if(data.op==="world"||data.op==="open"){
+      const ready=task.finally(()=>{if(building===ready)building=undefined;});
+      building=ready;
+      void ready.catch(error);
+    }else void task.catch(error);
+  };
 }
 
 function playback(id:number,chapter:GameChapter,files:Assets,renderer:T.WebGLRenderer,passes:Passes,world:World,webgpu?:RaidGPU){

@@ -44,6 +44,27 @@ npm run check:static -- "$OUT"
 
 For app-only updates, reuse the existing pack and start at `build:site`. For game data, compiled showcase or tour changes, build a fresh directory. The Chrome test uses the local Bandalar fixture and a clean browser profile. It checks all showcase datasets, a browser import, the landing page and the editor after a reload.
 
+### Editor startup benchmark
+
+Use the local static build with its matching game packs. Run each command on the same idle GPU for both builds, alternating their order. Supply a showcase encounter ID or a local Forever raid export. Keep exports outside the repository.
+
+```sh
+npm run check:static -- "$OUT" 18233 3337
+npm run check:static -- "$OUT" 18233 /path/to/raid.json.gz
+```
+
+Each command opens an isolated 1600 × 900 Chrome window in headless mode. Raid reconstruction runs before timing with caching disabled, then the import service worker unregisters. The first navigation starts cold and the reload reuses the browser cache. Check the GPU name and compare asset requests and MB separately for each navigation. Append `--network` to simulate a shared 100 Mbit/s budget and 50 ms request latency for game packs during editor startup. By default the local server adds no delay.
+
+Phase timestamps and `interactive` are milliseconds since navigation. The latter waits for the HUD, enabled playback, removal of the loading state and two animation frames. The test then zooms and starts playback, checking the render worker’s camera position and the HUD playhead. `camera` and `playback` are separate response times. `longTasks` sums observed main-thread tasks of at least 50 ms through these checks. Map preparation and model reads can overlap.
+
+### Startup data and compatibility
+
+The site can still read older releases. A new `build:assets` and matching release pin enable the smaller downloads and early terrain preparation. The exporter places terrain and its textures first, groups small equipment into 256 KiB packs and creates alternate large actor models with the same mesh and full-precision samples for movement, death and the player actions in the showcase library. The complete files remain available for imports, effects and chapters with additional animations. When adding an actor pose outside combat cues, include it in `actorPoses` so clients with older data fall back to complete models.
+
+Static map, equipment, icon and actor chunks use Zstandard. The manifest, showcase JSON, tours and older releases use gzip. SHA-256 verification precedes decoding. Texture block lanes are grouped for compression and restored before upload. Identical map files share bytes. Sparse actor models recover their original offsets in the render and simulation workers.
+
+The browser keeps a 128 MiB decoded cache with up to 64 MiB reserved for the last map. On devices reporting at least 8 GiB via deviceMemory the budget increases to 256 MiB with up to 224 MiB for that map. Browser eviction and service worker restarts can still require decoding those blocks again.
+
 ## Publish a new game release
 
 Each game has its own hostname and storage origin. Workers Static Assets serves the website and game data without storage bindings or paid add-ons. Only the app deployment needs the session handler. The browser service worker downloads hashed game data on demand and verifies the compressed bytes. New imports are reconstructed on the device. Private replays are readable for two hours and expired entries are removed on later saves. The local replay budget is six runs and 384 MiB. Plans stay in the browser. Account sync and community storage require separate infrastructure.

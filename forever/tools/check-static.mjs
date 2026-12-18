@@ -14,7 +14,11 @@ const headers=Object.fromEntries(readFileSync(join(root,"site","_headers"),"utf8
   const i=l.indexOf(":");return [l.slice(0,i).trim(),l.slice(i+1).trim()];
 }));
 let calls=0,total=0,unexpected=0;
-const test=`
+const target=process.argv[4];
+const limited=target&&process.argv[5]==="--network";
+let free=0;
+let importing=!!target&&!/^\d+$/.test(target);
+const test=target?startupTest(target):`
 const send=message=>fetch("${session}",{method:"POST",body:JSON.stringify(message)});
 async function json(url){
   const res=await fetch(url);
@@ -55,7 +59,7 @@ async function run(){
 }
 run().catch(e=>send({error:e.message+" "+e.stack?.slice(0,320)}));
 `;
-const watch=`
+const watch=target?startupWatch():`
 const done=message=>fetch("${session}",{method:"POST",body:JSON.stringify(message)});
 window.addEventListener("error",e=>done({error:e.message}));
 window.addEventListener("unhandledrejection",e=>done({error:String(e.reason)}));
@@ -127,6 +131,8 @@ const server=createServer(async(req,res)=>{
     let data="";for await(const s of req)data+=s;
     const message=JSON.parse(data);
     console.log(message,{calls,assetMB:Math.round(total/1e6),unexpected});
+    if(target&&message.imported){importing=false;calls=total=0;}
+    if(target&&message.first)calls=total=0;
     res.end("ok");
     if(message.error||message.complete)finish(message.error||unexpected?1:0);
     return;
@@ -134,7 +140,10 @@ const server=createServer(async(req,res)=>{
   if(req.method!=="GET"){unexpected++;return res.writeHead(405).end();}
   if(path===session)return res.writeHead(200,{"Content-Type":"text/html"}).end('<script src="'+session+'/test.js"></script>');
   if(path===session+"/test.js"||path===session+"/watch.js")return res.writeHead(200,{"Content-Type":"text/javascript"}).end(path.endsWith("test.js")?test:watch);
-  if(path===session+"/fixture")return createReadStream("private/showcases/3337.json.gz").pipe(res.writeHead(200,{"Content-Encoding":"gzip"}));
+  if(path===session+"/fixture"&&(!target||importing)){
+    const fixture=target||"private/showcases/3337.json.gz";
+    return createReadStream(fixture).pipe(res.writeHead(200,fixture.endsWith(".gz")?{"Content-Encoding":"gzip"}:{}));
+  }
   if(!/^\/[A-Za-z0-9._/-]*$/.test(path)||path.includes(".."))return res.writeHead(404).end();
   const asset=path.startsWith("/forever/");
   const file=join(root,"site",path==="/"?"index.html":path);
@@ -144,12 +153,103 @@ const server=createServer(async(req,res)=>{
   }
   if(asset){calls++;total+=statSync(file).size;}
   const type={".js":"text/javascript",".json":"application/json",".html":"text/html",".css":"text/css",".svg":"image/svg+xml",".woff2":"font/woff2",".webp":"image/webp"}[extname(file)]||"application/octet-stream";
-  res.writeHead(200,{...headers,"Content-Type":type,"Cache-Control":asset?"max-age=31536000, immutable":"no-cache"});
+  res.writeHead(200,{...headers,"Content-Type":type,"Cache-Control":importing?"no-store":asset?"max-age=31536000, immutable":"no-cache"});
   if(path==="/")return res.end(readFileSync(file,"utf8").replace("</body>",'<script src="'+session+'/watch.js"></script></body>'));
-  createReadStream(file).pipe(res);
+  if(limited&&asset&&!importing){
+    // Shared 100 Mbit/s budget and 50 ms request latency
+    await new Promise(r=>setTimeout(r,50));
+    for await(const buf of createReadStream(file,{highWaterMark:131072})){
+      free=Math.max(free,performance.now())+buf.length/12500;
+      await new Promise(r=>setTimeout(r,Math.max(0,free-performance.now())));
+      if(res.destroyed)return;
+      res.write(buf);
+    }
+    res.end();
+  }else createReadStream(file).pipe(res);
 });
 server.listen(port,"127.0.0.1",()=>{
   const chrome=process.env.CHROME??(process.platform==="win32"?"C:/Program Files/Google/Chrome/Application/chrome.exe":"google-chrome");
-  child=spawn(chrome,["--headless=new","--no-first-run","--enable-gpu","--user-data-dir="+profile,"http://127.0.0.1:"+port+session],{windowsHide:true,stdio:"ignore"});
-  setTimeout(()=>{console.error("Static check timed out",{calls,unexpected});finish(1);},240000).unref();
+  child=spawn(chrome,["--headless=new","--no-first-run","--enable-gpu",...(target?["--window-size=1600,900"]:[]),"--user-data-dir="+profile,"http://127.0.0.1:"+port+session],{windowsHide:true,stdio:"ignore"});
+  setTimeout(()=>{console.error("Static check timed out",{calls,unexpected});finish(1);},target?360000:240000).unref();
 });
+
+// Optional fourth argument: showcase encounter ID or local raid JSON[.gz].
+// Import outside the clock with no HTTP caching, then retire its worker so
+// neither its inflated chunks nor its manifest can warm the first navigation.
+function startupTest(target){
+  if(/^\d+$/.test(target)){
+    const id=Number(target);
+    return `location.replace("/?run=${showcaseRun(id)}&fight=${selectedKills.get(id).fight}");`;
+  }
+  return `
+  (async()=>{
+    const reg=await navigator.serviceWorker.register("/replay-cache.js");
+    await navigator.serviceWorker.ready;
+    if(!navigator.serviceWorker.controller)await new Promise(r=>navigator.serviceWorker.oncontrollerchange=r);
+    const body=new Uint8Array(await (await fetch("${session}/fixture")).arrayBuffer());
+    const worker=new Worker("/prepare.js");
+    const url=await new Promise((ok,fail)=>{
+      worker.onmessage=({data})=>data.error?fail(Error(data.error)):ok(data.url);
+      worker.onerror=()=>fail(Error("Import failed"));
+      worker.postMessage({kind:"forever-run",body},[body.buffer]);
+    });
+    worker.terminate();
+    await reg.unregister();
+    await fetch("${session}",{method:"POST",body:JSON.stringify({imported:true})});
+    location.replace(url);
+  })().catch(e=>fetch("${session}",{method:"POST",body:JSON.stringify({error:e.message})}));`;
+}
+function startupWatch(){
+  return `
+  const send=data=>fetch("${session}",{method:"POST",body:JSON.stringify(data)});
+  window.addEventListener("error",e=>send({error:e.message}));
+  window.addEventListener("unhandledrejection",e=>send({error:String(e.reason)}));
+  const now=()=>Math.round(performance.now()),phases={};
+  let longTasks=0,eye,frames=0;
+  window.Worker=class extends Worker{
+    postMessage(data,...rest){
+      if(["terrain","world","open"].includes(data?.op))phases[data.op+" sent"]??=now();
+      super.postMessage(data,...rest);
+    }
+    constructor(url,options){
+      super(url,options);
+      if(String(url).includes("?render"))this.addEventListener("message",({data})=>{
+        if(data.op==="map")phases["cover received"]??=now();
+        if(data.op==="frame"){
+          frames++;
+          if(data.pose)eye=data.pose.eye.join();
+        }
+      });
+    }
+  };
+  new PerformanceObserver(list=>{
+    for(const entry of list.getEntries())longTasks+=Math.round(entry.duration);
+  }).observe({type:"longtask",buffered:true});
+  const observer=new MutationObserver(()=>{
+    const text=document.querySelector("#arrivalText")?.textContent||"";
+    if(text)phases[text.split(" · ")[0]]??=now();
+    const failed=document.querySelector("#status.failed");
+    if(failed)send({error:failed.textContent});
+    const play=document.querySelector("#play");
+    if(!play||play.disabled||document.body.classList.contains("starting")||!document.querySelector("#hud .miniMap"))return;
+    observer.disconnect();
+    const frame=()=>new Promise(requestAnimationFrame);
+    (async()=>{
+      await frame();await frame();
+      const interactive=now(),seek=document.querySelector("#hud .playhead"),start=seek.style.cssText;
+      const canvas=document.querySelector("canvas[data-gpu]"),before=eye,count=frames;
+      canvas.dispatchEvent(new WheelEvent("wheel",{deltaY:80,bubbles:true}));
+      while((!eye||eye===before||frames===count)&&now()-interactive<3000)await frame();
+      if(!eye||eye===before||frames===count)throw Error("Camera stalled");
+      const camera=now()-interactive;
+      if(play.textContent==="Play")play.click();
+      while(seek.style.cssText===start&&now()-interactive<5000)await frame();
+      if(seek.style.cssText===start)throw Error("Playback stalled");
+      const playback=now()-interactive-camera;
+      const warm=!!sessionStorage.getItem("reloaded");
+      await send({phases,interactive,playback,camera,gpu:canvas.dataset.gpu,longTasks,...(warm?{complete:true}:{first:true})});
+      if(!warm){sessionStorage.setItem("reloaded","1");location.reload();}
+    })().catch(e=>send({error:e.message}));
+  });
+  observer.observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:["class","disabled"]});`;
+}

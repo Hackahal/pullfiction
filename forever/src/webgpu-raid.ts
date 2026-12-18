@@ -131,9 +131,10 @@ export async function createRaidGPU(canvas:OffscreenCanvas,fail:(reason:unknown)
     }
   }
   const pipelines=new Map<string,GPURenderPipeline>();
+  type Batch={jobs:Map<string,Promise<GPURenderPipeline>>;bindings:Promise<void>[]};
   const layouts=new Map<string,GPUBindGroupLayout>();
-  const materials=new WeakMap<T.ShaderMaterial,ReturnType<typeof prepare>>();
-  function prepare(m:T.ShaderMaterial){
+  const materials=new WeakMap<T.ShaderMaterial,NonNullable<ReturnType<typeof prepare>>>();
+  function prepare(m:T.ShaderMaterial,batch?:Batch){
     const {fields,images,arrays,code}=program(m);
     const signature=arrays.map(a=>a?"a":"t").join("");
     let layout=layouts.get(signature);
@@ -149,9 +150,9 @@ export async function createRaidGPU(canvas:OffscreenCanvas,fail:(reason:unknown)
       write:m.depthWrite,bias:m.polygonOffset?m.polygonOffsetUnits:0,slope:m.polygonOffset?m.polygonOffsetFactor:0};
     const key=JSON.stringify(state)+code;
     let pipeline=pipelines.get(key);
-    if(!pipeline){
+    if(!pipeline&&!batch?.jobs.has(key)){
       const module=device.createShaderModule({code});
-      pipeline=device.createRenderPipeline({
+      const descriptor:GPURenderPipelineDescriptor={
         layout:device.createPipelineLayout({bindGroupLayouts:[globals,layout]}),
         vertex:{module,buffers:[geometryLayout(fields)]},
         fragment:{module,targets:[{format,blend:state.blend}]},
@@ -159,8 +160,16 @@ export async function createRaidGPU(canvas:OffscreenCanvas,fail:(reason:unknown)
         multisample:{count:4,alphaToCoverageEnabled:state.coverage},
         depthStencil:{format:"depth24plus",depthWriteEnabled:m.depthWrite&&m.depthTest,
           depthCompare:m.depthTest?"less-equal":"always",depthBias:state.bias,depthBiasSlopeScale:state.slope}
-      });
-      pipelines.set(key,pipeline);
+      };
+      if(batch){
+        batch.jobs.set(key,device.createRenderPipelineAsync(descriptor).then(p=>{
+          pipelines.set(key,p);
+          return p;
+        }));
+      }else{
+        pipeline=device.createRenderPipeline(descriptor);
+        pipelines.set(key,pipeline);
+      }
     }
     const refs=images.map(name=>{
       const [k,idx]=name.split(":");
@@ -184,18 +193,27 @@ export async function createRaidGPU(canvas:OffscreenCanvas,fail:(reason:unknown)
       })});
       return group;
     };
-    return {pipeline,fields,textures,key:fields.map(x=>x.name).join(),version:m.version,transparent:m.transparent};
+    const stateKey=fields.map(x=>x.name).join(),version=m.version,transparent=m.transparent;
+    const bind=(pipeline:GPURenderPipeline)=>({pipeline,fields,textures,key:stateKey,version,transparent});
+    if(pipeline)return bind(pipeline);
+    // Keep incomplete materials out of the draw cache until compilation succeeds.
+    batch!.bindings.push(batch!.jobs.get(key)!.then(p=>{materials.set(m,bind(p));}));
   }
   // Prepare unseen angles and spell permutations behind the loading screen.
   // Leave dynamic geometry and pose-dependent bindings to the first draw.
   async function warm(root:T.Object3D){
+    // Submit each pipeline once, allowing compilation to overlap texture uploads.
+    const batch:Batch={jobs:new Map(),bindings:[]};
     const unique=new Set<T.ShaderMaterial>();
     root.traverse(node=>{
       if(!(node instanceof T.Mesh))return;
       for(const m of Array.isArray(node.material)?node.material:[node.material]){
         if(!(m instanceof T.ShaderMaterial)||unique.has(m))continue;
         unique.add(m);
-        if(!materials.has(m))materials.set(m,prepare(m));
+        if(!materials.has(m)){
+          const ready=prepare(m,batch);
+          if(ready)materials.set(m,ready);
+        }
         for(const {value} of Object.values(m.uniforms)){
           for(const image of Array.isArray(value)?value:[value]){
             if(image instanceof T.Texture&&image.image&&!(image instanceof T.DataTexture))
@@ -204,7 +222,7 @@ export async function createRaidGPU(canvas:OffscreenCanvas,fail:(reason:unknown)
         }
       }
     });
-    await device.queue.onSubmittedWorkDone();
+    await Promise.all([device.queue.onSubmittedWorkDone(),...batch.bindings]);
   }
   const palette=new Map<T.Skeleton,number>(),ranges=new Map<T.BufferGeometry,number>();
   const placement=new WeakMap<T.Texture,{base:number;version:number}>();
@@ -285,7 +303,7 @@ export async function createRaidGPU(canvas:OffscreenCanvas,fail:(reason:unknown)
       if(!n)return;
       const started=profile?performance.now():0;
       let item=materials.get(m);
-      if(!item||item.transparent!==m.transparent||item.version!==m.version)materials.set(m,item=prepare(m));
+      if(!item||item.transparent!==m.transparent||item.version!==m.version)materials.set(m,item=prepare(m)!);
       const {pipeline,fields,textures,key}=item;
 
       const input=records.reserve(inputWords),dst=records.data;

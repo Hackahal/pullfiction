@@ -23,7 +23,7 @@ import { lighting, vertexLight } from "./lighting.ts";
 import {sceneBlockers} from "./scene-blockers.ts";
 import {fissureVents,type Vent} from "./onyxia.ts";
 
-export type WorldData = {world:WorldGeometry; emitters:number[]; blocks:[string,number][][]};
+export type WorldData = {world:WorldGeometry; emitters:number[]; terrainBlocks?:number; aliases?:Record<string,string>; blocks:[string,number][][]};
 
 function transform({matrix:m,origin:[x,y,z]}:Pick<Placement,"matrix"|"origin">) {
   return new T.Matrix4().set(m[0],m[1],m[2],x, m[3],m[4],m[5],y, m[6],m[7],m[8],z, 0,0,0,1);
@@ -42,23 +42,19 @@ export function chapterObjects(scene: Scene, read: Reader, load: Textures) {
   return stage;
 }
 
-export function arena({world,emitters}:WorldData, read: Reader, load: Textures, msaa=false,reference=false,compute?:"compute"|"compare") {
+export function landscapeStage({world}:WorldData, read:Reader, load:Textures,reference=false,compute?:"compute"|"compare") {
   const stage = new T.Group(), collision=reference?obstructions():undefined;
-  const blockers=sceneBlockers();
-  const structures:(ReturnType<typeof blockers.building>&{mesh:T.Mesh<T.BufferGeometry,T.ShaderMaterial[]>;clip:ReturnType<typeof clipBuilding>})[]=[];
   const cullers:ReturnType<typeof clipTile>[]=[];
   const layers=mapLayers<T.Object3D>();
-  const cutDepth={value:0},cutPoint=new T.Vector3();
-  const origin:Scene["origin"]=[0,0,0];
   const plants:WorldDoodad[]=[];
-  const cover=terrainCover(),room=roomCover();
+  const cover=terrainCover();
   // Use one local grid for all rendered tiles. A vertex shared by two
   // chunks must undergo the same float conversion and view transform.
   const land=world.terrain.filter(r=>r.textured);
   const center=land.length ? [
     (31.5-land.reduce((n,r)=>n+r.row,0)/land.length)*1600/3,
     (31.5-land.reduce((n,r)=>n+r.column,0)/land.length)*1600/3,0,
-  ] : origin;
+  ] : [0,0,0];
   const mist=terrainMist();
   const edges=new Map<number,number>();
   for (const region of world.terrain) {
@@ -78,6 +74,18 @@ export function arena({world,emitters}:WorldData, read: Reader, load: Textures, 
     layers.add(tile);
     stage.add(tile);
   }
+  return {stage,collision,cullers,layers,plants,cover,center,mist};
+}
+
+export function arena(info:WorldData, read: Reader, load: Textures, msaa=false,reference=false,compute?:"compute"|"compare",
+    land=landscapeStage(info,read,load,reference,compute)) {
+  const {world,emitters}=info;
+  const {stage,collision,cullers,layers,plants,cover,center,mist}=land;
+  const room=roomCover();
+  const blockers=sceneBlockers();
+  const structures:(ReturnType<typeof blockers.building>&{mesh:T.Mesh<T.BufferGeometry,T.ShaderMaterial[]>;clip:ReturnType<typeof clipBuilding>})[]=[];
+  const cutDepth={value:0},cutPoint=new T.Vector3();
+  const origin:Scene["origin"]=[0,0,0];
   const buildings=new Map<string,ReturnType<typeof building>>();
   const vents:Vent[]=[];
   for (const {placement,group} of world.groups) {
@@ -94,8 +102,7 @@ export function arena({world,emitters}:WorldData, read: Reader, load: Textures, 
       mesh.matrixAutoUpdate=false;
       mesh.matrix.copy(matrix);
       const clip=clipBuilding(mesh,!!compute);
-      if(!reference)room.add(mesh);
-      else cullers.push(clip);
+      if(reference)cullers.push(clip);
       if(!reference)structures.push({...blockers.building(template.mesh.geometry,matrix),mesh,clip});
       stage.add(mesh);
     }
@@ -117,7 +124,17 @@ export function arena({world,emitters}:WorldData, read: Reader, load: Textures, 
   stage.updateMatrixWorld(true);
   const changed=visibilityWindow(cover),outside=visibilityWindow(cover,room);
   const refresh=(node:T.Object3D)=>node.updateWorldMatrix(false,false);
-  let prior:T.Frustum|undefined,roomEnabled=true;
+  // WebGPU normally uses its own visibility pass. Only weld the CPU
+  // occluder shells if the selected backend actually requests them.
+  let prior:T.Frustum|undefined,roomEnabled=false,roomBuilt=false;
+  function setRoomCover(value:boolean){
+    if(value&&!roomBuilt){
+      for(const {mesh} of structures)room.add(mesh);
+      roomBuilt=true;
+    }
+    roomEnabled=value;
+  }
+  if(!compute)setRoomCover(true);
   function update(t:number,camera:T.PerspectiveCamera,profile?:import("./frame-profile.ts").Recorder) {
     // Resolve camera fades first. Only remaining opaque groups are allowed
     // to occlude terrain and static placements for this exact camera.
@@ -164,7 +181,7 @@ export function arena({world,emitters}:WorldData, read: Reader, load: Textures, 
     try{layers.draw(interior,()=>{if(draw)draw(stage);else renderer.render(stage,camera);});}
     finally{cutDepth.value=0;props.visible=grass.visible=heavens.visible=true;}
   }
-  return {stage,update,blockers,room,props,mist,center,vents,setRoomCover(value:boolean){roomEnabled=value;},clip:collision?.clip,cover,overhead};
+  return {stage,update,blockers,room,props,mist,center,vents,setRoomCover,clip:collision?.clip,cover,overhead};
 }
 
 // Each ADT header rounds its own origin to float32. Reconstruct the

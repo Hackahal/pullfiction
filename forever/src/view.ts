@@ -1,3 +1,6 @@
+import {textureLanes} from "./texture-lanes.ts";
+import {selectBodies,type ReplayBodies} from "./replay-bodies.ts";
+declare const REPLAY_BODIES:ReplayBodies|undefined;
 import * as T from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { arena, type WorldData } from "./arena.ts";
@@ -1045,6 +1048,15 @@ async function boot() {
   const canIsolate=!!reportData?.hud&&!reviewing&&params.get("threaded")!=="0"&&params.get("hud")!=="0"&&
     !["plan","aoCheck","coverCheck","checkGPU","checkFrames"].some(k=>params.has(k))&&
     typeof Worker!=="undefined"&&typeof output.transferControlToOffscreen==="function";
+  // Start the first chapter and its map while WebGPU support is probed.
+  const firstID=Number(params.get("fight")??reportData?.initial);
+  let opening:Promise<Scene>|undefined,manifest:Promise<WorldData>|undefined;
+  const firstChapter=reportData?.chapters.find(c=>c.id===firstID);
+  if(canIsolate&&firstChapter&&!firstChapter.pending&&!firstChapter.reason){
+    opening=json<Scene>(runURL("/chapter/"+firstID));
+    manifest=opening.then(scene=>json<WorldData>("/world/"+scene.map));
+    void manifest.catch(()=>{});
+  }
   const renderWorker=canIsolate?await connectRenderer():undefined;
   const isolated=!!renderWorker;
   if(params.get("webgpu")==="1"&&!isolated)throw Error("WebGPU requires the threaded raid editor.");
@@ -1119,45 +1131,60 @@ async function boot() {
   ui("run").hidden=bar.hidden=clock.hidden=short;
   bar.max=String(length);
   const worlds=new Map<number,Promise<LoadedWorld>>();
-  function environment(map:number) {
+  function environment(map:number,alongside?:()=>Promise<void>) {
     const ready=worlds.get(map);
     if (ready) return ready;
-    const pending=loadWorld(map).catch(error=>{worlds.delete(map);throw error;});
+    const pending=loadWorld(map,alongside).catch(error=>{worlds.delete(map);throw error;});
     worlds.set(map,pending);
     return pending;
   }
-  async function loadWorld(map:number):Promise<LoadedWorld> {
-    preparing(49,"Reading the raid map…");
+  async function loadWorld(map:number,alongside?:()=>Promise<void>):Promise<LoadedWorld> {
+    preparing(alongside?15:49,"Reading the raid map…");
     const path="/world/"+map;
-    const info=await json<WorldData>(path);
+    const info=await (manifest&&map===(await opening)?.map?manifest:json<WorldData>(path));
+    manifest=opening=undefined;
     if (info.world.map!==map) throw Error("Map changed during load");
     const files:Assets=new Map();
     const read=(key:string)=>{
-      const bytes=files.get(key);
+      const bytes=files.get(info.aliases?.[key]??key);
       if (!bytes) throw Error("Missing world asset "+key);
       return bytes;
     };
     let next=0, received=0;
+    const early=thread&&alongside?info.terrainBlocks??0:0;
+    const terrain:Assets=new Map();
+    let remaining=early;
     async function worker() {
       while (next<info.blocks.length) {
         const i=next++;
+        if(i>8&&i===info.blocks.length-3&&alongside){
+          actors=alongside();
+          void actors.catch(()=>{});
+        }
         const response=await fetch(path+"/"+i);
         if (!response.ok) throw Error("Could not load map block "+i);
         const block=new Uint8Array(await response.arrayBuffer());
         let offset=0;
         for (const [key,size] of info.blocks[i]) {
-          files.set(key,block.subarray(offset,offset+size));
+          (i<early?terrain:files).set(key,textureLanes(block.subarray(offset,offset+size),false));
           offset+=size;
         }
         if (offset!==block.length) throw Error("Truncated map data");
-        status.textContent="Loading the raid map · "+(++received)+" / "+info.blocks.length;
-        preparing(49+29*received/info.blocks.length,status.textContent);
+        if(i<early&&--remaining===0)thread!.terrain(info,terrain);
+        received++;
+        if(actors)continue;
+        status.textContent="Loading the raid map · "+received+" / "+info.blocks.length;
+        preparing((alongside?15:49)+29*received/info.blocks.length,status.textContent);
       }
     }
-    await Promise.all(Array.from({length:4},worker));
+    let actors:Promise<void>|undefined;
+    await Promise.all(Array.from({length:8},worker));
     status.textContent="Building terrain and "+info.world.doodads.length.toLocaleString()+" props…";
-    preparing(80,"Building the landscape…");
-    if(thread)return {thread,cover:await thread.world(info,files,mode.value==="occlusion")};
+    if(!actors)preparing(alongside?46:80,"Building the landscape…");
+    if(thread){
+      const [cover]=await Promise.all([thread.world(info,files,mode.value==="occlusion"),actors??alongside?.()]);
+      return {thread,cover};
+    }
     const world=arena(info,read,textureLoader(read,{}),!!renderer.getContext().getContextAttributes()?.antialias,reviewing);
     status.textContent="Preparing map shaders and textures…";
     preparing(87,"Preparing light and textures…");
@@ -1165,11 +1192,15 @@ async function boot() {
     return {local:world,cover:world.cover};
   }
   const pending=new Map<string,Promise<void>>();
+  const initialHud=new WeakMap<Scene,HudData>();
   const buffered=new Map<number,Promise<Scene>>();
   const warming=new Map<number,ReturnType<typeof prefetchChapter>>();
   let active:ReturnType<typeof mount>|undefined, current=-1, mounted=-1, ticket=0;
   async function fetchAsset(key:string) {
-    const response=await fetch("/asset/"+encodeURIComponent(key));
+    let response=await fetch("/asset/"+encodeURIComponent(key));
+    // A previous service worker may still control this tab during an update.
+    if(response.status===404&&key.startsWith("actor:"))
+      response=await fetch("/asset/"+encodeURIComponent(key.slice(key.indexOf(":",6)+1)));
     if (!response.ok) throw Error("Failed to load "+key);
     assets.set(key,new Uint8Array(await response.arrayBuffer()));
   }
@@ -1178,7 +1209,7 @@ async function boot() {
     await ensureChapter(id,current===i);
     if(raid.chapters.find(c=>c.id===id)?.reason)throw Error("Unavailable pull "+id);
     let scene:Scene;
-    if(current===i)scene=await json<Scene>(runURL("/chapter/"+id));
+    if(current===i)scene=await (opening&&firstID===id?opening:json<Scene>(runURL("/chapter/"+id)));
     else{
       const task=prefetchChapter(id);
       warming.set(i,task);
@@ -1187,11 +1218,16 @@ async function boot() {
     }
     if (scene.fight!==id) throw Error("Chapter changed during load");
     restoreRicochet(scene);
+    if(typeof REPLAY_BODIES!=="undefined"&&REPLAY_BODIES)selectBodies(scene,REPLAY_BODIES);
     if(current===i && arrival){
       const {encounterID,kind,duration}=items[i];
       destination(scene.map,scene.title,encounterID,kind+" · "+time(duration));
     }
+    // Start the large actors while the last map requests are in flight.
+    // Keep the worker busy with terrain during the smaller equipment reads.
+    const overlap=!!(thread&&arrival&&current===i&&!worlds.has(scene.map));
     const queue=scene.resources.filter(key=>!assets.has(key));
+    if(overlap)queue.sort((a,b)=>Number(a.startsWith("actor:"))-Number(b.startsWith("actor:")));
     const total=queue.length;
     let completed=0;
     async function worker() {
@@ -1203,11 +1239,20 @@ async function boot() {
         completed++;
         if (current===i && (completed%16===0||completed===total)){
           status.textContent="Loading "+scene.title+" · "+completed+" / "+total;
-          preparing(15+32*completed/total,"Loading models and effects · "+completed+" / "+total);
+          preparing((overlap?46:15)+32*completed/total,"Loading models and effects · "+completed+" / "+total);
         }
       }
     }
-    await Promise.all(Array.from({length:i===current?12:3},worker));
+    async function models(){
+      await Promise.all(Array.from({length:i===current?32:3},worker));
+      if(overlap)preparing(80,"Preparing light and textures…");
+    }
+    if(overlap){
+      const [,hud]=await Promise.all([environment(scene.map,models),
+        raid.hud&&params.get("hud")!=="0"?json<HudData>(runURL("/hud/"+scene.fight)):undefined]);
+      if(hud)initialHud.set(scene,hud);
+    }
+    else await models();
     return scene;
   }
   function buffer(i:number) {
@@ -1270,8 +1315,9 @@ async function boot() {
     buffer(i).then(async data=>{
       if (token!==ticket) return;
       const [world,hud]=await Promise.all([environment(data.map),raid.hud && params.get("hud")!=="0"
-        ? json<HudData>(runURL("/hud/"+data.fight)) : undefined]);
+        ? initialHud.get(data)??json<HudData>(runURL("/hud/"+data.fight)) : undefined]);
       if (token!==ticket) return;
+      initialHud.delete(data);
       if(hud)restoreEncounterBoss(hud,item);
       const progress=(local:number)=>{
         if (short) return;

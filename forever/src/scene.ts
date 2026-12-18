@@ -20,6 +20,7 @@ export type Scene = {
   particleModels: number[];
   ribbonModels: number[];
   effectMeshes: number[];
+  bodyKeys?:Record<string,string>;
   resources: string[]; appearances: Appearance[]; cues: Cue[]; visuals: Visual[];
   beams?: Beam[];
   spellNames: Record<number, string>;

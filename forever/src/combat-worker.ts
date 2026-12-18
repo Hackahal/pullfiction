@@ -1,3 +1,4 @@
+import {expandBody} from "./replay-bodies.ts";
 import {particleMode,type ParticleMode} from "./particle-sprites.ts";
 import {renderWorker} from "./game-worker.ts";
 import {homeWorker} from "./home-worker.ts";
@@ -41,6 +42,8 @@ else self.onmessage=({data}:MessageEvent<Setup|Job>)=>{
   if("scene" in data){
     // Keep only the intersection of successive chapters. Scene-specific
     // motion, sockets, histories and render pools always start fresh.
+    for(const [key,model] of data.models)if(data.scene.bodyKeys?.[key])
+      data.models.set(key,expandBody(model));
     for(const key of data.retain){
       const bytes=previous.get(key);
       if(!bytes)throw Error("Missing retained model "+key);

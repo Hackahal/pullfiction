@@ -30,6 +30,7 @@ export type GameRequest=
   |{op:"motion";id:number;motion:CameraMotion;at:number}
   |{op:"observe";id:number;pose?:ObserverView}
   |{op:"canvas";canvas:OffscreenCanvas;webgpu?:boolean;compare?:boolean}
+  |{op:"terrain";info:WorldData;files:Assets}
   |{op:"world";info:WorldData;files:Assets;occlusion:boolean}
   |{op:"open";id:number;chapter:GameChapter}
   |{op:"dispose"|"pause"|"prepare";id:number}
@@ -140,6 +141,10 @@ export function gameBridge(canvas:HTMLCanvasElement,fail:(error:Error)=>void,wor
   post({op:"canvas",canvas:output,webgpu,compare:params.get("compareWebGPU")==="1"},[output]);
   return {
     canvas,
+    terrain(info:WorldData,files:Assets){
+      if(failure)throw failure;
+      post({op:"terrain",info,files},[...new Set([...files.values()].map(b=>b.buffer as ArrayBuffer))]);
+    },
     world(info:WorldData,files:Assets,occlusion:boolean){
       if(failure)throw failure;
       const cover=new Promise<TerrainCover>((resolve,reject)=>maps.set(info.world.map,{resolve,reject}));
