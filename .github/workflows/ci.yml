@@ -29,6 +29,8 @@ jobs:
       - run: npm run check
       - run: npm test
       - run: npm run check:bundles
+      - run: npm ci --prefix ../tools/release --ignore-scripts --no-audit --no-fund
+      - run: node tools/check-routing.mjs
 
   assets:
     runs-on: ubuntu-latest

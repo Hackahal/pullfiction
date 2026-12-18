@@ -56,6 +56,7 @@ for(const [name,entry] of Object.entries(entries)){
   write(name,bytes);
   console.log(name,bytes.length,gzipSync(bytes).length);
 }
+if(hosted)write("404.html",readFileSync("404.html"));
 write("index.html",readFileSync("library.html","utf8")
   .replace('<link rel="stylesheet" href="/library.css">','<style>body{background:#0b0f12;color:white}</style>')
   .replace('src="/library.js"','src="/start.js"'));
