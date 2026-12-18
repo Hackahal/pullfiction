@@ -34,6 +34,7 @@
     "@noble/hashes": "2.5.0",
     "buffer": "6.0.3",
     "fflate": "0.8.4",
+    "fzstd": "0.1.1",
     "oauth4webapi": "3.8.8",
     "roughjs": "4.6.6",
     "three": "0.187.0"

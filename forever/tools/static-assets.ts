@@ -6,6 +6,7 @@ import {parseArgs} from "node:util";
 import {gunzipSync} from "node:zlib";
 import {selectedKills,showcaseRun} from "../src/guide-examples.ts";
 import {talentArt} from "../src/library-identity.ts";
+import {bodyInventory} from "./replay-body.ts";
 import {packWriter,digest} from "./static-pack.ts";
 import {openPack} from "./pack.ts";
 import {withSupplement} from "./spell-supplement.ts";
@@ -25,7 +26,8 @@ const pack=withSupplement(openPack(required("pack")),required("supplement"));
 const writer=packWriter(folder,pack);
 const MiB=1024**2;
 const routes:Routes=new Map();
-showcaseRoutes(routes,pack,required("bodies"));
+showcaseRoutes(routes,pack,required("bodies"),digest);
+const inventory=bodyInventory();
 const rooms=[],sources:Record<string,string>={};
 let specIcons;
 const resources=new Map<string,number>();
@@ -47,19 +49,23 @@ for(const [id,kill] of selectedKills){
     if(!path.startsWith(prefix+"/"))continue;
     const sub=path.slice(prefix.length);
     if(!/^\/(?:raid\.json|(?:hud|chapter|arena|evidence)\/\d+|cooldowns\/[a-f0-9]{64})$/.test(sub))throw Error("Unexpected showcase route");
-    writer.put(path,gunzipSync(r.body));
+    const bytes=gunzipSync(r.body);
+    if(sub.startsWith("/chapter/"))inventory.include(JSON.parse(bytes.toString()));
+    writer.put(path,bytes);
   }
 }
 writer.flush();
+writer.compact(true);
 const marks="read:interface/targetingframe/ui-raidtargetingicons.blp";
-writer.put("/icon/raid-marks.png",iconPNG(pack.read(marks)));
-for(const [path,r] of routes)if(path.startsWith("/icon/")&&!writer.has(path))writer.put(path,r.body);
+writer.put("/icon/raid-marks.png",iconPNG(pack.read(marks)),128*1024);
+for(const [path,r] of routes)if(path.startsWith("/icon/")&&!writer.has(path))writer.put(path,r.body,128*1024);
 writer.flush();
 for(const [path,r] of routes)if(path.startsWith("/world/")){
   writer.put(path,r.body);
   if(!path.slice(7).includes("/"))console.log(path);
 }
 writer.flush();
+writer.compact(false);
 const list=join(dirname(required("pack")),"verified-listfile.csv");
 const icons=existsSync(list)?readFileSync(list,"utf8").split(/\r?\n/).filter(s=>/^\d+;interface[\\/]icons[\\/]/i.test(s)).join("\n"):"";
 for(const name of inputs){
@@ -75,11 +81,16 @@ for(const name of ["pack","supplement"]){
 for(const key of keys.filter(k=>k.startsWith("catalog:")&&!k.startsWith("catalog:terrain-")))writer.put(key,pack.read(key));
 writer.flush();
 for(const key of keys.filter(k=>k.startsWith("map:"))){writer.put(key,pack.read(key));writer.flush();}
+writer.compact(true);
 for(const [key] of [...resources].sort((a,b)=>b[1]-a[1])){
   const path="/asset/"+encodeURIComponent(key);
-  writer.put(key,routes.get(path)!.body,8*MiB);
+  // Avoid pulling unrelated equipment into a chapter. Large originals
+  // still need efficient sequential reads during local reconstruction.
+  const bytes=routes.get(path)!.body;
+  writer.put(key,bytes,bytes.length>MiB/2?8*MiB:MiB/4);
 }
 writer.flush();
+writer.compact(false);
 for(const file of readdirSync(dirname(required("bodies")))){
   if(!/^\d+\.blp$/.test(file))continue;
   const key="read:id:"+file.slice(0,-4);
@@ -92,6 +103,8 @@ for(const key of keys){
   if(!/^(read|world|model):/.test(key))throw Error("Unexpected resource "+key);
   writer.put(key,pack.read(key),2*MiB);
 }
+writer.compact(true);
+const bodies=inventory.write(writer,key=>routes.get("/asset/"+encodeURIComponent(key))?.body);
 const summary=writer.finish();
 console.log(summary);
 const tour:Record<string,string>={};
@@ -104,4 +117,4 @@ for(const id of [3337,3349,251084])for(const ext of ["json","bin"]){
 }
 writeFileSync(join(dir,"_headers"),"/*\n  Access-Control-Allow-Origin: *\n  Cross-Origin-Resource-Policy: cross-origin\n  Cache-Control: public, max-age=31536000, immutable\n  X-Content-Type-Options: nosniff\n");
 if(readdirSync(folder).length>19999)throw Error("Too many static files");
-writeFileSync(join(root,"release.json"),JSON.stringify({...summary,revision:pack.revision,rooms,specIcons,sources,tour}));
+writeFileSync(join(root,"release.json"),JSON.stringify({...summary,bodies,revision:pack.revision,rooms,specIcons,sources,tour}));

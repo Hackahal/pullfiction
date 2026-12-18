@@ -23,6 +23,8 @@ async function start(){
       if(sw.controller)ready();
     });
   }
+  // Overlap index verification with loading and compiling the editor.
+  if(editor&&!auth&&q.has("run"))sw.controller?.postMessage("prepare-index");
   const script=document.createElement("script");
   script.src=auth?"/connect.js":editor?"/app.js":"/library.js";
   if(!editor||auth)script.type="module";

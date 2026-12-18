@@ -1,3 +1,5 @@
+import {textureLanes} from "../src/texture-lanes.ts";
+import {decompress} from "fzstd";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {mkdtempSync,readFileSync,rmSync} from "node:fs";
@@ -46,4 +48,29 @@ test("only the production Forever root maps to the original Warcraft Logs callba
   for(const url of [origin+"/other",origin+"/#other",origin+".invalid/","http://127.0.0.1:8096/"]){
     assert.equal(normalizeCallback(new URL(url)).href,url);
   }
+});
+
+test("map texture lanes restore every byte including mip tails and unaligned data",()=>{
+  for(const encoding of [0,1,7]){
+    const b=Buffer.alloc(5000).subarray(3);
+    b.write("BLP2");b[8]=2;b[10]=encoding;b.writeUInt32LE(1172,20);
+    for(let i=1172;i<b.length;i++)b[i]=(i*17+i%37)&255;
+    const compact=textureLanes(b,true);
+    assert.notDeepEqual(Buffer.from(compact),b);
+    assert.deepEqual(Buffer.from(textureLanes(compact,false)),b);
+    assert.equal(textureLanes(b,false),b);
+  }
+});
+
+test("compact static chunks round trip through the browser Zstandard decoder",t=>{
+  const dir=mkdtempSync(join(tmpdir(),"pf-zstd-"));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const writer=packWriter(dir,{build:{product:"wowf",version:"1",buildKey:"test"},revision:"b".repeat(64)});
+  const source=Buffer.from("static replay data".repeat(32000));
+  writer.compact(true);
+  writer.put("sample",source,200000);
+  writer.compact(false);
+  const index=checkIndex(JSON.parse(gunzipSync(readFileSync(join(dir,writer.finish().path))).toString()));
+  const chunks=index.chunks.map(([hash])=>decompress(readFileSync(join(dir,hash+".bin"))));
+  assert.deepEqual(Buffer.from(unpack(index.entries.sample,chunks)),source);
 });

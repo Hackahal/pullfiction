@@ -1,3 +1,4 @@
+import {expandBody} from "./replay-bodies.ts";
 import {stillwind} from "./stillwind.ts";
 import {lavaEruptions} from "./lava-eruptions.ts";
 import { arena, chapterObjects } from "./arena.ts";
@@ -103,14 +104,23 @@ export function releaseScene(scene:T.Scene,renderer:T.WebGLRenderer,replacing:bo
     renderer.renderLists.dispose();
 }
 
+const expanded=new WeakMap<Uint8Array,Uint8Array>();
 export function combatStage(data:Scene,files:Map<string,Uint8Array>,world:ReturnType<typeof arena>|undefined,
   renderer:T.WebGLRenderer,passes:ReturnType<typeof displayPasses>,camera:T.PerspectiveCamera,
   hooks:{start:number;mechanics?:number[];raid?:Pick<Raid,"engagements">;hud?:{actors:{id:number;name:string;guild?:string}[];enemies?:HudData["enemies"]};room?:unknown},
   reviewing:boolean,params:URLSearchParams,trace:boolean,webgpu=false){
-  const read = (key: string) => {
-    const bytes = files.get(key);
-    if (!bytes) throw Error("Missing scene resource " + key);
+  // Simulation workers get the same sparse payload as the render worker,
+  // avoiding a full copy of every empty joint span for each lane.
+  const source = (key:string) => {
+    const bytes=files.get(data.bodyKeys?.[key]??key);
+    if(!bytes)throw Error("Missing scene resource "+key);
     return bytes;
+  };
+  const read = (key:string) => {
+    const bytes=source(key);
+    if(!data.bodyKeys?.[key])return bytes;
+    if(!expanded.has(bytes))expanded.set(bytes,expandBody(bytes));
+    return expanded.get(bytes)!;
   };
   const textures = textureLoader(read, data.atlases);
   const scene = new T.Scene();
@@ -147,7 +157,7 @@ export function combatStage(data:Scene,files:Map<string,Uint8Array>,world:Return
     else world.mist.mistInfo.value[0]=-1;
   }
   const pipeline=world&&!reviewing&&!hooks.room&&hooks.raid&&typeof Worker!=="undefined"&&params.get("serial")!=="1"
-    ?combatPipeline(data,read,playback,passes.simulation,trace,
+    ?combatPipeline(data,source,playback,passes.simulation,trace,
         params.get("lanes")==="1"?1:params.get("lanes")==="3"?3:
         (globalThis.navigator?.hardwareConcurrency??1)>=6?2:1):undefined;
   const drawn:DrawnActor[]=[];

@@ -14,7 +14,7 @@ import { skyResources } from "../src/sky.ts";
 
 // One inventory per client map. Keep collision selection independent. A roof,
 // cave or neighboring tile can be visible without a single logged position.
-export function worldFiles(map:number, read:(key:string)=>Buffer, has:(key:string)=>boolean) {
+export function worldFiles(map:number, read:(key:string)=>Buffer, has:(key:string)=>boolean,digest?:(data:Uint8Array)=>string) {
   const keys=new Set<string>(), textures=new Set<string>();
   const world=worldGeometry(read,map);
   const effectIDs=new Set<number>(), detailModels=new Set<number>();
@@ -27,6 +27,9 @@ export function worldFiles(map:number, read:(key:string)=>Buffer, has:(key:strin
       for (const id of layer.effects) if (id && id!==0xffffffff) effectIDs.add(id);
     }
   }
+  // Keep the landscape self-contained at the front of the map stream.
+  for(const key of textures)keys.add(key);
+  const terrainFiles=keys.size;
   const missingEffects:number[]=[];
   for (const id of effectIDs) {
     const effect=catalog[id];
@@ -100,17 +103,24 @@ export function worldFiles(map:number, read:(key:string)=>Buffer, has:(key:strin
   }
   // Serve several related files per response, avoiding thousands of fetches.
   const blocks:[string,number][][]=[];
-  let bytes=0, size=0;
+  let bytes=0, size=0, written=0, terrainBlocks=0;
+  const copies=new Map<string,string>(),aliases:Record<string,string>={};
   for (const key of keys) {
-    const n=read(key).length;
+    const data=read(key),n=data.length;
+    if(digest){
+      const hash=digest(data),prior=copies.get(hash);
+      if(prior&&written>=terrainFiles){aliases[key]=prior;continue;}
+      copies.set(hash,key);
+    }
     if (!blocks.length || size+n>8*1024*1024) {blocks.push([]);size=0;}
     blocks[blocks.length-1].push([key,n]);
     size+=n;
     bytes+=n;
+    if(++written===terrainFiles)terrainBlocks=blocks.length;
   }
   const report={...world.diagnostics,tiles:world.terrain.length,groups:world.groups.length,shaders,
     placements,ready:world.doodads.length,models:ready.size,gaps,emitters:emitters.length,
     clutter:{effects:effectIDs.size,models:[...detailModels].filter(id=>ready.has(id)).length,missingEffects},
     textures:textures.size,bytes};
-  return {world,emitters,blocks,report};
+  return {world,emitters,blocks,terrainBlocks,aliases,report};
 }

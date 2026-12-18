@@ -9,23 +9,36 @@ import { lighting, vertexLight } from "./lighting.ts";
 // Packed ADTs normalize both big and 4-bit alpha to 64x64 byte RLE.
 export function readAlpha(bytes: Uint8Array) {
   const values = new Uint8Array(4096);
+  decodeAlpha(bytes,values,0,1);
+  return values;
+}
+
+// Decode directly into the interleaved channel of the final mask.
+function decodeAlpha(bytes:Uint8Array,values:Uint8Array,channel:number,stride:number){
   let p = 0, out = 0;
-  while (out < values.length) {
+  while (out < 4096) {
     const control = bytes[p++], run = control & 127;
     const size = control & 128 ? 1 : run;
-    if (!run || out + run > values.length || p + size > bytes.length)
+    if (!run || out + run > 4096 || p + size > bytes.length)
       throw Error("Invalid ADT layer alpha run");
-    if (control & 128) values.fill(bytes[p], out, out+run);
-    else values.set(bytes.subarray(p,p+size),out);
-    out += run;
-    p += size;
+    const end=out+run;
+    if(control&128){
+      const value=bytes[p++];
+      if(value)while(out<end)values[channel+stride*out++]=value;
+      else out=end;
+    }else while(out<end)values[channel+stride*out++]=bytes[p++];
   }
-  return values;
 }
 
 // A 4-bit expansion of a byte mask can still pass every RLE check.
 // Validate the joint weight budget before rendering a negative base layer.
 export function checkCoverage(masks:Uint8Array[]) {
+  if(masks.length===1){
+    const m=masks[0];
+    for(let i=0;i<4096*4;i+=4)if(m[i]+m[i+1]+m[i+2]+m[i+3]>255)
+      throw Error("ADT layer weights exceed 255 at texel "+i/4);
+    return;
+  }
   for (let i=0;i<4096*4;i+=4) {
     let sum=0;
     for (const mask of masks) sum+=mask[i]+mask[i+1]+mask[i+2]+mask[i+3];
@@ -52,10 +65,12 @@ function layers(data: Uint8Array, names: string[]) {
     const end = p+16<table.length ? records.getUint32(p+24,true) : maps?.length;
     if (!maps || end===undefined || start>=end || end>maps.length) throw Error("Invalid ADT mask range");
     const payload = maps.subarray(start,end);
-    const weights = flags & 0x200 ? readAlpha(payload) : payload;
-    if (weights.length!==4096) throw Error("Invalid ADT mask length");
     const channel=p/16-1, mask=masks[channel>>2];
-    for (let i=0;i<weights.length;i++) mask[i*4+(channel&3)] = weights[i];
+    if(flags&0x200)decodeAlpha(payload,mask,channel&3,4);
+    else{
+      if(payload.length!==4096)throw Error("Invalid ADT mask length");
+      for(let i=0;i<4096;i++)mask[i*4+(channel&3)]=payload[i];
+    }
   }
   if (keys.length>2) checkCoverage(masks);
   const bgra = parts.get("MCCV");

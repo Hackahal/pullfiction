@@ -13,7 +13,7 @@ if(!values.out)throw Error("Supply --out DIRECTORY from static-assets");
 const root=values.out,site=join(root,"site");
 const hosted=values.hosted?await hostedInputs():undefined;
 if(hosted&&existsSync(site)&&readdirSync(site).length)throw Error("Use a clean output directory for production");
-const {rooms,specIcons,sources,tour,path}=hosted?.release??JSON.parse(readFileSync(join(root,"release.json"),"utf8"));
+const {rooms,specIcons,sources,tour,path,bodies}=hosted?.release??JSON.parse(readFileSync(join(root,"release.json"),"utf8"));
 const clientId=hosted?.clientId||process.env.VITE_WCL_CLIENT_ID||(existsSync(".env.local")&&parseEnv(readFileSync(".env.local","utf8")).VITE_WCL_CLIENT_ID);
 if(!clientId||!/^[a-zA-Z0-9_-]+$/.test(clientId))throw Error("Set VITE_WCL_CLIENT_ID to a public PKCE client");
 if(!hosted)console.log("Game release hash",publishInputs(root,clientId));
@@ -50,7 +50,7 @@ for(const [name,entry] of Object.entries(entries)){
     format:auth||name==="library.js"?"esm":"iife",
     plugins:[...(hosted?[publicTables]:[]),...(name==="app.js"||name==="combat-worker.js"?[replayMatrices]:[])],
     banner:auth?{js:'const RANKING_CONFIG={origins:[location.origin],clientId:'+JSON.stringify(clientId)+',sources:'+JSON.stringify(sources)+'};'}:undefined,
-    define:{STATIC_FOREVER:"true",EDITOR_TEMPLATE:JSON.stringify(editor),RELEASE:JSON.stringify(release)}
+    define:{REPLAY_BODIES:JSON.stringify(bodies)??"undefined",STATIC_FOREVER:"true",EDITOR_TEMPLATE:JSON.stringify(editor),RELEASE:JSON.stringify(release)}
   });
   const bytes=result.outputFiles[0].contents;
   write(name,bytes);

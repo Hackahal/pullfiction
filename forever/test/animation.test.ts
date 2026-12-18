@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Quaternion, Vector3 } from "three";
 import { emitterPose, readAnimation } from "../src/animation.ts";
+import {replayBody,sparseBody} from "../tools/replay-body.ts";
+import {actorPoses,selectBodies,expandBody} from "../src/replay-bodies.ts";
+import type {Scene} from "../src/scene.ts";
 
 // Two clips, one independent global clock, a child listed before its parent.
 const child = 0x14c + 4 + 2*68, parent = child + 108;
@@ -203,4 +206,34 @@ test("rejects foreign models, cycles, malformed tracks and truncated tables", ()
   invalid.writeUInt32LE(4, invalid.readUInt32LE(parent+20) + 4);
   assert.throws(() => readAnimation(invalid), /key range/);
   assert.throws(() => readAnimation(model().subarray(0, -1)), /table/);
+});
+
+test("replay bodies preserve exact CPU and GPU samples including global tracks",()=>{
+  const original=model(),copy=Buffer.from(original);
+  const variants=replayBody(original,new Set([0]));
+  assert.deepEqual(Buffer.from(expandBody(sparseBody(variants))),variants);
+  assert.equal(expandBody(original),original);
+  assert.deepEqual(original,copy);
+  assert.notDeepEqual(variants,original);
+  const full=readAnimation(original),packed=readAnimation(variants);
+  assert.deepEqual(packed.sequences,full.sequences);
+  for(const ms of [0,5,500.125,999.99,1240,14]){
+    assert.deepEqual(packed.pose(0,ms,ms+37),full.pose(0,ms,ms+37));
+    assert.deepEqual(packed.gpuClip(0,ms,ms+37),full.gpuClip(0,ms,ms+37));
+  }
+});
+
+test("shared bodies fall back to complete models for effects and rare casts in any form",()=>{
+  const keys=[1,2,3,4].map(id=>"model:id:"+id);
+  const scene={
+    resources:[...keys],particleModels:[],ribbonModels:[],effectMeshes:[4],
+    appearances:[
+      {id:1,base:{fileDataID:1},forms:[]},
+      {id:2,base:{fileDataID:2},forms:[{display:{fileDataID:1}}]},
+      {id:3,base:{fileDataID:5,classicFileDataID:3},forms:[{display:{fileDataID:4}}]}
+    ],cues:[{id:2,animations:[0],initial:[777]}]
+  } as unknown as Scene;
+  selectBodies(scene,{keys,clips:actorPoses,version:"test"});
+  assert.deepEqual(scene.resources,[keys[0],keys[1],"actor:test:"+keys[2],keys[3]]);
+  assert.deepEqual(scene.bodyKeys,{[keys[2]]:"actor:test:"+keys[2]});
 });

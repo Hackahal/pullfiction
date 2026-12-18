@@ -1,10 +1,11 @@
+import {textureLanes} from "../src/texture-lanes.ts";
 import {existsSync,readFileSync} from "node:fs";
 import {dirname,join} from "node:path";
 import {selectedKills,showcaseRun} from "../src/guide-examples.ts";
 import type {Routes} from "./serve.ts";
 import {worldFiles} from "./world-files.ts";
 
-export function showcaseRoutes(routes:Routes,pack:{read:(key:string)=>Buffer;has:(key:string)=>boolean},bodies?:string){
+export function showcaseRoutes(routes:Routes,pack:{read:(key:string)=>Buffer;has:(key:string)=>boolean},bodies?:string,digest?:(data:Uint8Array)=>string){
   const folder="private/showcases";
   for(const [id,kill] of selectedKills){
     const dir=folder+"/"+id,manifest=dir+"/index.json";
@@ -29,10 +30,10 @@ export function showcaseRoutes(routes:Routes,pack:{read:(key:string)=>Buffer;has
     }
     const root="/world/"+index.map;
     if(!routes.has(root)){
-      const {world,blocks,emitters}=worldFiles(index.map,pack.read,pack.has);
-      routes.set(root,{type:"application/json",body:Buffer.from(JSON.stringify({world,blocks,emitters}))});
+      const {world,blocks,emitters,terrainBlocks,aliases}=worldFiles(index.map,pack.read,pack.has,digest);
+      routes.set(root,{type:"application/json",body:Buffer.from(JSON.stringify({world,blocks,emitters,terrainBlocks,aliases}))});
       blocks.forEach((block,i)=>routes.set(root+"/"+i,{
-        type:"application/octet-stream",get body(){return Buffer.concat(block.map(([key])=>pack.read(key)));}
+        type:"application/octet-stream",get body(){return Buffer.concat(block.map(([key])=>digest?textureLanes(pack.read(key),true):pack.read(key)));}
       }));
     }
   }
