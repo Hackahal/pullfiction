@@ -14,6 +14,17 @@ test("the normal and flying cameras have a fixed 140 to 240 yard fog band",()=>{
   assert.equal(drawDistance(400)-fogWidth,460);
 });
 
+test("fog follows the selected range and extends with orbit zoom only",()=>{
+  const camera=new T.PerspectiveCamera();
+  for(const base of [200,600]){
+    setViewRange(camera,.12,drawDistance(30,false,base));
+    assert.equal(rangeOf(camera),base);
+    assert.equal(rangeOf(camera)-fogWidth,base-100);
+    assert.equal(drawDistance(500,true,base),base);
+    assert.equal(drawDistance(500,false,base)-fogWidth,560);
+  }
+});
+
 test("distance rejects off-axis geometry before submission and preserves bounds crossing the limit",()=>{
   const camera=new T.PerspectiveCamera(42,3,.12,240);
   const changed=visibilityWindow();

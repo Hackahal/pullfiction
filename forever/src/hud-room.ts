@@ -68,6 +68,7 @@ export function planRoomHud(canvas:HTMLCanvasElement,scene:Scene,room:PlanArena,
     if(!e.button&&Math.hypot(startX-e.clientX,startY-e.clientY)<4)plan.place(e,camera,0);
   },{signal});
   return {
+    settings:find("settings"),
     get props(){return plan.props;},get hand(){return plan.hand;},get bareArena(){return true;},
     playState(){},get overhead(){return overhead?tactical.camera:undefined;},
     planning:true,get flightAllowed(){return plan.cameraAllowed;},
