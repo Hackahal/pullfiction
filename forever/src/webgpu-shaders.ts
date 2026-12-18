@@ -245,9 +245,63 @@ export function program(m:T.ShaderMaterial){
       let ramp=min(1.,6.*min(i.a.z,1.-i.a.z));
       return vec4f(mix(vec3f(1.),mask.rgb,mask.a*i.a.w*ramp),1.);`;
   }else if(uniform.shallow){
+    // Match liquid.ts. The model translation here is relative to the eye,
+    // while u.e.xyw retains the world origin for the two tiled textures.
     images=["sheet"];inputs+=" uv2 depth1";vert="o.a=vec4f(uv,depth,0.);";
-    frag=`let t=textureSample(t0,s0,i.a.xy);let s=mix(u.c,u.d,i.a.z);
-      return ${["vec4f(s.rgb+t.rgb+.25*t.a,s.a)","vec4f(u.d.rgb+t.rgb,s.a)","saturate(vec4f(u.d.rgb,s.a)+t)","vec4f(t.rgb,1.)"][d.PATH]};`;
+    if(d.PATH===3){
+      frag="return vec4f(textureSample(t0,s0,i.a.xy).rgb,1.);";
+    }else{
+      images.push("ripples","shore","spectrum");
+      inputs+=" swell1";
+      vert+=`o.b=vec4f(linear(u.model)*position+u.e.xyw,0.);
+        o.c=-(u.model*vec4f(position,1.));
+        let sea=textureSampleLevel(t3,s3,o.b.xy/67.+vec2f(-2.,1.)*u.e.z,0.)-.5;
+        let wind=textureSampleLevel(t3,s3,o.b.yx/83.+vec2f(1.,-1.)*u.e.z,0.)-.5;
+        let roll=textureSampleLevel(t3,s3,o.b.xy/184.+vec2f(0.,-1.)*u.e.z,0.)-.5;
+        let chop=clamp(.4+roll.a+.65*wind.a,.1,.8);
+        o.d=vec4f(swell*(.46*sea.rg+.27*wind.gr+.13*roll.rg),
+          swell*(.68*sea.b+.43*wind.b+.35*roll.b),chop);
+        o.c.z-=o.d.z;
+        o.pos=u.projection*(u.mv*vec4f(position.xy,position.z+o.d.z,1.));`;
+      frag=`let detail=textureSample(t0,s0,i.a.xy);
+        let swatch=mix(u.c,u.d,i.a.z);
+        let wave=i.b.xy/10.;
+        let drift=u.e.z;
+        let a=textureSample(t3,s3,wave+vec2f(drift,2.*drift)).rg-.5;
+        let b=textureSample(t3,s3,wave.yx*2.37+vec2f(-3.*drift,drift)).gr-.5;
+        let turn=mat2x2f(.8,.6,-.6,.8);
+        let fine=textureSample(t1,s1,turn*wave*1.35+vec2f(4.*drift,-2.*drift)).rg-.5;
+        let ripplesXY=(.28+.44*i.d.w)*a+.27*b+.22*(fine*turn);
+        let n=normalize(vec3f(i.d.xy+ripplesXY,1.));
+        let v=normalize(i.c.xyz);
+        let ray=reflect(-v,n);
+        let edge=1.-saturate(abs(dot(n,v)));
+        let fresnel=.12+.80*edge*edge*edge;
+        let origin=(i.b.xy-u.f.xy)*u.f.w;
+        let height=i.b.z-u.f.z;
+        var bank=0.;
+        if(u.f.w>0. && v.z>0. && v.z<.82){
+          var dist=.6;
+          for(var j=0;j<11;j++){
+            let uv=origin+ray.xy*(dist*u.f.w);
+            let z=textureSampleLevel(t2,s2,uv,0.).r*31.875;
+            let gap=z-height-dist*max(.025,ray.z);
+            bank=max(bank,smoothstep(-.05,.35+.085*dist,gap)*(1.-smoothstep(25.,60.,dist)));
+            dist*=1.51;
+          }
+        }
+        ${d.PATH===2?`let base=u.d.rgb;
+          let alpha=saturate(swatch.a+detail.a);`:`let base=swatch.rgb;
+          let alpha=swatch.a;`}
+        bank*=1.-smoothstep(.58,.82,v.z);
+        let body=(mix(base,vec3f(.025,.29,.30),.58)+.26*detail.rgb)*(1.+.65*i.d.z+dot(i.d.xy,u.light.xy));
+        let horizon=mix(vec3f(.64,.86,.92),vec3f(u.ambient.w,u.diffuse.w,u.pad.z),.38);
+        let sky=mix(horizon,vec3f(.24,.51,.66),smoothstep(0.,.68,ray.z));
+        let reflected=mix(sky,body*.74,bank*.86);
+        let sun=saturate(dot(ray,u.light.xyz));
+        let glint=(1.-bank)*vec3f(1.,.91,.73)*(.2*pow(sun,48.)+1.6*pow(sun,680.));
+        return vec4f(mix(body,reflected,fresnel)+glint,mix(alpha,1.,fresnel));`;
+    }
   }else if(uniform.sheet){
     images=["sheet"];inputs+=" uv2 seat4";
     vert="o.pos=u.projection*(u.mv*vec4f(seat.xyz,1.)+vec4f(position.xy*seat.w,0.,0.));o.a=vec4f(uv,0.,0.);";

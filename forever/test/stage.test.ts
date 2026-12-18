@@ -139,7 +139,18 @@ test("an untextured wet ADT draws only its wet cells and plays the client water 
   const group = liquid(world,read,key=>Object.assign(new T.Texture(),{name:key}));
   assert.equal(group.children.length,1);
   const {geometry, material} = group.children[0] as T.Mesh<T.BufferGeometry,T.ShaderMaterial>;
-  assert.equal(geometry.index?.count,6);
+  // Subdivision must cover exactly one wet cell and preserve its winding.
+  const index=geometry.index!,pos=geometry.getAttribute("position");
+  assert.equal(index.count,24);
+  assert.equal(geometry.getAttribute("swell").count,9);
+  let area=0;
+  for(let i=0;i<index.count;i+=3){
+    const [a,b,c]=[0,1,2].map(j=>new T.Vector3().fromBufferAttribute(pos,index.getX(i+j)));
+    const cross=b.sub(a).cross(c.sub(a));
+    assert.ok(cross.z>0);
+    area+=cross.z/2;
+  }
+  assert.ok(Math.abs(area-(25/6)**2)<1e-5);
   assert.equal(geometry.getAttribute("depth").getX(0),1);
   assert.equal(geometry.getAttribute("position").getZ(0),7);
   assert.equal(material.polygonOffset,true);
@@ -151,6 +162,11 @@ test("an untextured wet ADT draws only its wet cells and plays the client water 
   assert.equal(material.uniforms.sheet.value.name,"read:xtextures/river/lake_a.30.blp");
   updateLiquid(group,1250);
   assert.equal(material.uniforms.sheet.value.name,"read:xtextures/river/lake_a.1.blp");
+  updateLiquid(group,60000);
+  assert.equal(material.uniforms.drift.value,0);
+  const bump=new T.Texture();
+  const client=liquid(world,read,()=>new T.Texture(),undefined,undefined,bump);
+  assert.equal((client.children[0] as T.Mesh<T.BufferGeometry,T.ShaderMaterial>).material.uniforms.ripples.value,bump);
 });
 
 test("terrain preserves the center of each ADT cell, UV axes, low and exact high-res masks", () => {

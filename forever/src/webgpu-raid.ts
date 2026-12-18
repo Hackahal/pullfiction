@@ -341,7 +341,14 @@ export async function createRaidGPU(canvas:OffscreenCanvas,fail:(reason:unknown)
         }
       }
       if(u.grid){dst.set(u.grid.value,input+24);dst.set(u.zoom.value,input+26);}
-      if(u.shallow){u.shallow.value.toArray(dst,input+24);u.deep.value.toArray(dst,input+28);}
+      if(u.shallow){
+        u.shallow.value.toArray(dst,input+24);u.deep.value.toArray(dst,input+28);
+        // Keep ripples fixed across batches even though model is camera-relative.
+        dst[input+32]=matrixWorld[12];dst[input+33]=matrixWorld[13];
+        dst[input+34]=u.drift?.value??0;
+        dst[input+35]=matrixWorld[14];
+        u.region?.value.toArray(dst,input+36);
+      }
       const isSky=!!m.defines.SKY_UV;
       if(boundary<0&&(m.transparent||u.grid||mesh instanceof T.SkinnedMesh&&!isSky))boundary=slot;
       let rig=0;

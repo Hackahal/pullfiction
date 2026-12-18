@@ -53,6 +53,7 @@ def product_raids(product):
 
 
 OPTIONAL_TEXTURES = ('textures/shadowblob.blp', 'textures/unitselecttexture.blp',
+                     'xtextures/ocean/oceanbump.blp',
                      'interface/spellshadow/spell-shadow-acceptable.blp',
                      'interface/spellshadow/spell-shadow-unacceptable.blp')
 
