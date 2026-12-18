@@ -11,6 +11,12 @@ export function checkIndex(index:PackIndex){
     throw Error("Incompatible game data. Reload Pull Fiction.");
   return index;
 }
+export function readResource(entries:PackIndex["entries"],key:string,chunk:(id:number)=>Uint8Array){
+  // Match the local pack reader so stage selection can retry named and WDT-only maps.
+  if(!Object.hasOwn(entries,key))throw Error("Missing pack resource: "+key);
+  const parts=entries[key];
+  return unpack(parts,parts.map(([id])=>chunk(id)));
+}
 export function unpack(parts:Part[],chunks:Uint8Array[]){
   if(!parts.length||parts.length!==chunks.length)throw Error("Missing resource data");
   let length=0;
