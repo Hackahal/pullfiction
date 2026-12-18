@@ -463,13 +463,12 @@ function mount(data:Scene,files:Assets,loaded:LoadedWorld,renderer:T.WebGLRender
     world.blockers.reset(camera,checkFrames?t:performance.now(),newView||reviewing);
     newView=false;
     if(!reviewing&&!params.has("solidScenery")){
-      if(journey)world.blockers.add(controls.target,1,3);
+      if(journey)world.blockers.add(controls.target,1);
       for(const {unit,pose} of rows){
         if(pose.kind==="unknown")continue;
         const height=heights.get(unit)??(hud?.bareArena?(unit.role==="Boss"?4:2):undefined);
         if(height){
-          const radius=unit.type==="Player" ? 2.8 : unit.role==="Boss" ? 2 : 0;
-          world.blockers.add(pose,pose.deadSince===undefined ? height : .55,radius);
+          world.blockers.add(pose,pose.deadSince===undefined ? height : .55);
         }
       }
     }

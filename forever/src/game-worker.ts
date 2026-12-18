@@ -294,11 +294,11 @@ function playback(id:number,chapter:GameChapter,files:Assets,renderer:T.WebGLRen
     world.blockers.reset(camera,performance.now(),newView);
     newView=false;
     if(!params.has("solidScenery")){
-      if(input.travel)world.blockers.add(aim,1,3);
+      if(input.travel)world.blockers.add(aim,1);
       for(const {unit,pose} of rows){
         if(pose.kind==="unknown")continue;
         const h=heights.get(unit)??(input.bare?(unit.role==="Boss"?4:2):undefined);
-        if(h)world.blockers.add(pose,pose.deadSince===undefined?h:.55,unit.type==="Player"?2.8:unit.role==="Boss"?2:0);
+        if(h)world.blockers.add(pose,pose.deadSince===undefined?h:.55);
       }
     }
     profile?.mark("blockers");

@@ -35,16 +35,26 @@ test("visibility fades continuously, waits for clearance and can reverse without
   near(visibilityStep(undefined,true,0,true)!.opacity,0);
 });
 
-test("clearance catches an approaching obstruction before it crosses the player's center",()=>{
+test("only substantial foreground coverage clears props, even at shallow camera angles",()=>{
   const hiding=sceneBlockers(),camera=new T.PerspectiveCamera(42,1,.1,1000);
-  camera.position.z=20;camera.updateMatrixWorld();
-  const geo=new T.BoxGeometry(1,1,1);
-  const poses=new Float64Array(new T.Matrix4().makeTranslation(2.1,0,10).elements);
-  const balls=new Float64Array([2.1,0,10,1]);
+  camera.up.set(0,0,1);camera.position.set(0,-20,1.8);
+  camera.lookAt(0,0,1);camera.updateMatrixWorld();
   hiding.reset(camera);hiding.add(new T.Vector3(),2);
-  assert.equal(hiding.prop(geo,poses,balls,0),false);
-  hiding.reset(camera);hiding.add(new T.Vector3(),2,2.8);
-  assert.equal(hiding.prop(geo,poses,balls,0),true);
+  function blocked(x:number,y:number,z:number,w:number,h:number){
+    const geo=new T.BoxGeometry(w,.4,h);
+    const poses=new Float64Array(new T.Matrix4().makeTranslation(x,y,z).elements);
+    return hiding.prop(geo,poses,new Float64Array([x,y,z,Math.hypot(w,.4,h)/2]),0);
+  }
+  assert.equal(blocked(2,-1,2,1,4),false,"beside");
+  assert.equal(blocked(0,1,2,5,4),false,"behind");
+  assert.equal(blocked(0,-4,.5,6,1),false,"low ledge");
+  assert.equal(blocked(0,-4,1.5,.4,.6),false,"small detail");
+  assert.equal(blocked(.7,-2,2,1,4),false,"one shoulder");
+  assert.equal(blocked(0,-2,2,1,4),true,"trunk");
+  assert.equal(blocked(0,-12,2,15,4),true,"wall");
+  hiding.reset(camera);hiding.add(new T.Vector3(),10);
+  assert.equal(blocked(0,-5,3.6,6,1.8),true,"wall across a tall boss's lower torso");
+  assert.equal(blocked(3,-5,3.6,1,7),false,"beside a tall boss");
 });
 
 const near=(a:number,b:number)=>assert.ok(Math.abs(a-b)<1e-8,a+" differs from "+b);
@@ -139,4 +149,52 @@ test("a pillar and a floor in the same WMO draw can be separated without cutting
   assert.ok(placement.update());
   const full=geo.clone();placement.filter(full);
   assert.equal(full.groups[0].count,12);
+});
+
+test("welded walls fade independently of the floor and adjacent wall",()=>{
+  const hiding=sceneBlockers(),camera=new T.PerspectiveCamera(50,1,.1,100);
+  camera.up.set(0,0,1);camera.position.set(0,-12,5);camera.lookAt(0,0,1);
+  camera.updateMatrixWorld();
+  const geo=new T.BufferGeometry();
+  geo.setAttribute("position",new T.Float32BufferAttribute([
+    -5,-5,0, 5,-5,0, 5,5,0, -5,5,0, -5,-5,12, 5,-5,12, 5,5,12
+  ],3));
+  geo.setIndex([0,1,2,0,2,3, 0,1,5,0,5,4, 1,2,6,1,6,5]);
+  geo.addGroup(0,18,0);
+  const placement=hiding.building(geo,new T.Matrix4());
+  hiding.reset(camera);hiding.add(new T.Vector3(),2);placement.update();
+  const out=geo.clone();placement.filter(out);
+  assert.deepEqual(out.groups.map(g=>[g.start,g.count]),[[0,6],[12,6]]);
+  camera.position.y=12;camera.lookAt(0,0,1);camera.updateMatrixWorld();
+  hiding.reset(camera);hiding.add(new T.Vector3(),2);
+  assert.ok(placement.update());
+  const restored=geo.clone();placement.filter(restored);
+  assert.deepEqual(restored.groups,geo.groups);
+});
+
+test("overhead sight lines leave offset scenery and low steps intact while clearing a roof",()=>{
+  const hiding=sceneBlockers(),camera=new T.PerspectiveCamera(42,1,.1,1000);
+  camera.position.z=20;camera.updateMatrixWorld();
+  hiding.reset(camera);hiding.add(new T.Vector3(),2);
+  const props=new T.BoxGeometry(1,1,6);
+  assert.equal(hiding.prop(props,new Float64Array(new T.Matrix4().makeTranslation(2.1,0,10).elements),
+    new Float64Array([2.1,0,10,3.1]),0),false);
+  for(const z of [.25,.75,1,8]){
+    const plane=new T.PlaneGeometry(12,12);
+    plane.addGroup(0,6,0);
+    const placement=hiding.building(plane,new T.Matrix4().makeTranslation(0,0,z));
+    assert.equal(placement.update(),z===8);
+  }
+});
+
+test("a freestanding column fades as a unit across hard edges and material seams",()=>{
+  const hiding=sceneBlockers(),camera=new T.PerspectiveCamera(50,1,.1,100);
+  camera.up.set(0,0,1);camera.position.set(0,-12,5);camera.lookAt(0,0,1);
+  camera.updateMatrixWorld();
+  const geo=new T.BoxGeometry(2,2,8);
+  const placement=hiding.building(geo,new T.Matrix4().makeTranslation(0,-6,4));
+  hiding.reset(camera);hiding.add(new T.Vector3(),2);
+  assert.ok(placement.update());
+  const out=geo.clone();placement.filter(out);
+  assert.equal(out.groups.length,0);
 });

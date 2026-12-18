@@ -68,7 +68,7 @@ async function load(canvas:OffscreenCanvas,boss:number){
     world.blockers.reset(camera,performance.now(),true);
     for(const {unit,pose} of rows){
       const h=game.heights.get(unit);
-      if(h&&pose.kind!=="unknown")world.blockers.add(pose,h,unit.type==="Player"?2.8:unit.role==="Boss"?2:0);
+      if(h&&pose.kind!=="unknown")world.blockers.add(pose,h);
     }
     world.update(start+t,camera);
     game.submit(()=>passes.ao.draw(game.scene,camera));
