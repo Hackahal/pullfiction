@@ -20,6 +20,7 @@ try {
     mkdirSync(config.assets.directory);
     for (const [file, body] of Object.entries({
       "index.html":"home", "replay-cache.js":"// service worker", "404.html":page,
+      "favicon.svg":readFileSync("favicon.svg"), "favicon.ico":readFileSync("favicon.ico"),
     })) writeFileSync(join(config.assets.directory, file), body);
   }
 
@@ -48,6 +49,8 @@ try {
   }
   await check("/", "GET", 200);
   await check("/?run=example&fight=1", "GET", 200);
+  await check("/favicon.svg", "GET", 200);
+  await check("/favicon.ico", "GET", 200);
   await check("/replay-cache.js", "GET", 200);
   await check("/replay-cache.js", "HEAD", 200);
   for (const url of ["/missing.js", "/.env", "/wp-admin/install.php", "/api/other",
