@@ -20,7 +20,9 @@ export type Display = {
   summonSpell?: number;
 };
 type Form = { start: number; end: number; spell: number; entry: number; display: Display | null };
-export type Appearance = { id: number; instance: number; entry: number; base: Display | null; forms: Form[] };
+export type ActorTint = { start:number; end:number; rgb:number };
+export type Appearance = { id: number; instance: number; entry: number; base: Display | null; forms: Form[];
+  tints?:ActorTint[] };
 
 const row = (v: unknown): v is Row => v !== null && typeof v === "object" && !Array.isArray(v);
 const uint = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 0xffffffff;

@@ -30,13 +30,14 @@ import { indexRaid, reportRoles, type Chapter } from "../src/raid.ts";
 import { readPull } from "../src/log.ts";
 import { type Scene } from "../src/scene.ts";
 
+import { bindActorTints } from "../src/actor-tints.ts";
 import { resolveAppearances } from "../src/appearance.ts";
 import { stationarySummons } from "../src/stationary.ts";
 import { modelKey, modelDraws } from "../src/model-assets.ts";
 import { readModel, type Model } from "../src/model.ts";
 import { readBlp } from "../src/blp.ts";
 import { readCues } from "../src/cues.ts";
-import { readVisuals } from "../src/spell-visuals.ts";
+import { readActorTints, readVisuals } from "../src/spell-visuals.ts";
 import { readTimeline } from "../src/animation.ts";
 import { readRoster } from "../src/roster.ts";
 import { players, characterSurfaces } from "../src/players.ts";
@@ -241,6 +242,8 @@ function prepare(chapter:Chapter, report:Record<string,unknown>) {
   }
   const cues=readCues(raw,pull,spells,items);
   report.stationarySummons=stationarySummons(raw.events,pull,appearances,cues,spells,duration);
+  const tints=readActorTints(raw,pull,spells);
+  bindActorTints(appearances,tints);
   const channels:NonNullable<Scene["beams"]>=[];
   const test=strict ? spellAudit(spells.spells,focus) : undefined;
   const intervals = readVisuals(raw,pull,spells,duration,{items,beams:channels,motion:extras.motion,
@@ -346,7 +349,7 @@ function prepare(chapter:Chapter, report:Record<string,unknown>) {
         return {batches:parsed.batches.length,particles:fx,ribbons:strips,
           failure:absent ? "missing "+absent : shader!==undefined ? "unsupported shader "+shader :
             draws.length!==parsed.batches.length ? "unresolved texture" : undefined};
-      });
+      },tints);
       audit.actors=actorAudit(scene);
       audit.animations=animationAudit(scene,cached);
       const resources=new Set(audit.resources);

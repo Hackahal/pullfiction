@@ -8,6 +8,7 @@ import { hyjalGround, type Landing } from "./hyjal-ground.ts";
 import { landingFlights } from "./landing-flights.ts";
 import { rangedVisuals } from "./cues.ts";
 import { effectRange, scaleSpread, variedScale, type ScaleRange } from "./effect-scale.ts";
+import { stateTint, tintEvents } from "./actor-tints.ts";
 import { beamStyle, type Beam, type BeamStyle } from "./beam-events.ts";
 import { totemBursts, totemImpact } from "./totem-bursts.ts";
 import { projectiles, type FlightTime } from "./projectile-events.ts";
@@ -47,6 +48,7 @@ type Rule = {
   variation?: {spread:number; flags:number; fields?:Row};
   event: Row; part?:number; model?: Model; reason?: string; file?: number; record?: number; multiples?: boolean;
   arrow?:boolean;
+  tint?:number;
   beam?: BeamStyle; motion?:number; index?:number; ranged?:boolean;
   targetPrecast?:boolean; markHead?:number;
   birth?: number; hold?: number; decay?: number; destination?: number; attachMs?: number;
@@ -210,6 +212,14 @@ function plan(catalog:Row, spell:number, weapon?:number, selectors:Row[]=[], loc
     const flags = Number(Array.isArray(words) ? words[0] : words) >>> 0;
     const procedures=array(kit.proceduralEffects);
     for (const [part,proc] of procedures.entries()) {
+      if (e.start==="Aura Start" && row(own) && !row(fallback) && !info.channel &&
+          (info.durationMs===-1 || positive(info.durationMs))) {
+        const tint=stateTint(own,events,kit,e.kit,proc);
+        if (tint!==undefined) {
+          if (e.target!=="Caster") add(e,{part,tint});
+          continue;
+        }
+      }
       const channel=e.start==="Channel Start" && e.end==="Channel End" && e.target==="Target";
       const bolt=e.start==="Cast" && e.end==="One-Shot" && e.target==="Caster";
       const beam=(channel || bolt) &&
@@ -344,6 +354,19 @@ function plan(catalog:Row, spell:number, weapon?:number, selectors:Row[]=[], loc
     !stages.has("Missile") && stages.has("Impact") && selectors.length>0 &&
     selectors.every((s,i)=>s.index===i && s.effect===6 && !s.areaTrigger);
   return {info, stages, debuffImpact};
+}
+
+// A tint is an appearance property, independent of model and beam intervals.
+// Resolve each distinct buff through the same unconditional visual planner.
+export function readActorTints(raw:unknown,pull:ReturnType<typeof readPull>,spells:unknown) {
+  if (!row(raw) || !Array.isArray(raw.events) || !row(spells)) throw Error("Missing tint inputs");
+  return tintEvents(raw.events,pull,spell=>{
+    const {info,stages}=plan(spells,spell);
+    const rule=stages.get("Aura Start")?.find(r=>r.tint!==undefined);
+    if (!rule || rule.tint===undefined) return;
+    return {rgb:rule.tint,kit:Number(rule.event.kit),duration:Number(info.durationMs),
+      other:rule.event.target==="Target (Not Caster)"};
+  });
 }
 
 /** Pull-relative [start,end) in ms. Estimated flight clocks are explicitly
@@ -505,6 +528,14 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
         // Eligibility is per actor. Plans are shared by weapons with the same visual.
         if (rule.arrow && (!source || !arrows.has(source.id))) {
           report("ammo display unavailable"); continue;
+        }
+        if (rule.tint!==undefined) {
+          // The appearance pass owns these holds. Unsupported recipients
+          // still belong in the ordinary procedure diagnostics.
+          if (e.type!=="refreshbuff" && !(selfApplication ||
+              e.type==="applybuff" && source && target && event.target==="Target (Not Caster)"))
+            report("procedural effect");
+          continue;
         }
         if (!model) { report(rule.reason!); continue; }
         const recipient=target ?? (rule.targetPrecast ? primary : undefined);

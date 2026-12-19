@@ -87,6 +87,7 @@ export function probeSpells(data:Scene,read:Reader,probes:Probe[],playback:Param
   camera.position.set(-32,0,36);
   camera.lookAt(0,0,0);
   const texture=new T.Texture();
+  let tint:number|undefined;
   const cast=actors(stage,data,read,key=>{
     if (!Object.hasOwn(data.atlases,key)) read(key);
     return texture;
@@ -99,7 +100,7 @@ export function probeSpells(data:Scene,read:Reader,probes:Probe[],playback:Param
       if (p.need.has("draw:0")) p.seen.add("draw:0");
       if (p.need.has(label)) p.seen.add(label);
     }
-  });
+  },draw=>{tint=draw.tint;});
   const units=new Map(data.units.map(u=>[u.id+":"+u.instance,u]));
   let samples=0;
   // A mid-lifetime draw cannot expose premature despawn. At the two
@@ -134,7 +135,10 @@ export function probeSpells(data:Scene,read:Reader,probes:Probe[],playback:Param
         if (!unit) continue;
         const pose=at.displayAt(unit,t);
         if (!pose || pose.kind==="unknown" || !cast.show(unit,pose,camera)) continue;
-        for (const p of actorsByKey.get(key) ?? []) if (p.start<=t && t<p.end) p.seen.add("actor:0");
+        for (const p of actorsByKey.get(key) ?? []) if (p.start<=t && t<p.end) {
+          if (p.need.has("actor:0")) p.seen.add("actor:0");
+          if (tint!==undefined && p.need.has("tint:"+tint)) p.seen.add("tint:"+tint);
+        }
       }
       cast.finish(t,camera);
     }

@@ -463,6 +463,18 @@ export function readSkin(bytes: Uint8Array, probeSlots?: ReadonlySet<number>) {
     const animated=draws.flatMap((draw,i)=>fx.dynamic.includes(draw.index)?[i]:[]);
     const mesh = new T.SkinnedMesh(geometry, materials);
     if(visualBackend&&!probeSlots)mesh.userData.visualRadius=visualRadius(geometry);
+    // M2 colors and the packed RGB multiplier use the same normalized
+    // channels. The material tint feeds ordinary GL, multi-draw and WebGPU.
+    let actorRGB=0xffffff, multiplier:T.Color|undefined;
+    function setActorTint(rgb=0xffffff) {
+      if (actorRGB===rgb) return;
+      actorRGB=rgb;
+      multiplier ??= new T.Color();
+      multiplier.setRGB((rgb>>>16)/255, ((rgb>>>8)&255)/255, (rgb&255)/255);
+      // Static batches may skip sampling altogether. Animated ones are
+      // recomputed from their original tracks on the following animate().
+      for (const m of materials) m.uniforms.tint.value.copy(multiplier);
+    }
     // Only the entering/leaving rigs use blending. Restore each batch's
     // authored alpha and render queue on completion, including after a seek.
     let visibility=1;
@@ -618,6 +630,7 @@ export function readSkin(bytes: Uint8Array, probeSlots?: ReadonlySet<number>) {
         const { color, opacity, weights, tintAlpha, hasSecondWeight } = frame.batches[draws[i].index];
         const m = materials[i], u = m.uniforms;
         u.tint.value.copy(color);
+        if (multiplier) u.tint.value.multiply(multiplier);
         u.opacity.value = opacity;
         if (u.glowWeight) u.glowWeight.value = weights[1] ?? 1;
         if (u.tintAlpha) {
@@ -632,7 +645,7 @@ export function readSkin(bytes: Uint8Array, probeSlots?: ReadonlySet<number>) {
       return true;
     }
     const boundsHeight=Math.max(0,data.getFloat32(0xc8,true)-data.getFloat32(0xbc,true));
-    return { mesh, animate, animateVisual, animateActor, clearVisual, restore, matrices, sockets, animateMaterials, setVisibility, globalBones:animation.globalBones, cameraDependent, sequences, blendMs, attachment, boundsHeight, billboard,
+    return { mesh, animate, animateVisual, animateActor, clearVisual, restore, matrices, sockets, animateMaterials, setVisibility, setActorTint, globalBones:animation.globalBones, cameraDependent, sequences, blendMs, attachment, boundsHeight, billboard,
       batchIndices: draws.map(draw=>draw.index) };
   }
   return { spawn, sequences };
