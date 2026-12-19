@@ -1,5 +1,6 @@
 import {barrowEffects} from "./barrow-effects.ts";
 import { battalion, type Roll } from "./battalion.ts";
+import { precastTarget } from "./precast-target.ts";
 import type { readPull } from "./log.ts";
 import { hyjalGround, type Landing } from "./hyjal-ground.ts";
 import { rangedVisuals } from "./cues.ts";
@@ -36,6 +37,7 @@ type Rule = {
   ground?: "source"|"target"|"point";
   event: Row; part?:number; model?: Model; reason?: string; file?: number; record?: number; multiples?: boolean;
   beam?: BeamStyle; motion?:number; index?:number; ranged?:boolean;
+  targetPrecast?:boolean; markHead?:number;
   birth?: number; hold?: number; decay?: number; destination?: number; attachMs?: number;
 };
 type Plan = { info: Row; stages: Map<string,Rule[]>; reason?: string };
@@ -171,21 +173,28 @@ function plan(catalog:Row, spell:number, weapon?:number, selectors:Row[]=[], loc
             zone && clock.kit===29677 || e.start==="Aura Start" && e.end==="Aura End") ||
             [a.start,a.loop,a.end].some(v=>v!=null))) { fail("unsupported attachment animation kit"); continue; }
         if ([a.start,a.loop,a.end].some(v=>v!=null && !slot(v))) { fail("animation"); continue; }
+        const targetPrecast=e.start==="Precast Start" && e.end==="Precast End" &&
+          (e.target==="Target" || e.target==="Target (Not Caster)") && slot(p.attachment);
         // classic_spells.py has already multiplied the attachment by the effect scale.
         const scaleRange:ScaleRange|undefined=joint!==undefined ? [p.scale,p.scale] : planted ? undefined : effectRange(flags,e.start==="Impact",p.scale,row(fx.authored)?fx.authored:undefined);
         // SpellVisualKitModelAttach.StartDelay is seconds from the kit's
         // queue time (Benilla spell_fx). The event delay is already in ms.
-        add(e,{part,ground:planted?ground:undefined,record:id(p.id)?p.id:undefined,multiples:!!(flags & 0x200000),attachMs:1000*p.delay,
+        add(e,{part,targetPrecast,ground:planted?ground:undefined,record:id(p.id)?p.id:undefined,multiples:!!(flags & 0x200000),attachMs:1000*p.delay,
           yaw:starfall?Math.PI:undefined,
           model:{kit:e.kit,fileDataID:file,attachment:planted?-1:joint??p.attachment,scale:p.scale,loop:e.end!=="One-Shot" && !growth,
             ...(fx.alpha!==1 && {alpha:fx.alpha}), ...(clock && {clock}),
             ...(joint!==undefined&&{positioned:true}),...(p.offset.some(Boolean)&&{offset:p.offset}), ...(p.rotation.some(Boolean)&&{rotation:p.rotation}),
             ...(scaleRange && {scaleRange})},
           birth:clock?.clip ?? (slot(a.start)?a.start:0),
-          hold:clock ? undefined : slot(a.loop)?a.loop:e.start==="Aura Start" || zone?158:undefined,
+          hold:clock ? undefined : slot(a.loop)?a.loop:e.start==="Aura Start" || zone || targetPrecast?158:undefined,
           decay:clock ? undefined : slot(a.end)?a.end:159});
       }
     }
+  }
+  const precast=stages.get("Precast Start") ?? [];
+  for (const r of precast) {
+    if (!r.targetPrecast || r.model?.attachment!==34 || r.birth || r.hold!==158 || r.decay!==159) continue;
+    r.markHead=precast.find(h=>h.event===r.event && h.model?.attachment===20)?.model?.fileDataID;
   }
   const missile = row(own) && own.hasMissile ? own : fallback;
   if (row(missile) && missile.hasMissile) {
@@ -286,7 +295,7 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
   // triggers it at the destination (SpellEffect 32).
   const chaotic=array(targets[1291026]).some(r=>r.effect===32&&r.trigger===1294592);
   const hyjal=hyjalGround(pull,events,spells,targets,options.height);
-  for (const e of [...events,...hyjal.triggered]) {
+  for (const [index,e] of [...events,...hyjal.triggered].entries()) {
     if (e.type==="summon" || e.type==="despawn" || e.tick || e.type.endsWith("stack") && !hyjal.landings.has(e)) continue;
     const t=e.timestamp-pull.startTime;
     const source=actor(e.sourceID,e.sourceInstance), target=actor(e.targetID,e.targetInstance);
@@ -330,6 +339,8 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
     if (recipe.reason) { decision?.(spell,e.type,recipe.reason,undefined,t); continue; }
     const {info,stages}=recipe;
     const pair = [spell,source?.id,source?.instance,target?.id,target?.instance].join(":");
+    const primary=begin && !target && positive(info.castMs) && stages.get("Precast Start")?.some(r=>r.targetPrecast)
+      ? precastTarget(events,index,info.castMs,actor,pull) : undefined;
     const until = positive(info.durationMs) ? Math.min(t+info.durationMs,pull.duration) : pull.duration;
     function play(stage:string, stop=until, flight?:FlightTime, area?:{primary?:Actor;point?:Landing},hit?:Actor) {
       const held:(Visual|Beam)[]=[];
@@ -353,11 +364,12 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
           continue;
         }
         if (!model) { report(rule.reason!); continue; }
-        if (event.target==="Target (Not Caster)" && (!source || source===target)) continue;
+        const recipient=target ?? (rule.targetPrecast ? primary : undefined);
+        if (event.target==="Target (Not Caster)" && (!source || source===recipient)) continue;
         // The caster row of an aura applies only to a witnessed self aura.
         if (stage.startsWith("Aura") && event.target==="Caster" && source!==target) continue;
         const owner=rule.ground==="source" || rule.ground==="point" ? source : rule.ground==="target" ? area?.primary :
-          event.target==="Caster" || stage==="Channel Start" ? source : hit??target;
+          event.target==="Caster" || stage==="Channel Start" ? source : hit??recipient;
         if (!owner) { report("missing actor"); continue; }
         const start=(flight?.start ?? area?.point?.at ?? t)+Number(event.delay)+(rule.attachMs ?? 0);
         if (start>=pull.duration) { report("outside pull"); continue; }
@@ -535,6 +547,13 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
   for (const v of unique) {
     if (v.end<=v.start) continue;
     const rule=rules.get(v)!;
+    // In a paired target mark the head owns Hold and Decay. The chest
+    // reticle fades to zero in its single Stand clip and must not restart.
+    if (rule.markHead && length(rule.markHead,158) && length(rule.markHead,159) &&
+        !length(v.fileDataID,158) && !length(v.fileDataID,159)) {
+      const span=length(v.fileDataID);
+      if (span) { v.end=Math.min(v.end,v.start+span); v.loop=false; }
+    }
     function append(part:Visual) {
       if (options.trace) {
         const origin:Trace={stage:String(rule.event.start),kit:v.kit,part:rule.part};
