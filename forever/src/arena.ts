@@ -91,6 +91,7 @@ export function arena(info:WorldData, read: Reader, load: Textures, msaa=false,r
   const origin:Scene["origin"]=[0,0,0];
   const banks=new Map<string,T.Mesh>();
   const buildings=new Map<string,ReturnType<typeof building>>();
+  const localRooms=new Set<string>();
   const lamps:import("./atmosphere.ts").Lamp[]=[];
   for(const {position,color,start,end,power} of world.environment?.points??[]){
     lamps.push({position:new T.Vector3(...position),radius:end,start,
@@ -103,6 +104,7 @@ export function arena(info:WorldData, read: Reader, load: Textures, msaa=false,r
     const chamber=world.map===249&&group===7;
     const template=buildings.get(id) ?? building(placement,group,read,load,cutDepth,chamber?vents:undefined);
     buildings.set(id,template);
+    if(template.localRoom)localRooms.add(placement.instance+":"+group);
     const matrix=transform(placement);
     for(const {x,y,z,rgb,start,end,power,cone} of template.points){
       const position=new T.Vector3(x,y,z).applyMatrix4(matrix);
@@ -154,7 +156,14 @@ export function arena(info:WorldData, read: Reader, load: Textures, msaa=false,r
     roomEnabled=value;
   }
   if(!compute)setRoomCover(true);
-  function update(t:number,camera:T.PerspectiveCamera,profile?:import("./frame-profile.ts").Recorder) {
+  // A chapter can use just one floor of a mixed indoor/outdoor building.
+  // Only opt out of daylight if the entire loaded structure is locally lit.
+  function enclosed(rooms?:ReadonlySet<string>){
+    const diagnostics=world.diagnostics;
+    if(!diagnostics || diagnostics.missingRoots.length || diagnostics.missingGroups.length)return false;
+    return !!rooms?.size && localRooms.size===world.groups.length && [...rooms].every(id=>localRooms.has(id));
+  }
+  function update(t:number,camera:T.PerspectiveCamera,profile?:import("./frame-profile.ts").Recorder,inside=false) {
     // Resolve camera fades first. Only remaining opaque groups are allowed
     // to occlude terrain and static placements for this exact camera.
     const frustum=changed(camera);
@@ -179,7 +188,7 @@ export function arena(info:WorldData, read: Reader, load: Textures, msaa=false,r
     updateDoodads(grass,t,camera);
     profile?.mark("grass");
     updateLiquid(water,t);
-    updateSky(heavens,t,camera);
+    updateSky(heavens,t,camera,inside);
     atmosphere.fog(camera,world.environment?.fogs??[]);
     props.traverseVisible(refresh);
     grass.traverseVisible(refresh);
@@ -203,7 +212,7 @@ export function arena(info:WorldData, read: Reader, load: Textures, msaa=false,r
     try{layers.draw(interior,()=>{if(draw)draw(stage);else renderer.render(stage,camera);});}
     finally{atmosphere.value[3]=previous;cutDepth.value=0;props.visible=grass.visible=heavens.visible=true;}
   }
-  return {stage,casters,lamps,update,blockers,room,props,mist,center,vents,setRoomCover,clip:collision?.clip,cover,overhead};
+  return {stage,casters,lamps,enclosed,update,blockers,room,props,mist,center,vents,setRoomCover,clip:collision?.clip,cover,overhead};
 }
 
 // Each ADT header rounds its own origin to float32. Reconstruct the
@@ -369,5 +378,8 @@ function building(placement:Placement, group:number, read:Reader, load:Textures,
     geometry.addGroup(batch.start, batch.count, materials.length);
     materials.push(material);
   }
-  return {mesh:new T.Mesh(geometry, materials), hull,points:world.points??[]};
+  // Require Indoor explicitly, excluding Outdoor and ExteriorLit just as
+  // the WMO material does. A bake alone does not establish linked lighting.
+  const localRoom=!!(world.groupFlags&0x2000) && !(world.groupFlags&0x48) && !!world.localLight;
+  return {mesh:new T.Mesh(geometry, materials), hull,points:world.points??[],localRoom};
 }
