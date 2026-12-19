@@ -331,7 +331,7 @@ function prepare(chapter:Chapter, report:Record<string,unknown>) {
       const result=test.run(raw,scene,key=>{
         if (!files.has(key)) throw Error("Unserved spell resource "+key);
         return cached(key);
-      },expectedSpells(raw,pull,spells,items),[...intervals,...channels],id=>{
+      },expectedSpells(raw,pull,spells,items,extras.motion),[...intervals,...channels],id=>{
         const key=modelKey({fileDataID:id});
         if (!pack.has(key)) return {batches:0,failure:"missing model"};
         const parsed=model(key), draws=modelDraws(parsed,{});
