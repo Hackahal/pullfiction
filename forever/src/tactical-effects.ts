@@ -27,7 +27,9 @@ export function tacticalEffects(scene:Pick<Scene,"units"|"cues"|"visuals">,recor
   const spells=new Set(recorded);
   for(const cue of scene.cues)if(enemies.has(cue.id)&&cue.spell>1)spells.add(cue.spell);
   const hostileSource=(from:string)=>enemies.has(Number(from.split(":")[0]));
-  for(const v of scene.visuals)if(v.ground&&(v.ground.point||hostileSource(v.ground.source))||v.travel||v.roll||v.orb||
+  // A player totem also supplies a world point, but is hidden with player spells.
+  for(const v of scene.visuals)if(v.ground&&(v.ground.point&&!("totem" in v.ground.point)||
+    hostileSource(v.ground.source))||v.travel||v.roll||v.orb||
     v.missile&&enemies.has(v.id))spells.add(v.spell);
   return {
     show:(v:Visual)=>spells.has(v.spell),
