@@ -59,6 +59,10 @@ const motionBuild="c92e92629e8cc3b3e5c28db0b6429cc4";
 // must have the same default styles as the inspected client records.
 function socket(catalog:Row,p:Row,event:Row) {
   if (p.attachment!==-1 || !row(catalog.source) || catalog.source.buildKey!==motionBuild) return;
+  if (event.start==="Cast" && event.end==="One-Shot" && event.target==="Caster" && p.positioner) {
+    const joint=casterBaseSocket(catalog,p,event);
+    if (joint!==undefined) return joint;
+  }
   const windup=event.start==="Precast Start"&&event.target==="Caster"&&p.positioner===3841;
   if (!windup && (event.start!=="Aura Start" || event.target!=="Target" ||
       ![113,4253].includes(Number(p.positioner)))) return;
@@ -626,4 +630,31 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
   }
   barrowEffects(pull,events,spells,result,length,options.trace);
   return result.sort((a,b)=>a.start-b.start);
+}
+
+// The observed 11/12 caster pair takes both position and rotation from
+// the base socket. Kit 276629 binds the same spark model directly to 19.
+// Do not infer the separate hand transform from its rotation style alone.
+function casterBaseSocket(catalog:Row,p:Row,event:Row) {
+  const kit=lookup(catalog.kits,event.kit);
+  const flags=row(kit) && row(kit.authored) && kit.authored.Flags;
+  if (!Array.isArray(flags) || flags[0]!==0x100000 || flags.slice(1).some(Boolean) ||
+      !id(p.positioner) || p.flags!==4 || p.scale!==1 || p.delay!==0 ||
+      !vector(p.offset) || p.offset.some(Boolean) || !vector(p.rotation) || p.rotation.some(Boolean)) return;
+  const tables=(catalog.referenceDefinitions as Record<string,any>)?.tables;
+  const root=tables?.Positioner?.rows?.[p.positioner];
+  const state=tables?.PositionerState?.rows?.[root?.FirstStateID];
+  if (root?.Flags!==0 || root.StartLife!==0 || root.StartLifePercent!==0 ||
+      state?.Flags!==0 || state.EndLife!==100 || state.EndLifePercent!==0 ||
+      state.NextStateID!==0 || state.TransformMatrixID!==0) return;
+  const entries=tables.PositionerStateEntry?.rows;
+  function track(key:number,type:number,style:number,base:boolean) {
+    const v=entries?.[key];
+    return v?.EntryType===type && v.Style===style &&
+      v.SrcType===(base?0:-1) && v.SrcValType===(base?1:0) && v.SrcVal===(base?19:0) &&
+      v.DstType===-1 && v.DstValType===0 && v.DstVal===0 &&
+      v.CurveID===0 && v.ParamA===0 && v.ParamB===0;
+  }
+  if (track(state.PosEntryID,0,11,true) && track(state.RotEntryID,1,12,true) &&
+      track(state.ScaleEntryID,2,1,false)) return 19;
 }
