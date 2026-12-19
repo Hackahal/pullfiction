@@ -1,14 +1,21 @@
-import {type Evidence,type Rule,type Window,resolveTiming,activeWindow} from "./plan-timing.ts";
+import {type Evidence,type Rule,type Window,resolveTiming,activeWindow,windowContains} from "./plan-timing.ts";
 import {defaultLink} from "./plan-link.ts";
-import {eventTime} from "./plan-layers.ts";
+import {eventTime,spanOnPull} from "./plan-layers.ts";
 import {newLayer,type Layer} from "./plan-document.ts";
 import {clipContains} from "./plan-selection.ts";
 import {portablePhase} from "./plan-phases.ts";
 
 export type FightEvent={
   rule:Rule;source:string;key:string;group:string;at?:number;window?:Window;number?:number;count:number;
+  observation?:string;player?:string;
 };
-export type EventAim={event:FightEvent;layer:Layer;all:boolean;windows:Window[]};
+export type EventAim={event:FightEvent;layer:Layer;all:boolean;windows:Window[];error?:string};
+
+// Recurrence numbers can differ across rules. Use the underlying observation
+// for matching on this pull and keep only the resulting ordinal in the plan.
+export function observationKey(rule:Rule,w:Window){
+  return [eventTime(rule,w),w.actor,w.instance,w.target,w.recordIndex].join("/");
+}
 
 export function eventKey(rule:Rule){
   const t=rule.trigger;
@@ -40,16 +47,39 @@ export function fightEvents(options:{rule:Rule;group:string}[],e?:Evidence,linke
     planned.add(source);
     if(!sources.has(source))sources.set(source,{rule:{title:rule.title,trigger:rule.trigger},group:"In this plan"});
   }
+  const catalog=new Map<string,{rule:Rule;group:string;windows:Window[]}>();
+  for(const [source,item] of sources){
+    const rule=defaultLink(item.rule);
+    catalog.set(source,{rule,group:item.group,windows:e?resolveTiming(rule,e,true).windows:[]});
+  }
   const events:FightEvent[]=[];
-  for(const [source,{rule:original,group}] of sources){
-    const rule=defaultLink(original),t=rule.trigger;
-    if(t.kind==="release"&&!planned.has(source)&&!rule.phase&&sources.has(eventKey({...rule,trigger:{...t,kind:"cast"}})))continue;
+  for(const [source,{rule,group,windows}] of catalog){
+    const t=rule.trigger;
+    // The same spell can also fire instantly. Only suppress a release
+    // witnessed at the end of this caster's windup, in either catalog order.
+    let released:Map<string,number>|undefined;
+    if(t.kind==="release"&&!planned.has(source)&&!rule.phase){
+      const casts=catalog.get(eventKey({...rule,trigger:{...t,kind:"cast"}}));
+      if(casts){
+        if(!e)continue;
+        released=new Map();
+        for(const cast of casts.windows)if(cast.release!==undefined){
+          const key=cast.actor+"/"+cast.release;
+          released.set(key,(released.get(key)??0)+1);
+        }
+      }
+    }
     if(!e){events.push({rule,group,key:source,source,count:0});continue;}
-    const {windows}=resolveTiming(rule,e,true);
     for(const window of windows){
       const at=eventTime(rule,window);
       if(at<0||at>=e.scene.duration)continue;
-      events.push({rule,group,source,at,window,count:windows.length,number:window.occurrence,key:source+"@"+window.occurrence});
+      if(released){
+        const key=window.actor+"/"+at,count=released.get(key);
+        if(count){released.set(key,count-1);continue;}
+      }
+      const player="subject" in t&&t.subject.kind==="raid"&&window.actor?e.stats.combat.names[window.actor]:undefined;
+      events.push({rule,group,source,at,window,player,observation:observationKey(rule,window),
+        count:windows.length,number:window.occurrence,key:source+"@"+window.occurrence});
     }
   }
   return events.sort((a,b)=>(a.at??0)-(b.at??0)||a.rule.title.localeCompare(b.rule.title));
@@ -85,8 +115,14 @@ export function aimAtEvent(event:FightEvent,all=false,rule=event.rule,e?:Evidenc
   // Change only recurrence, keeping the shared layer and its marks intact.
   if(!rule.phase){
     delete layer.rule.everyOther;
-    if(single)layer.rule.occurrence=number;
-    else delete layer.rule.occurrence;
+    delete layer.rule.occurrence;
+    if(single){
+      // An inherited end condition can filter out earlier applications
+      // before numbering them. Rematch before saving the exception.
+      const occurrence=e?resolveTiming(layer.rule,e,true).windows.find(w=>observationKey(layer.rule,w)===event.observation)?.occurrence:number;
+      if(!occurrence)return {event,layer,all:false,windows:[],error:"This event doesn’t match the layer’s timing. Choose another event."};
+      layer.rule.occurrence=occurrence;
+    }
   }
   const windows=e?resolveTiming(layer.rule,e).windows:[];
   return {event,layer,all:!single,windows};
@@ -101,10 +137,9 @@ export function eventOwners(events:FightEvent[],layers:Layer[],resolved:Map<Laye
   for(const layer of layers){
     const matches=bySource.get(eventKey(layer.rule));
     if(!matches)continue;
-    const times=new Set((resolved.get(layer)??[]).map(w=>eventTime(layer.rule,w)));
+    const observations=new Set((resolved.get(layer)??[]).map(w=>observationKey(layer.rule,w)));
     for(const event of matches){
-      if(event.at!==undefined&&!times.has(event.at))continue;
-      if(event.number!==undefined&&layer.rule.occurrence&&event.number!==layer.rule.occurrence)continue;
+      if(event.observation!==undefined&&!observations.has(event.observation))continue;
       const group=map.get(event.key)??[];
       group.push(layer);map.set(event.key,group);
     }
@@ -143,11 +178,12 @@ export function planMoments(layers:Layer[],resolved:Map<Layer,Window[]>,duration
   for(const layer of layers){
     if(!layer.marks.length)continue;
     if(layer.rule.trigger.kind==="always"){add(0,layer,1);continue;}
-    const spans=layer.rule.trigger.kind==="clips"?layer.marks:resolved.get(layer)??[];
+    const clips=layer.rule.trigger.kind==="clips";
+    const spans:Window[]=clips?layer.marks:resolved.get(layer)??[];
     for(const span of spans){
-      if(span.end<=span.start||span.start>=duration||span.end<=0)continue;
+      if(!spanOnPull(span,duration,clips))continue;
       add(Math.max(0,span.start),layer,1);
-      if(span.end<duration||span.end===duration&&"exclusiveEnd" in span&&span.exclusiveEnd&&!span.clippedEnd)add(span.end,layer,-1);
+      if(span.end<duration||span.end===duration&&!clips&&!windowContains(span,duration,duration))add(span.end,layer,-1);
     }
   }
   const active=new Map<Layer,number>(),changes:number[]=[],starts:number[]=[],overlaps:number[]=[];

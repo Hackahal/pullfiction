@@ -108,8 +108,17 @@ export function studioTools(root:HTMLElement,tools:HTMLElement,e:Evidence&{scene
       }
     }
   }
-  function use(key:Tool){
+  let flyOrigin:HTMLButtonElement|undefined;
+  function closeFly(restore=false){
+    if(!flyOrigin)return false;
     fly.hidden=true;
+    flyOrigin.setAttribute("aria-expanded","false");
+    if(restore)flyOrigin.focus({preventScroll:true});
+    flyOrigin=undefined;
+    return true;
+  }
+  function use(key:Tool){
+    closeFly();
     if(key==="encounter"||key==="players"||key==="markers"||key==="saved"){
       if(!library.hidden&&tab===key){library.hidden=true;return;}
       library.hidden=false;search.value="";browse(key);library.dispatchEvent(new Event("revealTool"));return;
@@ -144,8 +153,9 @@ export function studioTools(root:HTMLElement,tools:HTMLElement,e:Evidence&{scene
     for(const key of variants)shortcut(key);
     b.dataset.label=label;
     b.dataset.variants=variants.map(([k])=>k).join(" ");
-    b.classList.add("hasVariants");b.setAttribute("aria-haspopup","true");
+    b.classList.add("hasVariants");b.setAttribute("aria-haspopup","true");b.setAttribute("aria-expanded","false");
     function open(){
+      closeFly();flyOrigin=b;b.setAttribute("aria-expanded","true");
       fly.replaceChildren();fly.hidden=false;
       for(const [option,letter,digit] of variants!){
         const el=action(names[option],()=>{use(option);b.focus({preventScroll:true});});
@@ -359,20 +369,20 @@ export function studioTools(root:HTMLElement,tools:HTMLElement,e:Evidence&{scene
     }
   }
   selection([],false);
-  window.addEventListener("pointerdown",ev=>{if(!fly.contains(ev.target as Node))fly.hidden=true;},{signal,capture:true});
+  window.addEventListener("pointerdown",ev=>{if(!fly.contains(ev.target as Node))closeFly();},{signal,capture:true});
   window.addEventListener("keydown",ev=>{
     if(tools.hidden||ev.defaultPrevented||ev.repeat||root.matches(".clean,.presenting,.movingDrawing")||
       (ev.target as Element)?.closest?.("input,textarea,select,[contenteditable=true]"))return;
     const control=ev.ctrlKey||ev.metaKey;
     const fn=control?ev.code==="KeyG"?o.group:undefined:ev.altKey||ev.shiftKey?undefined:shortcuts.get(ev.code);
-    if(ev.key==="Escape"&&(!fly.hidden||!library.hidden||tool!=="select")){
-      if(!fly.hidden)fly.hidden=true;
-      else if(tool!=="select")use("select");
+    if(ev.key==="Escape"&&(!library.hidden||tool!=="select")){
+      if(tool!=="select")use("select");
       else library.hidden=true;
     }else if(fn)fn();else return;
     ev.stopImmediatePropagation();ev.preventDefault();
   },{signal,capture:true});
   return {selection,use,destination:showPlacement,resumeErase(){activate("eraser");},drawing(kind?:Drawing,rectangle=false,primitive?:Shape["primitive"]){activate(primitive??(rectangle?"rect":kind??"select"));},
-    reset(){auto.checked=false;library.hidden=fly.hidden=true;activate("select");},
+    dismissChooser(){return closeFly(true);},
+    reset(){auto.checked=false;library.hidden=true;closeFly();activate("select");},
     get autoLink(){return !o.room&&auto.checked&&!auto.disabled;},get effects(){return effects;},get hand(){return tool==="hand";},get erasing(){return tool==="eraser";}};
 }

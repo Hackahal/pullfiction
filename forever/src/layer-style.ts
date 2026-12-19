@@ -14,7 +14,8 @@ export const layerStyle=`
 #hud.planning :is(.layerPanel,.planPopover) svg.dots{stroke-width:4}
 #hud.planning :is(.layerPanel,.planPopover,.planTools,.studioRail,.studioLibrary,.studioFly,.layerToast,.linkPanel,.drawingTool,.exactClip,.timingEditor,.selectionMenu) :is(button,input,select){letter-spacing:normal;border-radius:0}
 #hud.planning :is(.layerPanel,.planPopover) :is(b,strong){font-family:inherit;color:inherit;letter-spacing:normal;font-weight:600}
-#hud.planning .layerPanel{position:absolute;z-index:60;top:var(--studio-top);right:var(--studio-gap);
+#hud.planning .layerPanel:not(.raised){z-index:54}
+#hud.planning .layerPanel{position:absolute;top:var(--studio-top);right:var(--studio-gap);
  width:var(--stack-width);max-width:calc(100vw - 20px);max-height:calc(var(--dock-edge,100vh - 12px) - var(--studio-top) - 6px);
  display:flex;flex-direction:column;overflow:hidden;font-size:13px;animation:lift .16s ease-out}
 #hud.planning.detached .layerPanel{max-height:calc(100vh - var(--studio-top) - var(--studio-gap))}
@@ -189,7 +190,7 @@ export const layerStyle=`
  #hud.planning .planTools .instruction:not([hidden]){display:none}
 }
 @media(max-width:760px),(max-height:540px){
- #hud.planning .layerPanel{top:calc(var(--studio-top) + var(--control-height,46px) + 8px);max-height:calc(100vh - var(--studio-top) - 96px);z-index:83;max-width:calc(100vw - 18px);width:min(360px,100vw - var(--studio-left) - 9px)}
+ #hud.planning .layerPanel{top:calc(var(--studio-top) + var(--control-height,46px) + 8px);max-height:calc(100vh - var(--studio-top) - 96px);max-width:calc(100vw - 18px);width:min(360px,100vw - var(--studio-left) - 9px)}
  #hud.planning.detached .layerPanel{max-height:calc(100vh - var(--studio-top) - 70px)}
  #hud.planning .planTools:not(.undocked){max-width:calc(100vw - var(--studio-left) - var(--studio-gap))}
  #hud.planning:not(:has(.drawingTool.undocked)) .layerPanel.collapsed:not(.undocked){top:min(calc(var(--studio-top) + var(--control-height,46px) + var(--drawing-height,0px) + 8px),calc(var(--dock-edge,100vh) - 42px))}

@@ -70,6 +70,11 @@ test("a removal arrow follows the player only until a confirmed removal, includi
   assert.deepEqual(at(2000),[[[20,0,0],[40,0,0]]]);
   aura.last="unknown";
   assert.deepEqual(at(1000),[]);
+  e.stats.combat.units[1].auras.unshift({...e.stats.combat.units[1].auras[0],last:"remove",end:3000});
+  const indexed=()=>draw(arrow,layer,[{...window,recordIndex:1}],1000).map(m=>m.to);
+  assert.deepEqual(indexed(),[]);
+  aura.last="remove";
+  assert.deepEqual(indexed(),[[40,0,0]]);
 });
 
 test("add arrows and aura markers track the visible instance, including on backwards seeks",()=>{

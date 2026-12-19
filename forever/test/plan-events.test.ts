@@ -2,6 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {newLayer,validRule,type Layer,type Mark} from "../src/plan-document.ts";
 import {timingOptions} from "../src/hud-timing.ts";
+import {combatIndex} from "../src/hud-combat.ts";
+import {handout} from "../src/plan-handout.ts";
+import {copyMarks} from "../src/plan-selection.ts";
 import {resolveTiming,windowContains,type Evidence,type Rule,type Window} from "../src/plan-timing.ts";
 import {aimAtEvent,atPlayhead,byMechanic,destinationAt,eventOwners,fightEvents,groupEvents,nearestEvent,planMoments} from "../src/plan-events.ts";
 import {eventTime,layerMoments,layerPresence,layerTransfer,suggestedLayerName} from "../src/plan-layers.ts";
@@ -24,6 +27,131 @@ function data(){
 const point=(start=0,end=0,note="Stack"):Mark=>({point:[1,2,3],start,end,note});
 const make=(name:string,rule:Rule,marks=[point()]):Layer=>({...newLayer(name),marks,rule});
 const clips:Rule={title:"Clips",trigger:{kind:"clips"}};
+
+const fixate:Rule={title:"Fixate",trigger:{kind:"debuff",subject:{kind:"raid"},spell:80}};
+const throughDispel:Rule={...fixate,until:{title:"Cleanse",trigger:{kind:"dispel",subject:{kind:"raid"},spell:80,duration:3000}}};
+function applications(...rows:[at:number,actor:number,dispelled:boolean,source?:number][]){
+  const e=data();
+  e.stats.combat.spells={77:{name:"Slam"},80:{name:"Fixate"}};
+  e.stats.actors=[{id:3,name:"Tank"},{id:4,name:"Healer"}] as Evidence["stats"]["actors"];
+  for(const actor of e.stats.actors)actor.deaths=[];
+  for(const id of [3,4])e.stats.combat.units[id]={auras:[],casts:[],releases:[]};
+  for(const [at,actor,dispelled,source=2] of rows){
+    e.stats.combat.units[actor].auras.push({spell:80,harmful:true,source,start:at,end:at+2500,changes:[],refresh:[],
+      first:"apply",last:"remove",...(dispelled?{dispelled:"exact" as const}:{})});
+  }
+  return e;
+}
+const debuffs=(e:Evidence)=>fightEvents([{rule:fixate,group:"Raid"}],e);
+
+for(const count of [2,3])test("a dispel exception stays on the second application out of "+count,()=>{
+  const e=applications([5000,3,false],[15000,3,true]);
+  if(count===3)e.stats.combat.units[3].auras.push({...e.stats.combat.units[3].auras[1],start:25000,end:27500});
+  const events=debuffs(e),shared=make("Shared",{...throughDispel,lead:750,tail:250});
+  const before=structuredClone(shared);
+  const aim=aimAtEvent(events[1],false,shared.rule,e);
+  assert.deepEqual(aim.windows.map(w=>[w.start,w.end,w.actor]),[[14250,17750,3]]);
+  assert.equal(aim.layer.rule.occurrence,1);
+  assert.ok(validRule(aim.layer.rule));
+  const saved=JSON.parse(JSON.stringify(aim.layer.rule));
+  assert.deepEqual(resolveTiming(saved,e).windows.map(w=>eventTime(saved,w)),[15000]);
+  const owners=eventOwners(events,[shared,aim.layer],new Map([shared,aim.layer].map(l=>[l,resolveTiming(l.rule,e).windows])));
+  assert.deepEqual(owners.get(events[1].key),[shared,aim.layer]);
+  assert.equal(owners.has(events[0].key),false);
+  assert.deepEqual(shared,before);
+  const all=aimAtEvent(events[1],true,saved,e);
+  assert.equal(all.layer.rule.occurrence,undefined);
+  assert.deepEqual(all.windows.map(w=>eventTime(all.layer.rule,w)),count===3?[15000,25000]:[15000]);
+});
+
+test("simultaneous applications have distinct owners and an ineligible target cannot borrow another player's dispel",()=>{
+  const e=applications([5000,3,false],[5000,4,true]);
+  const events=debuffs(e);
+  const first=make("Odd",{...fixate,everyOther:true}),second=make("Even",{...fixate,everyOther:"even"});
+  const shared=make("Both",fixate),dispelled=make("Dispelled",throughDispel);
+  const layers=[first,second,shared,dispelled];
+  const owners=eventOwners(events,layers,new Map(layers.map(l=>[l,resolveTiming(l.rule,e).windows])));
+  assert.deepEqual(owners.get(events[0].key),[first,shared]);
+  assert.deepEqual(owners.get(events[1].key),[second,shared,dispelled]);
+  const rejected=aimAtEvent(events[0],false,dispelled.rule,e);
+  assert.ok(rejected.error);
+  assert.deepEqual(rejected.windows,[]);
+  assert.equal(rejected.layer.marks.length,0);
+  const matched=aimAtEvent(events[1],false,dispelled.rule,e);
+  assert.equal(matched.layer.rule.occurrence,1);
+  assert.deepEqual(matched.windows.map(w=>w.actor),[4]);
+});
+
+test("automatic debuffs retain hostile sources through selection, a saved handout and replay",()=>{
+  const e=applications([1000,3,false,3],[2000,3,false,2],[3000,4,false,6]);
+  e.stats.enemies=[{id:6}] as Evidence["stats"]["enemies"];
+  const catalog=timingOptions(e,[],true).filter(c=>c.rule.trigger.kind==="debuff");
+  const events=fightEvents(catalog,e,[fixate]);
+  assert.deepEqual(events.map(i=>i.at),[2000,3000]);
+  const aim=aimAtEvent(events[1],true,events[1].rule,e);
+  const doc=handout({version:3,name:"Test",map:1,encounter:1,layers:[aim.layer]},new Set(),true,[],true).doc;
+  assert.deepEqual(resolveTiming(doc.layers[0].rule,e).windows.map(w=>w.start),[2000,3000]);
+  const advanced=timingOptions(e,[]).find(c=>c.rule.trigger.kind==="debuff"&&c.rule.trigger.subject.kind==="raid")!;
+  assert.deepEqual(resolveTiming(advanced.rule,e).windows.map(w=>w.start),[1000,2000,3000]);
+  const legacy=make("Existing plan",advanced.rule);
+  const owners=eventOwners(events,[legacy],new Map([[legacy,resolveTiming(legacy.rule,e).windows]]));
+  assert.deepEqual(owners.get(events[0].key),[legacy]);
+  assert.equal(aimAtEvent(events[0],false,legacy.rule,e).layer.rule.occurrence,2);
+  assert.equal(validRule({...slam,trigger:{...slam.trigger,hostileOnly:true}} as Rule),false);
+  assert.equal(validRule({...fixate,trigger:{...fixate.trigger,hostileOnly:"true"}} as unknown as Rule),false);
+});
+
+test("two sources hitting one player at the same instant remain distinct after filtering",()=>{
+  const e=applications([5000,3,false,3],[5000,3,true,2]);
+  const events=debuffs(e);
+  const shared=make("Dispelled",throughDispel);
+  const owners=eventOwners(events,[shared],new Map([[shared,resolveTiming(shared.rule,e).windows]]));
+  assert.equal(owners.has(events[0].key),false);
+  assert.deepEqual(owners.get(events[1].key),[shared]);
+  assert.ok(aimAtEvent(events[0],false,shared.rule,e).error);
+  assert.equal(aimAtEvent(events[1],false,shared.rule,e).layer.rule.occurrence,1);
+});
+
+test("a release without a windup stays available alongside a confirmed cast of the same spell",()=>{
+  const e=data();
+  e.stats.combat=combatIndex([
+    {type:"begincast",timestamp:1000,sourceID:2,abilityGameID:77},
+    {type:"cast",timestamp:3200,sourceID:2,abilityGameID:77},
+    {type:"cast",timestamp:8000,sourceID:2,abilityGameID:77},
+  ],0,60000,{2:"Boss"},new Set([2]));
+  const release:Rule={title:"Slam",trigger:{kind:"release",subject:boss,spell:77,duration:3000}};
+  const events=fightEvents([{rule:release,group:"Boss"},source],e);
+  assert.deepEqual(events.map(i=>[i.rule.trigger.kind,i.at,i.number]),[["cast",1000,1],["release",8000,2]]);
+  assert.deepEqual(aimAtEvent(events[1],false,release,e).windows.map(w=>w.start),[8000]);
+  e.stats.combat.units[2].casts[0].outcome="unknown";
+  assert.deepEqual(fightEvents([source,{rule:release,group:"Boss"}],e).map(i=>i.at),[3200,8000]);
+});
+
+test("a cast accounts for just one release even when several share a timestamp and caster",()=>{
+  const e=data();
+  e.stats.combat.units[2].releases=[[3200,77],[3200,77],[3200,77]];
+  const release:Rule={title:"Slam",trigger:{kind:"release",subject:boss,spell:77,duration:3000}};
+  const events=fightEvents([source,{rule:release,group:"Boss"}],e).filter(i=>i.rule.trigger.kind==="release");
+  assert.deepEqual(events.map(i=>i.number),[2,3]);
+  const aim=aimAtEvent(events[1],false,release,e);
+  assert.equal(aim.layer.rule.occurrence,3);
+  const owners=eventOwners(events,[aim.layer],new Map([[aim.layer,aim.windows]]));
+  assert.equal(owners.has(events[0].key),false);
+  assert.deepEqual(owners.get(events[1].key),[aim.layer]);
+});
+
+test("pasting a selection that depends on an affected player rejects the whole batch before saving",()=>{
+  const target=aimAtEvent(fightEvents([source],data())[0]).layer;
+  const compatible=make("Raid aura",fixate,[]);
+  for(const mark of [{...point(),anchor:{kind:"affected"}},{...point(),assignment:{who:{kind:"affected"}}}] as Mark[]){
+    const clipboard=[point(),mark],before=structuredClone(clipboard);
+    const paste=(layer:Layer)=>copyMarks([layer],clipboard.map(mark=>({mark,layer})),()=>3,[0,0],{layer,span:[0,1]});
+    assert.equal(paste(target),undefined);
+    assert.deepEqual(clipboard,before);
+    assert.deepEqual(target.marks,[]);
+    assert.equal(paste(compatible)?.length,2);
+  }
+});
 
 test("choosing a fight event is a preview and the first drawing can use the exact or repeated spell",()=>{
   const e=data(),unmodified=structuredClone(source);
@@ -69,6 +197,18 @@ test("a single-cast exception preserves the duration and offsets of the layer be
   const all=aimAtEvent(event,true,special.layer.rule,e);
   assert.equal(all.layer.rule.occurrence,undefined);
   assert.deepEqual(all.windows.map(w=>w.end),[4000,20800,44800]);
+});
+
+test("the one observed cast can stay exact or repeat on a later pull",()=>{
+  const e=data(),later=data();
+  e.stats.combat.units[2].casts.length=1;
+  const [event]=fightEvents([source],e);
+  assert.equal(event.count,1);
+  const first=aimAtEvent(event,false,event.rule,e),all=aimAtEvent(event,true,first.layer.rule,e);
+  assert.equal(first.layer.rule.occurrence,1);
+  assert.equal(all.layer.rule.occurrence,undefined);
+  assert.equal(resolveTiming(first.layer.rule,later).windows.length,1);
+  assert.equal(resolveTiming(all.layer.rule,later).windows.length,3);
 });
 
 test("the arena offers encounter mechanics without storing a pull time, player actions or duplicate releases",()=>{
@@ -187,6 +327,31 @@ test("a marker removed at the end of the pull stops contributing to the overlap 
   assert.deepEqual(planMoments([layer],resolved,10).changes,[2,10]);
 });
 
+test("the schedule and the canvas agree at a shared final endpoint, in either merge order",()=>{
+  const layer=make("Diamond",{title:"Diamond",trigger:{kind:"marker",icon:3}});
+  const removed:Window={start:2,end:10,exclusiveEnd:true};
+  for(const other of [{start:2,end:8},removed,{...removed,clippedEnd:true as const},{start:2,end:10},{start:2,end:15}]){
+    for(const spans of [[other,removed],[removed,other]]){
+      const moments=layerMoments(layer,spans,10);
+      assert.equal(moments.length,1);
+      for(const t of [9,10])assert.equal(windowContains(moments[0],t,10),atPlayhead(layer,spans,t,10));
+    }
+  }
+});
+
+test("a clip starting on the final sample refreshes Now, its overlap and the appearance selector",()=>{
+  const layer=make("Last frame",clips,[point(60000,65000),point(60001,61000),point()]);
+  const base=make("Always",newLayer("").rule);
+  const moments=planMoments([base,layer],new Map(),60000);
+  assert.deepEqual(moments,{boundaries:[0,60000],starts:[0,60000],changes:[0,60000],overlaps:[60000]});
+  assert.deepEqual(layerPresence(layer,[],59999,60000,false,true,false),{kind:"next",at:60000});
+  assert.equal(atPlayhead(layer,[],59999,60000),false);
+  assert.equal(atPlayhead(layer,[],60000,60000),true);
+  const rows=layerMoments(layer,[],60000);
+  assert.equal(rows.length,1);
+  assert.equal(windowContains(rows[0],60000,60000),true);
+});
+
 test("the final frame only counts applications that continue through the end of the recording",()=>{
   const removed:Window={start:2,end:10,exclusiveEnd:true};
   const continuing:Window={...removed,start:4,clippedEnd:true};
@@ -208,6 +373,21 @@ test("the appearance selector merges matching starts and keeps distinct pre-pull
     {start:5000,end:12000}
   ],10000);
   assert.deepEqual(moments.map(m=>[m.start,m.at,m.end]),[[0,1000,3500],[0,1800,3900],[5000,8000,10000]]);
+});
+
+test("recorded drawings move between identical imported rules regardless of nested key order",()=>{
+  const mark:Mark={...point(),replay:"facing"};
+  const a=make("Windup",slam,[mark]),b=make("Reordered",{
+    trigger:{subject:{entry:901,kind:"boss"},spell:77,kind:"cast"},title:"Slam"
+  },[]);
+  const selection=new Set([mark]);
+  b.rule.occurrence=2;
+  assert.equal(layerTransfer([a,b],selection,b).error,"Needs its recorded mechanic");
+  assert.deepEqual(b.marks,[]);
+  delete b.rule.occurrence;
+  layerTransfer([a,b],selection,b).move!();
+  assert.deepEqual(a.marks,[]);
+  assert.equal(b.marks[0],mark);
 });
 
 test("moving objects preserves identity and properties, and invalid transfers leave every layer intact",()=>{

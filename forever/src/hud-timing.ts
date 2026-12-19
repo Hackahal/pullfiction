@@ -1,6 +1,6 @@
 import {linkPhase,portablePhase,phaseProblem,type PhaseBook,type PhaseEdit} from "./plan-phases.ts";
 import {validRule} from "./plan-document.ts";
-import {bossEntry,linkedOutcome,pairedByUnit,resolveTiming,type Condition,type Evidence,type Rule,type Subject,type Trigger,type Window} from "./plan-timing.ts";
+import {bossEntry,hostileSources,linkedOutcome,pairedByUnit,resolveTiming,type Condition,type Evidence,type Rule,type Subject,type Trigger,type Window} from "./plan-timing.ts";
 import {gameIcon} from "./hud-unit.ts";
 import {timecode} from "./hud-track.ts";
 import type {Channel} from "./hud-channels.ts";
@@ -68,12 +68,12 @@ export function timingOptions(e:Evidence,tracks:Channel[],encounterOnly=false){
   if(encounterOnly){
     // Include effects applied to raiders by a boss or add. Player actions
     // and personal cooldowns remain available through advanced timing.
-    const hostiles=new Set([...e.stats.bosses,...e.stats.enemies??[]].map(b=>b.id));
+    const hostiles=hostileSources(e.stats);
     const debuffs=new Set<number>();
     for(const actor of e.stats.actors)for(const aura of c.units[actor.id]?.auras??[]){
       if(aura.harmful&&hostiles.has(aura.source))debuffs.add(aura.spell);
     }
-    for(const spell of debuffs)add({kind:"debuff",subject:{kind:"raid"},spell},c.spells[spell]?.name??"Spell "+spell,"Raid debuffs",spell);
+    for(const spell of debuffs)add({kind:"debuff",subject:{kind:"raid"},spell,hostileOnly:true},c.spells[spell]?.name??"Spell "+spell,"Raid debuffs",spell);
     return [...choices.values()];
   }
   add({kind:"death",subject:{kind:"raid"}},"Any player dies","Raid");
@@ -204,7 +204,7 @@ export function timingEditor(root:HTMLElement,e:Evidence,seek:(t:number)=>void,s
       const img=gameIcon(e.stats.combat,t.spell);img.setAttribute("aria-hidden","true");el.append(img);
     }
     const subject="subject" in t?t.subject:undefined;
-    const owner=subject?.kind==="raid"?"Raid":subject?.kind==="player"?subject.name:
+    const owner=t.kind==="debuff"&&t.hostileOnly?"Raid · Enemy sources":subject?.kind==="raid"?"Raid":subject?.kind==="player"?subject.name:
       subject?.kind==="boss"||t.kind==="health"?options.find(opt=>{
         const other=opt.rule.trigger;
         return other.kind==="health"&&other.entry===(t.kind==="health"?t.entry:subject?.kind==="boss"?subject.entry:undefined);

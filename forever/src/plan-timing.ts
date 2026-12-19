@@ -1,4 +1,5 @@
 import type {HudData} from "./hud-data.ts";
+import type {Aura} from "./hud-combat.ts";
 import {markerIntervals,markerName} from "./world-markers.ts";
 import type {Scene} from "./scene.ts";
 import type {Raid,Chapter} from "./raid.ts";
@@ -11,10 +12,15 @@ export type Trigger=
   |{kind:"add";entry:number}
   |{kind:"marker";icon:number}
   |{kind:"death";subject:Subject}
-  |{kind:"cast"|"channel"|"interrupt"|"dispel"|"buff"|"debuff"|"release";subject:Subject;spell:number;stacks?:number;duration?:number;untilDispel?:true};
+  |{kind:"cast"|"channel"|"interrupt"|"dispel"|"buff"|"debuff"|"release";subject:Subject;spell:number;stacks?:number;duration?:number;untilDispel?:true;hostileOnly?:true};
 export type Condition={trigger:Trigger;title:string};
 export type Rule=Condition&{until?:Condition;occurrence?:number;everyOther?:true|"even";lead?:number;tail?:number;phase?:string};
-export type Window={occurrence?:number;triggerAt?:number;castStart?:number;waveStart?:number;target?:number;instance?:number;start:number;end:number;actor?:number;open?:boolean;note?:string;release?:number;interrupted?:true;clippedEnd?:true;exclusiveEnd?:true};
+export type Window={
+  // Index in the actor's original spell records, before filtering or sorting.
+  recordIndex?:number;occurrence?:number;triggerAt?:number;castStart?:number;waveStart?:number;
+  target?:number;instance?:number;start:number;end:number;actor?:number;open?:boolean;note?:string;
+  release?:number;interrupted?:true;clippedEnd?:true;exclusiveEnd?:true;
+};
 export type Evidence={scene:Pick<Scene,"units"|"duration"|"fight">&Partial<Pick<Scene,"visuals">>;raid:Raid;stats:HudData};
 
 export function planKey(map:number,chapter:Pick<Chapter,"encounterID">){
@@ -36,6 +42,25 @@ export function ruleForUnit(e:Pick<Evidence,"scene"|"stats">,id:number,spell:num
   const instant=kind==="release"||kind==="interrupt"||kind==="dispel";
   return {title:e.stats.combat.spells[spell]?.name??"Spell "+spell,
     trigger:{kind,spell,subject,...(instant?{duration:5000}:{})}};
+}
+
+export function hostileSources(stats:HudData){
+  return new Set([...stats.bosses,...stats.enemies??[]].map(b=>b.id));
+}
+
+// Timers and removal arrows must use the application that created the
+// window, even if another source applied the same spell to that player.
+export function windowAura(stats:HudData,t:Trigger,w:Window,ms:number){
+  if(!w.actor||t.kind!=="debuff"&&t.kind!=="buff")return;
+  const auras=stats.combat.units[w.actor]?.auras;
+  if(!auras)return;
+  const live=(a:Aura)=>a.spell===t.spell&&a.harmful===(t.kind==="debuff")&&a.start<=ms&&ms<a.end;
+  if(w.recordIndex!==undefined){
+    const a=auras[w.recordIndex];
+    return a&&live(a)?a:undefined;
+  }
+  const hostiles=t.hostileOnly?hostileSources(stats):undefined;
+  return auras.find(a=>live(a)&&(!hostiles||hostiles.has(a.source)));
 }
 
 function matchUnits(e:Evidence,subject:Subject){
@@ -115,6 +140,7 @@ function observations(t:Trigger,e:Evidence,boundary:boolean):{windows:Window[];r
     }
     default:{
       const actors=matchUnits(e,t.subject);
+      const hostiles=t.kind==="debuff"&&t.hostileOnly?hostileSources(stats):undefined;
       if(t.subject.kind==="player"&&actors.length>1)return missing("Ambiguous player name on this pull");
       if(!actors.length)return missing("Unit absent on this pull");
       for(const id of actors){
@@ -127,38 +153,38 @@ function observations(t:Trigger,e:Evidence,boundary:boolean):{windows:Window[];r
         if(!unit)continue;
         if(t.kind==="cast"||t.kind==="channel"){
           const channel=t.kind==="channel";
-          for(const c of (channel?unit.channels??[]:unit.casts))if(c.spell===t.spell){
+          for(const [recordIndex,c] of (channel?unit.channels??[]:unit.casts).entries())if(c.spell===t.spell){
             const by=c.by&&stats.combat.names[c.by];
             const note=c.outcome==="interrupt"?"Interrupted"+(by?" by "+by:""):c.outcome==="cast"?"Released":
               c.outcome==="death"?"Death":c.outcome==="remove"?"Aura removed":"End unconfirmed";
-            raw.push({start:c.start,end:c.outcome==="unknown"?c.start:c.end,actor:id,note,...(c.outcome==="interrupt"?{interrupted:true as const}:{}),
+            raw.push({start:c.start,end:c.outcome==="unknown"?c.start:c.end,actor:id,recordIndex,note,...(c.outcome==="interrupt"?{interrupted:true as const}:{}),
               release:channel?c.start:c.outcome==="cast"?c.end:undefined});
           }
         }else if(t.kind==="interrupt"||t.kind==="dispel"){
-          for(const r of unit.responses??[])if(r.kind===t.kind&&r.spell===t.spell&&t.duration){
+          for(const [recordIndex,r] of (unit.responses??[]).entries())if(r.kind===t.kind&&r.spell===t.spell&&t.duration){
             const by=stats.combat.names[r.by],skill=stats.combat.spells[r.action]?.name;
-            raw.push({start:r.at,end:r.at+t.duration,actor:id,note:[skill,by].filter(Boolean).join(" · ")||t.kind});
+            raw.push({start:r.at,end:r.at+t.duration,actor:id,recordIndex,note:[skill,by].filter(Boolean).join(" · ")||t.kind});
           }
         }else if(t.kind==="release"){
-          for(const [ms,spell,target] of unit.releases)if(spell===t.spell&&t.duration)
-            raw.push({start:ms,end:ms+t.duration,actor:id,...(target?{target}:{}),note:"Recorded release",release:ms});
-        }else for(const a of unit.auras){
-          if(a.spell!==t.spell||a.harmful!==(t.kind==="debuff"))continue;
+          for(const [recordIndex,[ms,spell,target]] of unit.releases.entries())if(spell===t.spell&&t.duration)
+            raw.push({start:ms,end:ms+t.duration,actor:id,recordIndex,...(target?{target}:{}),note:"Recorded release",release:ms});
+        }else for(const [recordIndex,a] of unit.auras.entries()){
+          if(a.spell!==t.spell||a.harmful!==(t.kind==="debuff")||hostiles&&!hostiles.has(a.source))continue;
           const threshold=t.stacks??1;
           if(t.untilDispel){
             // A dispel may remove a single stack. Only the matching full
             // removal of this exact aura closes a dispel-dependent interval.
             const at=threshold===1?a.start:a.changes.find(([,n])=>n>=threshold)?.[0];
-            if(at!==undefined&&a.dispelled&&a.last==="remove")raw.push({start:at,end:a.end,actor:id,
+            if(at!==undefined&&a.dispelled&&a.last==="remove")raw.push({start:at,end:a.end,actor:id,recordIndex,
               note:a.dispelled==="exact"?"Dispelled":"Dispel · adjacent removal (1 ms)"});
             continue;
           }
           let start:number|undefined=threshold===1?a.start:undefined;
           for(const [ms,n] of a.changes){
             if(n>=threshold)start??=ms;
-            else if(start!==undefined){raw.push({start,end:ms,actor:id});start=undefined;}
+            else if(start!==undefined){raw.push({start,end:ms,actor:id,recordIndex});start=undefined;}
           }
-          if(start!==undefined)raw.push({start,end:a.end,actor:id,open:a.last==="unknown",
+          if(start!==undefined)raw.push({start,end:a.end,actor:id,recordIndex,open:a.last==="unknown",
             note:(a.first==="apply"?"Applied":"First observed")+" · "+(a.last==="unknown"?"no recorded removal":a.last)});
         }
       }

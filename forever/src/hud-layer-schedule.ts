@@ -6,7 +6,7 @@ import {portablePhase} from "./plan-phases.ts";
 import {eventName,hideAt,offsetText,repeatText} from "./plan-link.ts";
 import {layerMoments} from "./plan-layers.ts";
 import type {Layer} from "./plan-document.ts";
-import type {Rule,Window} from "./plan-timing.ts";
+import {windowContains,type Rule,type Window} from "./plan-timing.ts";
 
 type Schedule={
   active:()=>number;layers:()=>Layer[];room:boolean;duration:number;now:()=>number;route:()=>boolean;
@@ -61,7 +61,7 @@ export function layerSchedule(o:Schedule){
     let active=-1;
     for(let i=at-1;i>=0;i--){
       const m=moments[i];
-      if(time<m.end||time===o.duration&&m.end===o.duration){active=i;break;}
+      if(windowContains(m,time,o.duration)){active=i;break;}
     }
     const selected=active>=0?active:Math.min(at,n-1);
     if(selected===last&&live===(active>=0))return;

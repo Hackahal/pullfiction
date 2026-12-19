@@ -41,6 +41,8 @@ export function validRule(r:Rule){
     !!r.until.trigger&&validTrigger(r.until.trigger)&&portable(r.trigger)&&portable(r.until.trigger);
 }
 function validTrigger(t:Rule["trigger"]){
+  if(typeof t!=="object")return false;
+  if("hostileOnly" in t&&(t.hostileOnly!==true||t.kind!=="debuff"||t.subject?.kind!=="raid"))return false;
   switch(t.kind){
     case "always":case "clips":return true;
     case "fixed":return finite(t.start)&&finite(t.end)&&t.start>=0&&t.end>t.start;

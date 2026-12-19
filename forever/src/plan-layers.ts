@@ -1,11 +1,15 @@
 import type {Layer,Mark} from "./plan-document.ts";
-import {canFollow} from "./plan-link.ts";
+import {needsPlayerAura} from "./plan-link.ts";
+import {sameRule} from "./plan-phases.ts";
 import {clipContains} from "./plan-selection.ts";
 import {activeWindow,type Rule,type Window} from "./plan-timing.ts";
 
 // The drawing destination, the saved eye and visibility at the playhead are
 // independent. Use the same half-open intervals as the canvas.
 export type Presence={kind:"hidden"|"excluded"|"empty"|"always"|"preview"|"inactive"|"now"|"next"|"past"|"missing";at?:number};
+export function spanOnPull(w:Window,duration:number,clips:boolean){
+  return w.end>w.start&&w.end>0&&(w.start<duration||clips&&clipContains(w,duration,duration));
+}
 export function layerPresence(layer:Layer,windows:Window[],time:number,duration:number,room:boolean,active:boolean,solo:boolean):Presence{
   if(!layer.visible)return {kind:"hidden"};
   if(solo&&!active)return {kind:"excluded"};
@@ -17,7 +21,7 @@ export function layerPresence(layer:Layer,windows:Window[],time:number,duration:
   if(clips?layer.marks.some(m=>clipContains(m,time,duration)):activeWindow(windows,time,duration))return {kind:"now"};
   let next=Infinity,last=-Infinity;
   for(const w of clips?layer.marks:windows){
-    if(w.end<=w.start||w.start>=duration||w.end<=0)continue;
+    if(!spanOnPull(w,duration,clips))continue;
     if(w.start>time)next=Math.min(next,w.start);
     else last=Math.max(last,w.start);
   }
@@ -35,17 +39,24 @@ export function eventTime(rule:Rule,span:Window){
 export function layerMoments(layer:Layer,spans:Window[],duration:number){
   const clips=layer.rule.trigger.kind==="clips";
   const windows:Window[]=clips?layer.marks:spans;
-  const moments:{start:number;end:number;at:number;open?:boolean}[]=[];
+  const moments:(Window&{at:number})[]=[];
   for(const w of windows){
-    if(w.end<=w.start||w.start>=duration||w.end<=0)continue;
+    if(!spanOnPull(w,duration,clips))continue;
     const at=clips?w.start:eventTime(layer.rule,w);
-    moments.push({start:Math.max(0,w.start),end:Math.min(duration,w.end),at,open:w.open});
+    moments.push({start:Math.max(0,w.start),end:Math.min(duration,w.end),at,open:w.open,
+      exclusiveEnd:clips?undefined:w.exclusiveEnd,clippedEnd:w.end>duration?true:w.clippedEnd});
   }
   moments.sort((a,b)=>a.start-b.start||a.at-b.at);
   return moments.filter((m,i)=>{
     const next=moments[i+1];
     if(!next||m.start!==next.start||m.at!==next.at)return true;
-    next.end=Math.max(next.end,m.end);next.open||=m.open;
+    // At a shared endpoint the group is live if any member is still live.
+    if(m.end>next.end){
+      next.end=m.end;next.exclusiveEnd=m.exclusiveEnd;next.clippedEnd=m.clippedEnd;
+    }else if(m.end===next.end){
+      next.exclusiveEnd&&=m.exclusiveEnd;next.clippedEnd||=m.clippedEnd;
+    }
+    next.open||=m.open;
     return false;
   });
 }
@@ -72,9 +83,8 @@ export function layerTransfer(layers:Layer[],marks:ReadonlySet<Mark>,target:Laye
       found++;
       if(layer===target)continue;
       if(layer.locked||!layer.visible)return {error:"Show and unlock the source layer first"};
-      if((mark.anchor?.kind==="affected"||mark.assignment?.who.kind==="affected")&&!canFollow(target.rule))
-        return {error:"Needs a player aura"};
-      if(mark.replay&&JSON.stringify(layer.rule)!==JSON.stringify(target.rule))
+      if(needsPlayerAura(mark,target.rule))return {error:"Needs a player aura"};
+      if(mark.replay&&!sameRule(layer.rule,target.rule))
         return {error:"Needs its recorded mechanic"};
       if(clips&&!mark.end&&(!span||span[1]<=span[0]))return {error:"Needs replay time"};
       moving.push(mark);

@@ -25,7 +25,7 @@ import {activeWindow,planKey,resolveTiming,trimRule,type Rule,type Window} from 
 import {newLayer,priorLayers,readStrategy,setLayerTiming,type Layer,type Mark,type Point,type Strategy} from "./plan-document.ts";
 import {timingEditor,timingLabel,ruleLabel} from "./hud-timing.ts";
 import {layerLinks} from "./hud-layer-links.ts";
-import {canFollow,linkEnd,offsetText,setFollowing,eventName} from "./plan-link.ts";
+import {canFollow,needsPlayerAura,linkEnd,offsetText,setFollowing,eventName} from "./plan-link.ts";
 import {commitPhase,discardUnused,linkPhase,portablePhase,type Phase} from "./plan-phases.ts";
 import {classes,type HudData} from "./hud-data.ts";
 import {capturePositions,formationMarks,beginMove,slotMarks,formationSummary,formationClips,spacingSummary,freeSlots} from "./plan-formation.ts";
@@ -140,10 +140,11 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
   function chooseLayer(index:number){
     if(!layers[index])return;
     const wasAiming=!!eventAim;
+    const fromEvent=wasAiming||events.targeting();
     eventAim=undefined;
     if(index!==active||picked.size||wasAiming){
       active=index;
-      if((!drawing.creating&&!placing)||layers[active].locked||!layers[active].visible)edit();
+      if(fromEvent||(!drawing.creating&&!placing)||layers[active].locked||!layers[active].visible)edit();
       else {
         updateTracks();
         syncLayer();placementHint();refresh();
@@ -175,7 +176,7 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
     const dot=node("span","layerIndex","+");
     const open=action(layer.name,()=>events.open(),"trackName");
     const lane=node("div","lane"),track=node("div","clips");
-    meta.append(open,node("span","timing","Draw to add"));title.append(dot,meta);
+    meta.append(open,node("span","timing",eventAim.error?"No match":"Draw to add"));title.append(dot,meta);
     lane.append(track);head.append(title,lane);previewLane.replaceChildren(head);
     lanes.insertBefore(previewLane,lanes.querySelector(".recordedTargets"));
     drawTiming(track,layer,eventAim.windows,true);
@@ -196,7 +197,8 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
     if(eventAim){
       const {event,all}=eventAim;
       layerBar.classList.remove("unavailable","preview");
-      const label=event.at===undefined?event.rule.trigger.kind==="always"?"Always":"Every occurrence":all?"All "+event.count:"◆ "+shortTime(event.at);
+      const label=event.at===undefined?event.rule.trigger.kind==="always"?"Always":"Every occurrence":
+        !all?"◆ "+shortTime(event.at):event.count>1&&!eventAim.layer.rule.until?"All "+event.count:"All";
       if(when.textContent!==label)when.replaceChildren(glyph("clock"),node("span","",label));
       when.setAttribute("aria-label",when.dataset.tip=event.at===undefined?"Show fight events":"Jump to "+event.rule.title+" at "+timecode(event.at));
       when.onclick=()=>{events.open();if(event.at!==undefined)jumpTo(event.at);};
@@ -605,6 +607,10 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
   let selectDown=false;
   window.addEventListener("pointerdown",e=>{
     selectDown=!e.button&&overArena(e)&&!studio?.erasing&&!boxMode;
+  },{signal,capture:true});
+  // The chooser sits above both an in-progress drawing and its event draft.
+  window.addEventListener("keydown",ev=>{
+    if(ev.key==="Escape"&&studio?.dismissChooser()){ev.preventDefault();ev.stopImmediatePropagation();}
   },{signal,capture:true});
   const drawing=drawingTool(root,canvas,signal,ink,{
     camera:()=>cam,ground:groundAt,floor,refresh,preview:paintPlan,
@@ -1354,6 +1360,15 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
     if(selectionMenu.hidden)return;
     selectionMenu.hidden=true;menuButton.setAttribute("aria-expanded","false");
   }
+  const drawingDestination=()=>eventAim?.layer??layers[active];
+  function pasteProblem(){
+    if(!clipboard.length)return "Copy a drawing first";
+    const dest=drawingDestination();
+    const problem=placementProblem(dest);
+    if(problem)return problem;
+    if(dest.marks.length+clipboard.length>2000)return "Not enough room on this layer";
+    if(clipboard.some(mark=>needsPlayerAura(mark,dest.rule)))return "Choose a player buff or debuff for affected-player drawings";
+  }
   for(const [id,title,key] of commands){
     const b=document.createElement("button"),keys=document.createElement("kbd");
     b.dataset.action=id;b.textContent=title;keys.textContent=key;b.append(keys);
@@ -1363,7 +1378,10 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
     for(const b of selectionMenu.querySelectorAll<HTMLButtonElement>("button[data-action]")){
       const id=b.dataset.action;
       b.hidden=id==="time"&&(!!room||picked.size!==1||!selected||layers[active].rule.trigger.kind!=="clips");
-      b.disabled=id==="paste"?!clipboard.length||!layers[active].visible||!!layers[active].locked:id!=="all"&&!picked.size;
+      if(id==="paste"){
+        const reason=pasteProblem();
+        b.disabled=!!reason;b.title=reason??"Paste into "+drawingDestination().name;
+      }else b.disabled=id!=="all"&&!picked.size;
     }
     popup(selectionMenu,button("pickMenu"));
     menuButton.setAttribute("aria-expanded",String(!selectionMenu.hidden));
@@ -1407,8 +1425,11 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
       selected=undefined;save();render();return;
     }
     if(!cam)return;
-    const paste=action==="paste",dest=paste&&eventAim?eventAim.layer:layers[active];
-    if(paste&&(!clipboard.length||!canPlace()))return;
+    const paste=action==="paste",dest=drawingDestination();
+    if(paste){
+      const problem=pasteProblem();
+      if(problem){notice(problem,true);return;}
+    }
     const a=cam.matrixWorld.elements;
     const offset=screenStep(a[0],a[1],1.5,-1.5);
     if(!offset)return;
@@ -1430,7 +1451,7 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
   window.addEventListener("keyup",e=>{if(e.key===nudgeKey)nudgeKey="";},{signal});
   window.addEventListener("keydown",e=>{
     if(tools.hidden||builder.visible()||root.matches(".clean,.movingDrawing,.drawing,.boxing,.retiming")||
-       (e.target as Element)?.closest?.("input,select,textarea,[contenteditable=true],.moveGrip,[role=slider],.drawingGrips,.layerPick,.planPopover,.linkPanel"))return;
+       (e.target as Element)?.closest?.("input,select,textarea,[contenteditable=true],.moveGrip,[role=slider],.drawingGrips,.planPopover,.linkPanel"))return;
     const mod=e.ctrlKey||e.metaKey;
     if(e.key==="Escape"&&eventAim&&!placing&&!drawing.creating){
       e.preventDefault();e.stopImmediatePropagation();cancelAim();return;
@@ -1443,7 +1464,7 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
       if(!e.repeat)run(action);
       return;
     }
-    if(!picked.size||!cam||mod||!e.key.startsWith("Arrow"))return;
+    if(!picked.size||!cam||mod||!e.key.startsWith("Arrow")||(e.target as Element)?.closest?.(".layerPick"))return;
     const a=cam.matrixWorld.elements,step=e.shiftKey?1:e.altKey?.05:.25;
     const delta=screenStep(a[0],a[1],step*(Number(e.key==="ArrowRight")-Number(e.key==="ArrowLeft")),
       step*(Number(e.key==="ArrowUp")-Number(e.key==="ArrowDown")));
@@ -2314,17 +2335,20 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
     if(e.key==="Escape"){input.value=noteBefore;input.dispatchEvent(new Event("input"));}
     if(e.key==="Enter"||e.key==="Escape")input.blur();
   };
+  function placementProblem(dest:Layer){
+    if(readOnly)return "This plan is read only";
+    if(eventAim?.error)return eventAim.error;
+    if(eventAim&&layers.length>=256)return "Layer limit reached";
+    if(dest.locked)return "Unlock "+dest.name+" before placing";
+    if(!dest.visible)return "Show "+dest.name+" before placing";
+    if(room&&dest.rule.trigger.kind==="clips")return "Choose layer timing before placing";
+  }
   function canPlace(){
-    if(eventAim){
-      if(readOnly||layers.length>=256){notice(readOnly?"This plan is read only":"Layer limit reached",true);return false;}
-      return true;
-    }
-    if(layers[active].locked){notice("Unlock "+layers[active].name+" before placing",true);return false;}
-    if(!layers[active].visible){notice("Show "+layers[active].name+" before placing",true);return false;}
-    if(room&&layers[active].rule.trigger.kind==="clips"){
-      openTiming(active);return false;
-    }
-    return true;
+    const dest=drawingDestination(),problem=placementProblem(dest);
+    if(!problem)return true;
+    if(room&&!readOnly&&dest.visible&&!dest.locked&&dest.rule.trigger.kind==="clips")openTiming(active);
+    else notice(problem,true);
+    return false;
   }
   function placeMark(mark:Mark,t:number,keepPlayhead=false){
     if(!canPlace())return;

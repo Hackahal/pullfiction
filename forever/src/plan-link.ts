@@ -1,6 +1,6 @@
 import type {Rule,Window,Evidence} from "./plan-timing.ts";
 import {bossEntry} from "./plan-timing.ts";
-import type {Layer} from "./plan-document.ts";
+import type {Layer,Mark} from "./plan-document.ts";
 
 export function defaultLink(source:Rule):Rule{
   const rule=structuredClone(source),t=rule.trigger;
@@ -63,6 +63,9 @@ export function linkDescription(rule:Rule,windows:Window[]){
 export function canFollow(rule:Rule){
   const t=rule.trigger;
   return (t.kind==="debuff"||t.kind==="buff")&&t.subject.kind!=="boss";
+}
+export function needsPlayerAura(mark:Mark,rule:Rule){
+  return (mark.anchor?.kind==="affected"||mark.assignment?.who.kind==="affected")&&!canFollow(rule);
 }
 // Only change the automatic anchors. A named player or boss is an explicit choice.
 export function setFollowing(layer:Layer,on:boolean){

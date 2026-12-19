@@ -6,7 +6,7 @@ import {timingOptions} from "./hud-timing.ts";
 import {planPopover} from "./hud-plan-popover.ts";
 import {eventTime} from "./plan-layers.ts";
 import {eventName,hideAt,offsetText,repeatText} from "./plan-link.ts";
-import {byMechanic,nearestEvent,primaryEvent,eventOwners,fightEvents,groupEvents,type FightEvent,type EventAim} from "./plan-events.ts";
+import {byMechanic,nearestEvent,primaryEvent,eventOwners,fightEvents,groupEvents,observationKey,type FightEvent,type EventAim} from "./plan-events.ts";
 import {linkPhase,portablePhase,type Phase} from "./plan-phases.ts";
 import type {encounterTimeline} from "./hud-encounters.ts";
 import {windowContains,type Evidence,type Rule,type Window as TimeWindow} from "./plan-timing.ts";
@@ -32,7 +32,8 @@ function kind(event:FightEvent){
   return word[0].toUpperCase()+word.slice(1);
 }
 function describe(event:FightEvent){
-  return kind(event)+(event.count>1&&event.number?" "+event.number+(event.number<=event.count?" of "+event.count:""):"");
+  return kind(event)+(event.count>1&&event.number?" "+event.number+(event.number<=event.count?" of "+event.count:""):"")+
+    (event.player?" · "+event.player:"");
 }
 function fullName(event:FightEvent){
   return [event.at!==undefined?timecode(event.at):"",title(event),describe(event),event.group].filter(Boolean).join(" · ");
@@ -107,8 +108,11 @@ export function planEvents(root:HTMLElement,signal:AbortSignal,o:Options){
     const span=windows.findLast(w=>visible(w)&&eventTime(layer.rule,w)<=time)??windows.find(visible)??
       (includeNearest?windows.find(w=>w.start>time)??windows.at(-1):undefined);
     if(!span)return;
-    const at=eventTime(layer.rule,span);
-    return attachedEvents.find(e=>e.at===at);
+    // Keep an explicit choice when two players are affected at the same time.
+    if(current&&current.at===eventTime(layer.rule,span)&&attachedEvents.includes(current)&&
+      windows.some(w=>visible(w)&&observationKey(layer.rule,w)===current?.observation))return current;
+    const key=observationKey(layer.rule,span);
+    return attachedEvents.find(e=>e.observation===key);
   }
   const enabled=()=>!!events.length&&!o.route();
   function icon(event:FightEvent){
@@ -295,7 +299,7 @@ export function planEvents(root:HTMLElement,signal:AbortSignal,o:Options){
   function details(){
     const aim=o.aim(),event=browsing&&!aim?undefined:current;
     const layer=aim?.layer??o.active();
-    const next=JSON.stringify([event?.key,aim?.all,o.layers().indexOf(layer),layer.name,layer.marks.length,layer.visible,layer.locked,layer.rule]);
+    const next=JSON.stringify([event?.key,aim?.all,aim?.error,o.layers().indexOf(layer),layer.name,layer.marks.length,layer.visible,layer.locked,layer.rule]);
     if(next===identity)return;
     identity=next;bottom.replaceChildren();
     bottom.hidden=!event;
@@ -311,7 +315,9 @@ export function planEvents(root:HTMLElement,signal:AbortSignal,o:Options){
       (rows.get(event)??search).focus({preventScroll:true});
     });
     close.title="Back to fight events";close.setAttribute("aria-label",close.title);
-    heading.append(icon(event),node("b","",title(event)),node("span","push"));
+    const name=node("b","",[title(event),event.player].filter(Boolean).join(" · "));
+    name.title=fullName(event);
+    heading.append(icon(event),name,node("span","push"));
     if(event.at!==undefined){
       const at=event.at;
       const jump=action("◆ "+stamp(at),()=>o.seek(at),"goEvent");
@@ -319,8 +325,14 @@ export function planEvents(root:HTMLElement,signal:AbortSignal,o:Options){
       jump.title=jump.getAttribute("aria-label")!;heading.append(jump);
     }
     heading.append(close);bottom.append(heading);
-    const single=!!layer.rule.occurrence,shared=!single&&event.count>1&&!layer.rule.phase;
-    if(event.count>1&&!event.rule.phase){
+    if(aim?.error){
+      bottom.append(node("p","scheduleHint",aim.error));return;
+    }
+    const scope=event.number!==undefined&&!event.rule.phase;
+    const single=!!layer.rule.occurrence,shared=scope&&!single&&!layer.rule.everyOther;
+    const what=eventName(event.rule);
+    const repeated=layer.rule.until?"Every match":event.count>1?"All "+event.count+" "+what+"s":"Every "+what;
+    if(scope){
       const mode=node("div","scheduleModes eventScope");
       mode.setAttribute("role","group");mode.setAttribute("aria-label","Where new drawings appear");
       const chooseScope=(all:boolean)=>{
@@ -330,9 +342,9 @@ export function planEvents(root:HTMLElement,signal:AbortSignal,o:Options){
         bottom.querySelector<HTMLButtonElement>(".eventScope [aria-pressed=true]")?.focus({preventScroll:true});
       };
       const one=action(scopeText(event)+" only",()=>chooseScope(false));
-      const every=action("All "+event.count+" "+eventName(event.rule)+"s",()=>chooseScope(true));
+      const every=action(repeated,()=>chooseScope(true));
       one.setAttribute("aria-pressed",String(single));
-      every.setAttribute("aria-pressed",String(shared&&!layer.rule.everyOther));
+      every.setAttribute("aria-pressed",String(shared));
       mode.onkeydown=ev=>{
         if(ev.key!=="ArrowLeft"&&ev.key!=="ArrowRight")return;
         ev.stopPropagation();ev.preventDefault();
@@ -341,7 +353,7 @@ export function planEvents(root:HTMLElement,signal:AbortSignal,o:Options){
       mode.append(one,every);bottom.append(mode);
     }
     const when=node("div","eventSpan");
-    const span=(aim?.windows??o.resolved.get(layer))?.find(w=>eventTime(layer.rule,w)===event.at);
+    const span=(aim?.windows??o.resolved.get(layer))?.find(w=>observationKey(layer.rule,w)===event.observation);
     if(span){
       const {start,end}=span;
       const jump=action(stamp(start)+" – "+stamp(end),()=>o.seek(start));
@@ -349,7 +361,7 @@ export function planEvents(root:HTMLElement,signal:AbortSignal,o:Options){
     }
     const until=hideAt(layer.rule);
     const end=layer.rule.tail?offsetText(layer.rule.tail,until.toLowerCase()):until;
-    const message=layer.rule.everyOther?repeatText(layer.rule):!aim&&shared?"Drawing edits affect all "+event.count+" "+eventName(event.rule)+"s":
+    const message=layer.rule.everyOther?repeatText(layer.rule):!aim&&shared?"Drawing edits affect "+repeated.toLowerCase():
       offsetText(-(layer.rule.lead??0),eventName(layer.rule))+" → "+end;
     when.append(node("span","",message));
     if(!aim&&shared)when.classList.add("sharedScope");
@@ -387,6 +399,7 @@ export function planEvents(root:HTMLElement,signal:AbortSignal,o:Options){
     const visible=events.filter(e=>primaryEvent(e)||e===current||owners.has(e.key)||e.rule.trigger.kind==="add"||e.rule.trigger.kind==="marker");
     const groups=groupEvents(visible.length?visible:events,timeline.x,track.clientWidth,26);
     const previous=document.activeElement,focused=slots.get(previous as HTMLButtonElement)?.[0];
+    const openCluster=slots.get(popup.trigger as HTMLButtonElement);
     slots.clear();track.replaceChildren();
     const aim=o.aim();
     if(aim){
@@ -417,6 +430,11 @@ export function planEvents(root:HTMLElement,signal:AbortSignal,o:Options){
       if(cluster.length>1)b.append(node("b","",String(cluster.length)));
       track.append(b);slots.set(b,cluster);
       if(focused&&cluster.includes(focused))b.focus({preventScroll:true});
+      if(openCluster?.length===cluster.length&&cluster.every((e,i)=>e===openCluster[i]))popup.reanchor(b);
+    }
+    // The old menu is stale if zooming split or removed its cluster.
+    if(popup.trigger&&!popup.trigger.isConnected){
+      popup.close(false);focus.focus({preventScroll:true});
     }
     if(traced)trace(traced);
   }

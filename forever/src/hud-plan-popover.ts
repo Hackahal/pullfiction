@@ -22,6 +22,12 @@ export function planPopover(root:HTMLElement,signal:AbortSignal){
     panel.style.left=Math.max(8,Math.min(innerWidth-width-8,x))+"px";
     panel.style.top=Math.max(8,Math.min(innerHeight-height-8,y))+"px";
   }
+  function reanchor(target:HTMLElement){
+    if(!origin)return;
+    origin.setAttribute("aria-expanded","false");
+    origin=target;origin.setAttribute("aria-expanded","true");
+    position();
+  }
   const controls=()=>Array.from(panel.querySelectorAll<HTMLElement>("input,button,select"))
     .filter(b=>b.getClientRects().length&&!b.matches(":disabled"));
   function open(target:HTMLElement,title:string,content:HTMLElement[],kind=""){
@@ -55,5 +61,5 @@ export function planPopover(root:HTMLElement,signal:AbortSignal){
   window.addEventListener("resize",position,{signal});
   const resize=new ResizeObserver(position);resize.observe(panel);
   signal.addEventListener("abort",()=>resize.disconnect(),{once:true});
-  return {open,close,get visible(){return !!origin;}};
+  return {open,close,reanchor,get trigger(){return origin;},get visible(){return !!origin;}};
 }
