@@ -5,6 +5,7 @@ import { precastTarget } from "./precast-target.ts";
 import type { readPull } from "./log.ts";
 import { barrowReleases } from "./barrow-flights.ts";
 import { hyjalGround, type Landing } from "./hyjal-ground.ts";
+import { summonFlights } from "./summon-flights.ts";
 import { landingFlights } from "./landing-flights.ts";
 import { rangedVisuals } from "./cues.ts";
 import { effectRange, scaleSpread, variedScale, type ScaleRange } from "./effect-scale.ts";
@@ -21,10 +22,11 @@ type Vec = [number,number,number];
 type Model = { positioned?:boolean; offset?:Vec; rotation?:Vec; kit: number; fileDataID: number; attachment: number; scale: number; scaleRange?: ScaleRange; loop: boolean; alpha?:number; clock?:EffectClock };
 type Flight = Actor & { attachment:number; speed:number; estimated?:FlightTime["estimated"];
   motion?:number; index?:number; ranged?:boolean; point?:never } |
-  { point:Landing; attachment:number; speed:number; motion?:number; ranged?:boolean;
+  { point:Landing; origin?:{x:number;y:number}; attachment:number; speed:number; motion?:number; ranged?:boolean;
     id?:never; instance?:never; index?:number; estimated?:never };
 export type Visual = Actor & Model & {
   start: number; end: number; spell: number; animation?: number; missile?: Flight; plantedAt?:number;
+  creatureTextures?:number[];
   clampToFeet?:boolean;
   travel?:{from:{x:number;y:number};to:{x:number;y:number};start:number;end:number;arc:boolean};
   roll?:Roll;
@@ -36,6 +38,7 @@ type Options = {
   height?:(x:number,y:number)=>number|undefined;
   trace?:(visual:Visual|Beam, origin:Trace)=>void;
   items?: unknown;
+  creatures?: unknown;
   motion?: unknown;
   beams?: Beam[];
   decision?: (spell:number, stage:string, reason:string, file?:number, at?:number) => void;
@@ -400,6 +403,7 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
     typeof e.type==="string" && /^(begincast|cast|summon|interrupt|despawn|death|instakill|damage|heal|(apply|refresh|remove)(de)?buff|applydebuffstack|removedebuffstack)$/.test(e.type))
     .sort((a,b)=>a.timestamp-b.timestamp);
   const bursts=totemBursts(pull,events,spells,targets);
+  const summoned=summonFlights(pull,events,spells,targets,options.creatures,options.height);
   // A frontal can log a targetless cast and several simultaneous hits.
   // Match by instance and exact batch, including hits ordered before release.
   const frontal=new Set([1322304]); // Crystal Breaker
@@ -595,6 +599,7 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
         for(const hit of hits.get(batch(source,spell,e.timestamp))??[])play("Cast",until,undefined,undefined,hit);
       for (const stage of ["Area Trigger Start","Travel Start","Travel End"])
         if (stages.has(stage) && !(missile && stage==="Travel End")) play(stage);
+      if (summoned.has(e)) continue;
       if (info.channel && source) {
         end(channels,source,t);
         const list=play("Channel Start");
@@ -769,6 +774,10 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
   }
   if (row(spells.spells))
     landingFlights(pull,events,result,spells.spells,targets,id=>plan(spells,id),length,options.trace);
+  for (const v of summoned.values()) {
+    options.trace?.(v,{stage:"Missile",kit:v.kit,part:0});
+    result.push(v);
+  }
   if(impacts.length){
     // Aegis 1291148 pulses every two seconds. 1291151 has a delayed
     // area kit and triggers damage spell 1291152 on arrival. Use that
