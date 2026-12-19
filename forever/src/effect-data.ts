@@ -67,7 +67,9 @@ export function readEffectData(bytes: Uint8Array, probeSlots?: ReadonlySet<numbe
     return { tint: tints[color], channels };
   });
   const batches = bindings.map(({ channels }) => ({
-    color: new Color(), opacity: 1, weights: channels.map(() => 1),
+    color: new Color(), opacity: 1, tintAlpha: 1, weights: channels.map(() => 1),
+    // A missing binding also samples as one, but cannot enable another layer.
+    hasSecondWeight: !!channels[1],
   }));
   // Bindings without keys retain their initial white/opaque values. Large
   // character meshes can have dozens of alternative, entirely static geosets.
@@ -95,6 +97,7 @@ export function readEffectData(bytes: Uint8Array, probeSlots?: ReadonlySet<numbe
         const channel = channels[j];
         batch.weights[j] = channel ? key(channel)! : 1;
       }
+      batch.tintAlpha = Math.max(0, Math.min(1, alpha));
       batch.opacity = Math.max(0, Math.min(1, alpha * (batch.weights[0] ?? 1)));
     }
     return frame;
