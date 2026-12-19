@@ -1,12 +1,12 @@
 import {barrowEffects} from "./barrow-effects.ts";
 import { battalion, type Roll } from "./battalion.ts";
+import { precastTarget } from "./precast-target.ts";
 import type { readPull } from "./log.ts";
 import { hyjalGround, type Landing } from "./hyjal-ground.ts";
 import { rangedVisuals } from "./cues.ts";
 import { effectRange, type ScaleRange } from "./effect-scale.ts";
 import { beamStyle, type Beam, type BeamStyle } from "./beam-events.ts";
 import { projectiles, type FlightTime } from "./projectile-events.ts";
-import { precastTarget } from "./precast-target.ts";
 import { attachmentClock, type EffectClock } from "./effect-clock.ts";
 
 type Row = Record<string, unknown>;
@@ -34,10 +34,10 @@ type Options = {
 };
 type Rule = {
   yaw?:number;
-  targetPrecast?:boolean; markHead?:number;
   ground?: "source"|"target"|"point";
   event: Row; part?:number; model?: Model; reason?: string; file?: number; record?: number; multiples?: boolean;
   beam?: BeamStyle; motion?:number; index?:number; ranged?:boolean;
+  targetPrecast?:boolean; markHead?:number;
   birth?: number; hold?: number; decay?: number; destination?: number; attachMs?: number;
 };
 type Plan = { info: Row; stages: Map<string,Rule[]>; reason?: string };
@@ -336,9 +336,9 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
     }
     if (recipe.reason) { decision?.(spell,e.type,recipe.reason,undefined,t); continue; }
     const {info,stages}=recipe;
+    const pair = [spell,source?.id,source?.instance,target?.id,target?.instance].join(":");
     const primary=begin && !target && positive(info.castMs) && stages.get("Precast Start")?.some(r=>r.targetPrecast)
       ? precastTarget(events,index,info.castMs,actor,pull) : undefined;
-    const pair = [spell,source?.id,source?.instance,target?.id,target?.instance].join(":");
     const until = positive(info.durationMs) ? Math.min(t+info.durationMs,pull.duration) : pull.duration;
     function play(stage:string, stop=until, flight?:FlightTime, area?:{primary?:Actor;point?:Landing},hit?:Actor) {
       const held:(Visual|Beam)[]=[];
