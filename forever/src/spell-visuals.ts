@@ -9,6 +9,7 @@ import { landingFlights } from "./landing-flights.ts";
 import { rangedVisuals } from "./cues.ts";
 import { effectRange, scaleSpread, variedScale, type ScaleRange } from "./effect-scale.ts";
 import { beamStyle, type Beam, type BeamStyle } from "./beam-events.ts";
+import { totemBursts, totemImpact } from "./totem-bursts.ts";
 import { projectiles, type FlightTime } from "./projectile-events.ts";
 import { attachmentClock, simpleOneShotClock, type EffectClock } from "./effect-clock.ts";
 
@@ -147,6 +148,7 @@ function plan(catalog:Row, spell:number, weapon?:number, selectors:Row[]=[], loc
   const refs = array(row(linked) ? linked.visuals : info.visuals);
   const defaults = refs.filter(v => v.difficulty === 0 && Array.isArray(v.conditions) && !v.conditions.some(Boolean));
   if (defaults.length>1 || !defaults.length && refs.length) return {info,stages,reason:"conditional or ambiguous"};
+  if (totemImpact(defaults[0]?.id,selectors)) local=true;
   const own = lookup(catalog.visuals,defaults[0]?.id);
   const fallback = Array.isArray(info.attributes) && (info.attributes[0]&2) && lookup(catalog.visuals,weapon);
   if (!row(own) && !row(fallback)) return {info,stages,reason:defaults.length && defaults[0].id!==0 ? "missing visual" : "no visual"};
@@ -359,6 +361,7 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
     (!e.tick || [1289130,1290793,1272606].includes(Number(e.abilityGameID ?? (row(e.ability) ? e.ability.guid : undefined)))) &&
     typeof e.type==="string" && /^(begincast|cast|summon|interrupt|despawn|death|instakill|damage|heal|(apply|refresh|remove)(de)?buff|applydebuffstack|removedebuffstack)$/.test(e.type))
     .sort((a,b)=>a.timestamp-b.timestamp);
+  const bursts=totemBursts(pull,events,spells,targets);
   // A frontal can log a targetless cast and several simultaneous hits.
   // Match by instance and exact batch, including hits ordered before release.
   const frontal=new Set([1322304]); // Crystal Breaker
@@ -437,6 +440,7 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
         // own impact, even when both were logged on the same actor.
         if (!area && stage==="Impact" && !!rule.selfImpact!==selfApplication) continue;
         if ((event.target==="Area")!==!!area) continue;
+        if (rule.ground==="point" && !area?.point) continue;
         // Target rows are emitted once for each logged victim below.
         if(!hit&&!target&&stage==="Cast"&&frontal.has(spell)&&
           (event.target==="Target"||event.target==="Target (Not Caster)")&&source&&hits.has(batch(source,spell,e.timestamp)))continue;
@@ -567,6 +571,10 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
           if (tick>p.last) { p.last=tick; groundAt(p.owner); }
         }
       }
+      // A triggered destination hit witnesses only Impact/Area. Replaying
+      // Cast/Area would duplicate the ring and include two hand sockets.
+      const point=bursts.get(e);
+      if (point) play("Impact",until,undefined,{point});
       const aura = e.type.endsWith("buff"), remove=e.type.startsWith("remove");
       if (!remove && target) {
         // Misses fly too, but never activate a successful impact kit.
