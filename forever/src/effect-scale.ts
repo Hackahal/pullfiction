@@ -11,10 +11,15 @@ function bound(value: unknown, fallback: number) {
 
 // https://github.com/wowdev/WoWDBDefs/blob/master/meta/flags/SpellVisualKitFlags.dbdf
 const ABSOLUTE_SCALE=0x20000, UNLIMITED_IMPACT=0x8000000;
-export function effectRange(flags:number, impact:boolean, scale:number, fields?:Record<string,unknown>):ScaleRange|undefined {
-  const min=bound(fields?.MinAllowedScale,0);
+export function effectRange(flags:number, impact:boolean, scale:number, fields?:Record<string,unknown>, socketEffectScale?:number):ScaleRange|undefined {
+  let min=bound(fields?.MinAllowedScale,0);
   const max=bound(fields?.MaxAllowedScale,Number.MAX_VALUE);
   if (min>max) return;
+  // When the effect itself fits its range but a socket row shrinks it
+  // below the minimum, protect against further shrinkage by the host.
+  // Stop at the authored product so the floor never enlarges that row.
+  if (socketEffectScale!==undefined && min<=socketEffectScale && socketEffectScale<=max &&
+      min<max && !(flags & ABSOLUTE_SCALE)) min=Math.min(min,scale);
   // Limit the inherited enlargement. Preserve a kit authored larger than
   // the normal impact size, and respect tighter per-effect limits.
   const upper=impact && !(flags & UNLIMITED_IMPACT) ? Math.max(min,Math.min(max,1.5*scale)) : max;

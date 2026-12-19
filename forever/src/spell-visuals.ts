@@ -196,7 +196,8 @@ function plan(catalog:Row, spell:number, weapon?:number, selectors:Row[]=[], loc
         const targetPrecast=e.start==="Precast Start" && e.end==="Precast End" &&
           (e.target==="Target" || e.target==="Target (Not Caster)") && slot(p.attachment);
         // classic_spells.py has already multiplied the attachment by the effect scale.
-        const scaleRange:ScaleRange|undefined=joint!==undefined ? [p.scale,p.scale] : planted ? undefined : effectRange(flags,e.start==="Impact",p.scale,row(fx.authored)?fx.authored:undefined);
+        const scaleRange:ScaleRange|undefined=joint!==undefined ? [p.scale,p.scale] : planted ? undefined :
+          effectRange(flags,e.start==="Impact",p.scale,row(fx.authored)?fx.authored:undefined,p.attachment===-1?undefined:fx.scale);
         // SpellVisualKitModelAttach.StartDelay is seconds from the kit's
         // queue time (Benilla spell_fx). The event delay is already in ms.
         add(e,{part,targetPrecast,ground:planted?ground:undefined,record:id(p.id)?p.id:undefined,multiples:!!(flags & 0x200000),attachMs:1000*p.delay,
