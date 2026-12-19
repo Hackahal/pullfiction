@@ -100,8 +100,8 @@ test("known motion definitions are build-specific and all indexed siblings survi
   assert.equal(schedule(events,selector,{...missile,motion:123456}).some(v=>v.missile),false);
 });
 
-const visual:Visual={id:1,instance:1,start:100,end:1100,spell:99,kit:31,loop:true,scale:1,
-  fileDataID:63,attachment:38,missile:{id:2,instance:1,speed:20,attachment:34}};
+const visual={id:1,instance:1,start:100,end:1100,spell:99,kit:31,loop:true,scale:1,
+  fileDataID:63,attachment:38,missile:{id:2,instance:1,speed:20,attachment:34}} satisfies Visual;
 const point=(m:Matrix4)=>new Vector3().setFromMatrixPosition(m);
 test("development rejects substituted projectile sockets and missing in-flight samples",()=>{
   function rootOnly(key:string,slot:number,_t:number,m:Matrix4) {
