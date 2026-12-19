@@ -1,3 +1,4 @@
+import { embeddedArrowMeshes } from "../src/embedded-arrow.ts";
 import type { Scene, Reader } from "../src/scene.ts";
 import type { Trace, Visual } from "../src/spell-visuals.ts";
 import type { Beam } from "../src/beam-events.ts";
@@ -49,6 +50,7 @@ export function spellAudit(names:Record<number,{name?:string;durationMs?:number}
     const meshes=new Set(data.effectMeshes), particles=new Set(data.particleModels), ribbons=new Set(data.ribbonModels);
     const hosts=new Set(data.units.map(u=>u.id+":"+u.instance));
     const stationary=new Set(data.units.filter(u=>u.track.stationary).map(u=>u.id+":"+u.instance));
+    const embedded=embeddedArrowMeshes(data);
     const components=new Map<number,Parts>();
     for (const effect of planned) {
       const {start,end}=effect;
@@ -81,7 +83,7 @@ export function spellAudit(names:Record<number,{name?:string;durationMs?:number}
         if (model.failure) fail(model.failure);
         if (!hosts.has(who) && !effect.ground?.point) fail("unpositioned host");
         if (model.batches && !meshes.has(id)) fail("mesh not bound");
-        for (let i=0;i<model.batches;i++) check.need.add("mesh:"+i);
+        if (!embedded.has(effect)) for (let i=0;i<model.batches;i++) check.need.add("mesh:"+i);
         for (const [kind,def,loaded] of [["particle",model.particles,particles],["ribbon",model.ribbons,ribbons]] as const) {
           if (!def) continue;
           if (def.skipped) fail(def.skipped+" unsupported "+kind+" emitters");
