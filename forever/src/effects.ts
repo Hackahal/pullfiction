@@ -27,6 +27,9 @@ const conforms=(v:Visual)=>v.plantedAt!==undefined&&!!v.ground&&
   (v.fileDataID===329520||v.kit===264774||v.kit===263433||v.kit===276368);
 function applyLocal(v:Visual, matrix:T.Matrix4,hostScale=1) {
   if (!v.offset && !v.rotation) return;
+  // Positioned root hits inherit translation only. Historical ribbon
+  // edges, particle births and tactical views receive a full world pose.
+  if (v.positioned && v.attachment===-1) matrix.copy(localMatrix.identity().copyPosition(matrix));
   const r=v.rotation;
   if (r) {
     // Nythus's animated mouth points up. The authored 60° pitch brings
@@ -377,6 +380,10 @@ export function spells(scene:T.Scene, data:Scene, read:Reader, textures:Textures
         continue;
       }
       applyLocal(v,transform,host.mesh.scale.x);
+      // The live group is a child of the actor. Undo its facing here so
+      // the live edge agrees with the world-aligned historical samples.
+      if (v.positioned && v.attachment===-1)
+        transform.premultiply(orientation.makeRotationFromQuaternion(host.mesh.quaternion).transpose());
       if (draw(host.mesh,item,t,relative,undefined,false,host.cameraDependent&&v.attachment!==-1,stream) && boss) activeEffects.add(v.spell);
     }
   }
