@@ -123,9 +123,17 @@ function plan(catalog:Row, spell:number, weapon?:number, selectors:Row[]=[], loc
   const points=selectors.flatMap(s=>[s.a,s.b]);
   const caster=points.includes(18)||points.includes(62);
   const target=points.includes(63);
+  // 53 supplies the destination unit. 16 selects victims around it.
+  // Limit this path to one straight damage missile, without competing
+  // selectors, random offsets, chains or an encounter-owned landing.
+  const primary=selectors.find(s=>s.index===0);
+  const shots=row(own) && own.hasMissile ? array(own.missiles) : [];
+  const aimed=!local && primary?.a===53 && primary.b===16 && primary.effect===2 &&
+    selectors.every(s=>!s.chain && (s.a===53 && s.b===16 || s.a===6 && s.b===0)) &&
+    positive(info.speed) && shots.length===1 && shots[0].motion===0;
   // DEST_DEST (87) can consume an earlier destination in the same spell
   // (e.g. Consecration). It supplies no point on its own. Random offsets do.
-  const ground=local ? "point" : caster===target || points.includes(86) ? undefined :
+  const ground=local ? "point" : aimed ? "target" : caster===target || points.includes(86) ? undefined :
     caster ? "source" : "target";
   for (const e of events) {
     const kit = lookup(catalog.kits,e.kit);
@@ -155,7 +163,8 @@ function plan(catalog:Row, spell:number, weapon?:number, selectors:Row[]=[], loc
       const zone=e.start==="Area Trigger Start" && e.end==="Area Trigger End" &&
         (positive(info.durationMs) || local && info.durationMs===-1);
       const instant=e.end==="One-Shot" && ["Cast","Impact","Travel End"].includes(String(e.start));
-      const planted=e.target==="Area" && !!ground && (zone || instant) && (local || !positive(info.speed));
+      const planted=e.target==="Area" && !!ground && (aimed ? e.start==="Travel End" && instant :
+        (zone || instant) && (local || !positive(info.speed)));
       const timing=row(e.authored)?e.authored:undefined;
       const fixedEnd=timing&&e.start==="Precast Start"&&e.end==="Precast End"&&
         slot(timing.EndMinOffsetMs)&&timing.EndMinOffsetMs===timing.EndMaxOffsetMs&&
@@ -209,7 +218,7 @@ function plan(catalog:Row, spell:number, weapon?:number, selectors:Row[]=[], loc
   }
   const missile = row(own) && own.hasMissile ? own : fallback;
   if (row(missile) && missile.hasMissile) {
-    const event = { start:"Missile", target:"Caster", delay:0 };
+    const event = { start:"Missile", target:"Caster", delay:0, aimed };
     if (!array(missile.missiles).length) add(event,{reason:"missing missile set"});
     for (const [part,m] of array(missile.missiles).entries()) {
       const fx = lookup(catalog.effects,m.effect);
@@ -442,7 +451,9 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
       return held;
     }
     const missile=stages.has("Missile") && positive(info.speed);
+    const aimed=stages.get("Missile")?.[0]?.event.aimed===true;
     function groundAt(primary?:Actor,point?:Landing) {
+      if (aimed) return; // planted by the primary result below
       for (const stage of ["Cast","Impact","Travel End","Area Trigger Start"]) {
         if (e.type==="ground" && e.groundStages && !e.groundStages.includes(stage)) continue;
         if (!stages.has(stage)) continue;
@@ -469,7 +480,7 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
       if (stages.has("Missile")) {
         if (!source || source===target) decision?.(spell,"Missile","no unit destination",undefined,t);
         else if (!positive(info.speed)) decision?.(spell,"Missile","instant spell",undefined,t);
-        else flights.add({kind:"cast",spell,source,target,speed:info.speed,t,
+        else flights.add({kind:"cast",spell,source,target,speed:info.speed,t,aimed,
           emit:flight=>play("Missile",flight.end,flight)});
       }
     } else {
@@ -490,10 +501,15 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
         // Misses fly too, but never activate a successful impact kit.
         const missed = (e.type==="damage" || e.type==="applydebuff") && [0,7,8,10,13,14].includes(Number(e.hitType));
         if (missile && source && source!==target && positive(info.speed)) {
-          flights.add({kind:aura?"aura":"result",spell,source,target,speed:info.speed,t,emit:flight=>{
+          // Only a primary damage result can anchor an aimed splash.
+          if (!aimed || e.type==="damage") flights.add({kind:aura?"aura":"result",spell,source,target,speed:info.speed,t,emit:flight=>{
             if(splash)play("Cast",flight.end,flight);
             play("Missile",flight.end,flight);
             play("Travel End");
+            // Travel End is independent of Impact. Freeze the floor under
+            // the named recipient at arrival, even for delayed kit parts.
+            if (aimed && stages.get("Missile")?.[0]?.model)
+              play("Travel End",until,undefined,{primary:target});
             if (aura) play("Impact");
           }});
         }
