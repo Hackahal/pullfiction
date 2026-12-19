@@ -51,11 +51,20 @@ export function spellAudit(names:Record<number,{name?:string;durationMs?:number}
     const stationary=new Set(data.units.filter(u=>u.track.stationary).map(u=>u.id+":"+u.instance));
     const components=new Map<number,Parts>();
     for (const effect of planned) {
-      const {spell,start,end}=effect;
-      if (!wanted(spell)) continue;
-      const origin=origins.get(effect);
-      if (!origin) throw Error("Missing renderer trace for spell "+spell);
+      const {start,end}=effect;
       const file="fileDataID" in effect ? effect.fileDataID : undefined;
+      let spell=effect.spell, origin=origins.get(effect);
+      // One slot, one probe. A focused audit of the outgoing form must
+      // still check the actual attachment shared with the incoming cast.
+      if (origin?.sharedAuraEnd!==undefined && wanted(origin.sharedAuraEnd)) {
+        const endTrace={stage:"Aura End",kit:origin.kit,part:origin.part};
+        const outgoing=origin.sharedAuraEnd;
+        note(outgoing,"shared attachment with simultaneous cast");
+        if (wanted(spell)) scheduled.add(key(outgoing,endTrace,file));
+        else { spell=outgoing; origin=endTrace; }
+      }
+      if (!wanted(spell)) continue;
+      if (!origin) throw Error("Missing renderer trace for spell "+spell);
       const clip="fileDataID" in effect ? effect.animation ?? 0 : undefined;
       const check:Check={spell,start,end,effect,trace:origin,file,clip,need:new Set(),seen:new Set()};
       const who="id" in effect ? effect.id+":"+effect.instance : effect.from+">"+effect.to;
