@@ -266,8 +266,12 @@ function plan(catalog:Row, spell:number, weapon?:number, selectors:Row[]=[], loc
         const animKit=row(p.authored) ? p.authored.AnimKitID : undefined;
         const clock=id(animKit) ? attachmentClock(catalog.referenceDefinitions,animKit) : undefined;
         const oneShot=instant || e.start==="Aura End" && e.end==="One-Shot";
-        if (animKit!=null && (!clock || !(oneShot && simpleOneShotClock(clock) ||
-            zone && clock.kit===29677 || e.start==="Aura Start" && e.end==="Aura End") ||
+        const supported=clock && (clock.blend
+          ? row(catalog.source) && catalog.source.buildKey===motionBuild && e.start==="Cast" && oneShot &&
+            e.target==="Caster" && (p.attachment===21 || p.attachment===22) && p.flags===4
+          : oneShot && simpleOneShotClock(clock) || zone && clock.kit===29677 ||
+            e.start==="Aura Start" && e.end==="Aura End");
+        if (animKit!=null && (!supported ||
             [a.start,a.loop,a.end].some(v=>v!=null))) { fail("unsupported attachment animation kit"); continue; }
         if ([a.start,a.loop,a.end].some(v=>v!=null && !slot(v))) { fail("animation"); continue; }
         const targetPrecast=e.start==="Precast Start" && e.end==="Precast End" &&
@@ -518,14 +522,19 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
         const start=(flight?.start ?? area?.point?.at ?? at)+Number(event.delay)+(rule.attachMs ?? 0);
         if (start>=pull.duration) { report("outside pull"); continue; }
         const needsClip=!model.loop || !!rule.birth || !!model.clock;
-        const span=needsClip ? length(model.fileDataID,rule.birth) : 0;
+        // A file-level default cannot corroborate a segment's exact clip span.
+        const span=model.clock?.blend ? duration?.(model.fileDataID,rule.birth) ?? 0 :
+          needsClip ? length(model.fileDataID,rule.birth) : 0;
         if (needsClip && !span) { report("missing clip"); continue; }
         if (model.clock) {
           if (model.clock.startMs>=span) { report("invalid animation start"); continue; }
-          if (!simpleOneShotClock(model.clock) || model.loop && model.clock.speed!==1)
+          if (model.clock.blend) {
+            if (span!==model.clock.blend.inMs+model.clock.blend.duration) { report("attachment blend span mismatch"); continue; }
+          } else if (!simpleOneShotClock(model.clock) || model.loop && model.clock.speed!==1)
             report("unverified attachment animation clock "+model.clock.kit);
         }
-        const lifetime=!model.loop && model.clock && model.clock.speed>0 ? (span-model.clock.startMs)/model.clock.speed : span;
+        const lifetime=model.clock?.blend?.duration ?? (!model.loop && model.clock && model.clock.speed>0
+          ? (span-model.clock.startMs)/model.clock.speed : span);
         const v:Visual={...owner,...model,spell:splash?ability:spell,start,end:model.loop?Math.min(stop,pull.duration):Math.min(start+lifetime,pull.duration)};
         if(model.loop && row(event.authored) && slot(event.authored.EndMinOffsetMs)){
           const offset=event.authored.EndMinOffsetMs;
