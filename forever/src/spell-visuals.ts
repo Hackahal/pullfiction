@@ -31,7 +31,7 @@ type Options = {
   beams?: Beam[];
   decision?: (spell:number, stage:string, reason:string, file?:number, at?:number) => void;
 };
-export type Rule = {
+type Rule = {
   explicitAnimation?:boolean;
   yaw?:number;
   ground?: "source"|"target"|"point";
@@ -39,8 +39,9 @@ export type Rule = {
   beam?: BeamStyle; motion?:number; index?:number; ranged?:boolean;
   birth?: number; hold?: number; decay?: number; destination?: number; attachMs?: number;
 };
-export type Plan = { info: Row; stages: Map<string,Rule[]>; reason?: string };
+type Plan = { info: Row; stages: Map<string,Rule[]>; reason?: string };
 type Pending = { spell:number; target?:Actor; list:{end:number}[] };
+export type { Plan, Rule };
 
 const row = (v: unknown): v is Row => v !== null && typeof v === "object" && !Array.isArray(v);
 const id = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v > 0;
