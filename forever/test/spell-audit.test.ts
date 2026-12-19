@@ -28,6 +28,20 @@ test("a missing sibling cannot hide behind the same file, and a dropped interval
   assert.match(strictFailure(result,good)!,/\+100ms · multi · 11 · Cast · kit 20 · model 42/);
 });
 
+test("a simultaneous exit shares just the matching cast row and still gets probed in isolation",()=>{
+  const exit={...row,spell:12,stage:"Aura End"};
+  for (const focus of [undefined,12]) {
+    const audit=spellAudit({},focus);
+    audit.trace(visual,{stage:"Cast",kit:20,part:0,sharedAuraEnd:12});
+    const result=audit.run(raw,scene,read,[{...row,part:0},{...exit,part:0},{...exit,part:1}],
+      [visual],()=>({batches:1}));
+    assert.equal(result.scheduled,1);
+    const outgoing=result.bySpell[12];
+    assert.deepEqual(outgoing.issues.filter(i=>i.reason==="no scheduled model").map(i=>i.part),[1]);
+    assert.ok(result.bySpell[focus??11].issues.some(i=>i.reason==="discarded before scene"));
+  }
+});
+
 test("an authored empty visual is valid, an actor, animation, resource or event gap blocks it",()=>{
   const audit=spellAudit({});
   const result=audit.run(raw,scene,read,[{...row,kind:"event",issue:"no visual"}],[],read);

@@ -5,6 +5,12 @@ export type EffectClock = { kit: number; clip: number; startMs: number; speed: n
 export const effectTime = (clock: EffectClock | undefined, elapsed: number) =>
   clock ? Math.max(0, clock.startMs + elapsed * clock.speed) : elapsed;
 
+// attachmentClock has already verified the single whole-body segment.
+// A forward one-shot starting at zero ends after clip duration / speed.
+export function simpleOneShotClock(clock: EffectClock) {
+  return clock.flags===0 && clock.startMs===0 && clock.speed>0;
+}
+
 type Row = Record<string, unknown>;
 const object = (v: unknown): v is Row => v !== null && typeof v === "object" && !Array.isArray(v);
 const members = (v: unknown) => object(v) && object(v.rows) ? v.rows : {};

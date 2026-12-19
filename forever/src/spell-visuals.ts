@@ -6,7 +6,7 @@ import { rangedVisuals } from "./cues.ts";
 import { effectRange, type ScaleRange } from "./effect-scale.ts";
 import { beamStyle, type Beam, type BeamStyle } from "./beam-events.ts";
 import { projectiles, type FlightTime } from "./projectile-events.ts";
-import { attachmentClock, type EffectClock } from "./effect-clock.ts";
+import { attachmentClock, simpleOneShotClock, type EffectClock } from "./effect-clock.ts";
 
 type Row = Record<string, unknown>;
 type Actor = { id: number; instance: number };
@@ -22,7 +22,7 @@ export type Visual = Actor & Model & {
   positioned?:boolean;
   ground?:{source:string;stage:string;part:number;point?:Landing;witness:number};
 };
-export type Trace = {stage:string; kit?:number; part?:number};
+export type Trace = {stage:string; kit?:number; part?:number; sharedAuraEnd?:number};
 type Options = {
   height?:(x:number,y:number)=>number|undefined;
   trace?:(visual:Visual|Beam, origin:Trace)=>void;
@@ -166,7 +166,9 @@ function plan(catalog:Row, spell:number, weapon?:number, selectors:Row[]=[], loc
         const a = row(p.animation) ? p.animation : {};
         const animKit=row(p.authored) ? p.authored.AnimKitID : undefined;
         const clock=id(animKit) ? attachmentClock(catalog.referenceDefinitions,animKit) : undefined;
-        if (animKit!=null && (!clock || !((starfall || instant && clock.kit===37557 && clock.clip===153) && clock.speed>0 || zone && clock.kit===29677 || e.start==="Aura Start" && e.end==="Aura End") ||
+        const oneShot=instant || e.start==="Aura End" && e.end==="One-Shot";
+        if (animKit!=null && (!clock || !(oneShot && simpleOneShotClock(clock) ||
+            zone && clock.kit===29677 || e.start==="Aura Start" && e.end==="Aura End") ||
             [a.start,a.loop,a.end].some(v=>v!=null))) { fail("unsupported attachment animation kit"); continue; }
         if ([a.start,a.loop,a.end].some(v=>v!=null && !slot(v))) { fail("animation"); continue; }
         // classic_spells.py has already multiplied the attachment by the effect scale.
@@ -364,7 +366,7 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
         if (needsClip && !span) { report("missing clip"); continue; }
         if (model.clock) {
           if (model.clock.startMs>=span) { report("invalid animation start"); continue; }
-          if (model.clock.flags || model.clock.speed!==1 && model.clock.kit!==37557 || model.clock.startMs)
+          if (!simpleOneShotClock(model.clock) || model.loop && model.clock.speed!==1)
             report("unverified attachment animation clock "+model.clock.kit);
         }
         const lifetime=!model.loop && model.clock && model.clock.speed>0 ? (span-model.clock.startMs)/model.clock.speed : span;
@@ -491,9 +493,10 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
   // One state kit per owner even if the aura is held by multiple sources.
   const last = new Map<string,Visual>();
   const slots = new Map<string,Visual>(), replaced = new WeakSet<Visual>();
+  const sharedEnds=options.trace && new WeakMap<Visual,number>();
   const unique = output.sort((a,b)=>a.start-b.start).filter(v=>{
     if (v.end<=v.start) return false;
-    const {record,multiples}=rules.get(v)!;
+    const {record,multiples,event}=rules.get(v)!;
     if (multiples) return true;
     const key=[v.id,v.instance,v.spell,v.kit,record,v.fileDataID,v.attachment,v.scale,v.loop,v.missile?.id,v.missile?.instance,v.missile?.index,v.ground?.source,v.ground?.stage,v.ground?.part,v.ground?.point?.x,v.ground?.point?.y].join(":");
     const prior=last.get(key);
@@ -508,6 +511,16 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
       const slotKey=[v.id,v.instance,record,v.attachment].join(":");
       const active=slots.get(slotKey);
       if (active && active.end>v.start) {
+        // A form swap logs a Cast and an Aura End in either order. The
+        // same timed attachment plays once, attributed to the new form.
+        if (active.start===v.start && active.kit===v.kit && active.clock && v.clock && !active.loop && !v.loop) {
+          const previous=rules.get(active)!.event.start;
+          if (previous==="Cast" && event.start==="Aura End") {
+            sharedEnds?.set(active,v.spell);
+            return false;
+          }
+          if (previous==="Aura End" && event.start==="Cast") sharedEnds?.set(v,active.spell);
+        }
         active.end=v.start;
         replaced.add(active);
       }
@@ -523,7 +536,12 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
     if (v.end<=v.start) continue;
     const rule=rules.get(v)!;
     function append(part:Visual) {
-      options.trace?.(part,{stage:String(rule.event.start),kit:v.kit,part:rule.part});
+      if (options.trace) {
+        const origin:Trace={stage:String(rule.event.start),kit:v.kit,part:rule.part};
+        const shared=sharedEnds?.get(v);
+        if (shared!==undefined) origin.sharedAuraEnd=shared;
+        options.trace(part,origin);
+      }
       result.push(part);
     }
     append(v);
