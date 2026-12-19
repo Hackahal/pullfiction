@@ -5,9 +5,10 @@ import { hyjalGround, type Landing } from "./hyjal-ground.ts";
 import { rangedVisuals } from "./cues.ts";
 import { effectRange, type ScaleRange } from "./effect-scale.ts";
 import { beamStyle, type Beam, type BeamStyle } from "./beam-events.ts";
-import { partition, type Track } from "./track.ts";
 import { projectiles, type FlightTime } from "./projectile-events.ts";
 import { attachmentClock, type EffectClock } from "./effect-clock.ts";
+
+import { partition, type Track } from "./track.ts";
 
 type Row = Record<string, unknown>;
 type Actor = { id: number; instance: number };
