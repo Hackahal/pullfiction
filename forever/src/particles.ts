@@ -1,4 +1,4 @@
-import { CubicBezierCurve3, CurvePath, Group, Matrix3, Matrix4, Vector3 } from "three";
+import { CubicBezierCurve3, CurvePath, Group, Matrix3, Matrix4, Quaternion, Vector3 } from "three";
 import { emitterPose, readTimeline } from "./animation.ts";
 import { effectTime, type EffectClock } from "./effect-clock.ts";
 import { sprites,sameSpritePass,particleMode } from "./particle-sprites.ts";
@@ -128,6 +128,25 @@ function definitions(bytes: Uint8Array, clock: Clock, slot: number) {
       first(192) > 0 && first(192) !== 1 && first(220) > 0 && first(220) <= 60 &&
       first(248) === 0 && first(276) === 0;
   }
+  // A spherical emitter with no angular sweep launches a ray along +Y
+  // after the emitter quarter turn. Its direction is authored in the
+  // billboard plane. Check the entire clip, including global tracks.
+  function zero(at:number) {
+    const channel=track(at,4);
+    if(!channel)return true;
+    const range=channel.ranges+(channel.period<0?slot*8:0);
+    for(let i=u(range);i<=u(range+4);i++)if(f(channel.values+4*i)!==0)return false;
+    return true;
+  }
+  function sphericalParent(bone:number) {
+    const joints=table(0x34,108),count=u(0x34);
+    for(let n=0;n<count&&bone>=0&&bone<count;n++){
+      const p=joints+bone*108, flags=u(p+4)&0x78;
+      if(flags)return !!(flags&8);
+      bone=clock.signed(p+8);
+    }
+    return false;
+  }
   const result = [];
   for (let i = 0; i < count; i++) {
     const p = base + 504 * i,
@@ -184,6 +203,9 @@ function definitions(bytes: Uint8Array, clock: Clock, slot: number) {
     const randomCells = (modern & 0x10000) && !(modern & 0x300000) && keys.length === 1 &&
       head !== 1 && !u(t + 8) && rows * columns > 1 ? rows * columns : 0;
     result.push({
+      billboard:shape===2 && head===1 && !(flags&0x100) && !sphereHold && physicalSlot===slot &&
+        zero(p+108) && zero(p+136) && !zero(p+52) && zero(p+248) && zero(p+276) &&
+        (u(t+156) ? !f(t+148) : zero(p+304)) && sphericalParent(bone),
       curveOffset:0,
       positive:false,
       i,
@@ -321,8 +343,12 @@ function birth(d: Emitter, seed: number, time: number, global: number, born: num
 type Block = { next: number; fraction: number; active: boolean; since: number; first:number; lastMs:number; particles: ReturnType<typeof birth>[] };
 // Emission history belongs to a timed effect, even when its visible mesh
 // moves between draw slots. A standalone spawn keeps its own history.
-export type ParticleHistory = { profile?: Emitter; epoch?: number; seed?: number; world?: boolean; blocks: Map<number, Block> }[];
+export type ParticleHistory = { profile?: Emitter; epoch?: number; seed?: number; world?: boolean; lastMs?: number; blocks: Map<number, Block> }[];
 export type ParticleSpace = {
+  // World camera at presentation. Previously emitted world rays retain
+  // their birth frame while playing or orbiting a paused scene.
+  camera?: Quaternion;
+  playing?: boolean;
   current: Matrix4;
   inverse: Matrix4;
   at: (time: number) => Matrix4 | undefined;
@@ -351,6 +377,11 @@ function cloud(emitter:ReturnType<typeof budget>,animation:ReturnType<typeof emi
     linear = new Matrix3();
   const local = !!(d.flags & 0x10),
     burst = !!(d.flags & 0x8000);
+  let relative:Quaternion|undefined;
+  function cameraAt(pose?:Matrix4,camera?:Quaternion) {
+    if(!d.billboard || !camera || !pose || !pose.determinant())return;
+    return (relative ??= new Quaternion()).setFromRotationMatrix(basis.extractRotation(pose)).normalize().invert().multiply(camera);
+  }
   let epoch = NaN,
     salt = 0;
   function rate(tick: number) {
@@ -404,7 +435,7 @@ function cloud(emitter:ReturnType<typeof budget>,animation:ReturnType<typeof emi
           if (flight) born = t - (total - i - 1) * 1000 / r;
           const pose = flight ? flight(epoch + born) : frame;
           clipMs = effectTime(clock,born);
-          const bone = local ? undefined : animation(d.bone,d.sequence,clipMs,epoch+born);
+          const bone = local ? undefined : animation(d.bone,d.sequence,clipMs,epoch+born,cameraAt(pose,space?.camera));
           placement = pose && bone ? basis.multiplyMatrices(pose,bone) : pose ?? bone;
           if (placement) linear.setFromMatrix4(placement);
         }
@@ -439,6 +470,13 @@ function cloud(emitter:ReturnType<typeof budget>,animation:ReturnType<typeof emi
       history.seed = seed;
       history.world = !!space;
     }
+    if(d.billboard && space){
+      // A seek has no recorded camera path. Reconstruct the visible window
+      // from the requested view, including future ticks cached before rewind.
+      if(history.lastMs!==undefined && (ms<history.lastMs || (space.playing===false && ms!==history.lastMs)))
+        blocks.clear();
+      history.lastMs=ms;
+    }
     const oldest = Math.max(0, Math.floor(ms / 1000 - d.maxLife));
     const until = Math.min(ms, duration - 1e-6);
     const latest = Math.floor(until / 1000);
@@ -451,7 +489,7 @@ function cloud(emitter:ReturnType<typeof budget>,animation:ReturnType<typeof emi
     if (!hasBirths) return 0;
     const killOutbound = d.shape === 2 && !!(d.flags & 0x80);
     const clipMs=effectTime(clock,ms);
-    const bone = local || (killOutbound && space) ? animation(d.bone,d.sequence,clipMs,now) : undefined;
+    const bone = local || (killOutbound && space) ? animation(d.bone,d.sequence,clipMs,now,cameraAt(world?.current,world?.camera)) : undefined;
     if (space) {
       linear.setFromMatrix4(space.inverse);
       if (killOutbound) {
@@ -481,6 +519,7 @@ export function readParticles(bytes: Uint8Array) {
   const keys = new Set<string>();
   const active = new Map<number, number[]>();
   const world = new Set<number>();
+  const billboard = new Set<number>();
   const bones=new Set<number>();
 
   let tailMs = 0;
@@ -489,6 +528,7 @@ export function readParticles(bytes: Uint8Array) {
     const indices: number[] = [];
     for (const d of definitions(bytes, clock, slot)) {
       bones.add(d.bone);
+      if(d.billboard)billboard.add(clip.id);
       const variants = emitters.get(d.i) ?? new Map<number, Emitter>();
       variants.set(clip.id, d);
       indices.push(d.i);
@@ -590,6 +630,7 @@ export function readParticles(bytes: Uint8Array) {
     return { mesh, sample, world: (sequence: number) => world.has(sequence) };
   }
   return {
+    cameraDependent: (sequence:number)=>billboard.has(sequence),
     keys: [...keys],
     lightColor(sequence:number,texture:(key:string)=>Vector3){
       const glow=new Vector3(),color=new Vector3(),sampleTint=new Vector3();

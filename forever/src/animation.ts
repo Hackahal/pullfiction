@@ -377,13 +377,16 @@ export function emitterPose(bytes:Uint8Array,bones:readonly number[]){
   // Many copies of the same aura interleave identical emission ticks.
   // Cache only the emitter sockets, never a mutable body or a whole rig.
   // Preserve the single-pose fast path and allocate ring entries lazily.
-  const recent:{id:number;ms:number;now:number;pose:Matrix4[]}[]=[];
+  const recent:{id:number;ms:number;now:number;pose:Matrix4[];view?:Quaternion}[]=[];
+  // Callers reuse camera scratch. Snapshot its value in both cache tiers.
+  let view:Quaternion|undefined;
+  const matches=(a?:Quaternion,b?:Quaternion)=>a===b||!!a&&!!b&&a.equals(b);
   let cursor=0;
   let clip=-1,local=NaN,global=NaN,last:Matrix4[]|undefined;
   const sockets=sampler.active;
-  return (bone:number,id:number,ms:number,now:number)=>{
-    if(id!==clip||ms!==local||now!==global){
-      for(const row of recent)if(row.id===id&&row.ms===ms&&row.now===now)return row.pose[bone];
+  return (bone:number,id:number,ms:number,now:number,camera?:Quaternion)=>{
+    if(id!==clip||ms!==local||now!==global||!matches(view,camera)){
+      for(const row of recent)if(row.id===id&&row.ms===ms&&row.now===now&&matches(row.view,camera))return row.pose[bone];
       if(last){
         let row=recent[cursor];
         if(!row){
@@ -392,10 +395,12 @@ export function emitterPose(bytes:Uint8Array,bones:readonly number[]){
           row=recent[cursor]={id:clip,ms:local,now:global,pose};
         }
         row.id=clip;row.ms=local;row.now=global;
+        row.view=view && (row.view??new Quaternion()).copy(view);
         for(const j of sockets)row.pose[j].copy(last[j]);
         cursor=(cursor+1)%12;
       }
-      last=sampler.pose(id,ms,now);
+      view=camera && (view??new Quaternion()).copy(camera);
+      last=sampler.pose(id,ms,now,0,view);
       clip=id;local=ms;global=now;
     }
     return last?.[bone];

@@ -401,7 +401,7 @@ function mount(data:Scene,files:Assets,loaded:LoadedWorld,renderer:T.WebGLRender
     if(queued&&t<Math.min(data.duration,benchmark?until:Infinity))queued.submit(prepare!,camera.quaternion);
     if(frame&&verifying)frame.verify=true;
     atmosphere.begin(!reviewing && mode.value==="atmosphere" && limited,data.origin,data.floor.vertices[0]?.[2]);
-    cast.begin(frame);
+    cast.begin(frame,playing);
     for (const mesh of markers) mesh.count = 0;
     if(!hud?.bareArena)for (const { unit, pose } of rows) {
       if (pose.kind === "unknown") continue;
