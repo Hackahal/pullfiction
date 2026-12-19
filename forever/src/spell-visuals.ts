@@ -4,6 +4,7 @@ import { precastTarget } from "./precast-target.ts";
 import type { readPull } from "./log.ts";
 import { barrowReleases } from "./barrow-flights.ts";
 import { hyjalGround, type Landing } from "./hyjal-ground.ts";
+import { landingFlights } from "./landing-flights.ts";
 import { rangedVisuals } from "./cues.ts";
 import { effectRange, scaleSpread, variedScale, type ScaleRange } from "./effect-scale.ts";
 import { beamStyle, type Beam, type BeamStyle } from "./beam-events.ts";
@@ -15,7 +16,9 @@ type Actor = { id: number; instance: number };
 type Vec = [number,number,number];
 type Model = { offset?:Vec; rotation?:Vec; kit: number; fileDataID: number; attachment: number; scale: number; scaleRange?: ScaleRange; loop: boolean; alpha?:number; clock?:EffectClock };
 type Flight = Actor & { attachment:number; speed:number; estimated?:FlightTime["estimated"];
-  motion?:number; index?:number; ranged?:boolean };
+  motion?:number; index?:number; ranged?:boolean; point?:never } |
+  { point:Landing; attachment:number; speed:number; motion?:number; ranged?:boolean;
+    id?:never; instance?:never; index?:number; estimated?:never };
 export type Visual = Actor & Model & {
   start: number; end: number; spell: number; animation?: number; missile?: Flight; plantedAt?:number;
   clampToFeet?:boolean;
@@ -46,6 +49,7 @@ type Rule = {
 };
 type Plan = { info: Row; stages: Map<string,Rule[]>; reason?: string; debuffImpact?: boolean };
 type Pending = { spell:number; target?:Actor; list:{end:number}[] };
+export type { Plan, Rule };
 
 const row = (v: unknown): v is Row => v !== null && typeof v === "object" && !Array.isArray(v);
 const id = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v > 0;
@@ -669,6 +673,8 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
       if (span) append({...v,start:end,end:Math.min(end+span,pull.duration),loop:false,animation:rule.decay});
     }
   }
+  if (row(spells.spells))
+    landingFlights(pull,events,result,spells.spells,targets,id=>plan(spells,id),length,options.trace);
   if(impacts.length){
     // Aegis 1291148 pulses every two seconds. 1291151 has a delayed
     // area kit and triggers damage spell 1291152 on arrival. Use that

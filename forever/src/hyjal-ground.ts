@@ -9,7 +9,7 @@ import { distance, fit } from "./ground-fit.ts";
 type Pull=ReturnType<typeof readPull>;
 export type Row=Record<string,any>;
 export type Point={x:number;y:number};
-export type Landing=Point & {at:number;until?:number;method:string;estimated:boolean};
+export type Landing=Point & {at:number;until?:number;method:string;estimated:boolean;splashRadius?:number};
 
 // 1.60.1.71346 SpellRadius.db2 entries 13, 26 and 9 are 10, 4 and
 // 20 yards. Starfall uses a 3 yard impact. These are hit constraints,
@@ -44,8 +44,10 @@ function context(pull:Pull,events:Row[],catalog:Row,targets:Row,landings:Map<Row
   function add(e:Row,p:Point|undefined,method:string,estimated=false,t=time(e),until?:number) {
     if (!p || !Number.isFinite(p.x+p.y) || t<0 || t>=pull.duration) return;
     const list=landings.get(e) ?? [];
-    list.push({x:p.x,y:p.y,at:t,method,estimated,...(until!==undefined && {until})});
+    const landing:Landing={x:p.x,y:p.y,at:t,method,estimated,...(until!==undefined && {until})};
+    list.push(landing);
     landings.set(e,list);
+    return landing;
   }
   function bursts(id:number) {
     const groups:Row[][]=[];
@@ -155,14 +157,19 @@ export function hyjalGround(pull:Pull,events:Row[],catalog:Row,targets:Row={},he
   }
   // Freezing Arrow arrives in distinct volleys.
   for (const hits of bursts(1288847)) {
+    const radius=4;
     const clusters:Point[][]=[];
     for (const p of points(hits).sort((a,b)=>a.x-b.x || a.y-b.y)) {
-      const group=clusters.find(g=>fit([...g,p]).error<=4);
+      const group=clusters.find(g=>fit([...g,p]).error<=radius);
       if (group) group.push(p);
       else clusters.push([p]);
     }
-    for (const cluster of clusters)
-      add(hits[0],fit(cluster).point,"freezing arrow splash",true);
+    for (const cluster of clusters) {
+      const point=add(hits[0],fit(cluster).point,"freezing arrow splash",true);
+      // Only a damaging footprint can also corroborate a flight distance.
+      if (point && !hits.some(h=>h.amount>0 && [0,7,8,10,13,14].includes(Number(h.hitType))))
+        point.splashRadius=radius;
+    }
   }
   // Force of Nature: pair the summon with a feasible release, favouring
   // the flight distance that best matches the first observed treant position.

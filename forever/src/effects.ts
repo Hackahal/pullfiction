@@ -473,6 +473,10 @@ export function spells(scene:T.Scene, data:Scene, read:Reader, textures:Textures
             if(!fire)applyLocal(v,base);
             path=(_t,out)=>out.copy(base);
           } else path=null;
+        } else if (target.point) {
+          if (strict && target.point.estimated) failed(v,t,"estimated "+target.point.method);
+          height ??= stageGround(data.floor);
+          path=missilePath(v,placementAt,false,strict,{origin:data.origin,height});
         } else path=missilePath(v,placementAt,tracked.has(actorKey(target)),strict);
         paths.set(item,path);
       }
