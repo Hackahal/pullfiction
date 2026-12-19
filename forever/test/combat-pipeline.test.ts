@@ -26,13 +26,14 @@ test("combat pipeline discards stale times, keeps one job and transfers model ow
   globalThis.Worker=Simulated as unknown as typeof Worker;
   t.after(()=>{globalThis.Worker=initial;});
   const cache:CombatCache={};
-  const scene={appearances:[],effectMeshes:[11],particleModels:[11,12],ribbonModels:[]} as unknown as Scene;
+  const scene={resources:["model:id:11","read:id:15"],appearances:[],effectMeshes:[11],particleModels:[11,12],ribbonModels:[]} as unknown as Scene;
   const eye=new Quaternion();
   const files=new Map([["model:id:11",new Uint8Array([5])],["model:id:12",new Uint8Array([7])]]);
   const open=()=>combatPipeline(scene,k=>files.get(k)!,undefined,cache);
   const a=open(),worker=Simulated.all[0];
   const setup=worker.sent[0] as Setup;
   assert.equal(setup.models.size,2);
+  assert.deepEqual(setup.scene.resources,["read:id:15"]);
   assert.equal(files.get("model:id:11")![0],5);
   assert.equal(setup.models.get("model:id:11")![0],5);
   const ready=a.warm(1,eye);
@@ -59,10 +60,12 @@ test("combat pipeline discards stale times, keeps one job and transfers model ow
   assert.equal(a.take(4,eye.set(0,0,1,0))!.rotated,true);
   a.dispose(true);
   files.set("model:id:12",new Uint8Array([9]));
+  scene.resources=["read:id:16"];
   const b=open();
   await Promise.resolve();
   assert.equal(worker.stopped,false);
   const setup2=worker.sent.at(-1) as Setup;
+  assert.deepEqual(setup2.scene.resources,["read:id:16"]);
   assert.deepEqual(setup2.retain,["model:id:11"]);
   assert.deepEqual([...setup2.models.keys()],["model:id:12"]);
   const warming=b.warm(1,eye);
@@ -83,7 +86,7 @@ test("parallel preparation waits for every lane and rejects old results on seek"
   const initial=globalThis.Worker;
   globalThis.Worker=Simulated as unknown as typeof Worker;
   t.after(()=>{globalThis.Worker=initial;});
-  const data={appearances:[],effectMeshes:[],particleModels:[],ribbonModels:[]} as unknown as Scene;
+  const data={resources:[],appearances:[],effectMeshes:[],particleModels:[],ribbonModels:[]} as unknown as Scene;
   const pipeline=combatPipeline(data,()=>new Uint8Array(),undefined,{},false,2);
   const workers=Simulated.all.slice(-2);
   const q=new Quaternion(),warm=pipeline.warm(20,q);

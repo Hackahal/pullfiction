@@ -140,15 +140,25 @@ function definitions(bytes: Uint8Array, clock: Clock, slot: number) {
       modern = u(t + 76),
       bone = h(p + 20),
       blend = h(p + 40);
-    // TXAC stores one selector byte per scrolling layer. Accept only the
-    // three modes verified on the client's combined sprite path.
-    const txac = u(t + 152);
-    if (txac && (!(modern & 0x10000000) || ![0, 1, 3].includes(txac & 255) || ![0, 1, 3].includes(txac >>> 8)))
-      continue;
+    const multi = !!(modern & 0x10000000), selectors = u(t + 152);
+    // TXAC selects coordinates for textures 2 and 3 only. The single-texture
+    // shader (2977199) still samples the primary atlas. Accept only the
+    // observed pairs with repeated primary indices and idle layer parameters.
+    const unusedSelectors = !multi && selectors !== 0;
+    if (unusedSelectors) {
+      if (selectors !== 0x101 && selectors !== 0x303) continue;
+      if ([80, 84, 88].some(o => u(t + o) !== h(p + 22))) continue;
+      const zoom = f(t + 92);
+      const idleZoom = zoom === 0 || (selectors === 0x101 && zoom === 1);
+      if (!idleZoom || f(t + 96) !== zoom) continue;
+      if (bytes.subarray(t + 100, t + 132).some(Boolean)) continue;
+    }
+    const txac = multi ? selectors : 0;
+    if (txac && (![0, 1, 3].includes(txac & 255) || ![0, 1, 3].includes(txac >>> 8))) continue;
     // Child models and instance-specific palettes are not sprite textures.
     if (u(p + 24) > 1 || u(p + 32) > 1 || byte(p + 45) || bone >= u(0x34) || blend > 7 || shape < 1 || shape > 3)
       continue;
-    const slots = modern & 0x10000000 ? [u(t + 80), u(t + 84), u(t + 88)] : [h(p + 22)];
+    const slots = multi ? [u(t + 80), u(t + 84), u(t + 88)] : [h(p + 22)];
     const keys = slots.map(texture).filter((key): key is string => !!key);
     if (keys.length !== slots.length) continue;
     // A full spherical sweep collapses to a ray when the hold loses
@@ -194,6 +204,7 @@ function definitions(bytes: Uint8Array, clock: Clock, slot: number) {
       flags,
       modern,
       txac,
+      unusedSelectors,
       blend,
       priorityPlane: clock.signed(p + 46),
       keys,
@@ -473,7 +484,7 @@ function cloud(emitter:ReturnType<typeof budget>,animation:ReturnType<typeof emi
 
 /** Direct PFM1/PFP6 emitter sprites. Call sample with a stable event seed and
  * the true emission interval, retaining the group for tailMs after its end. */
-export function readParticles(bytes: Uint8Array) {
+export function readParticles(bytes: Uint8Array, resources?: ReadonlySet<string>) {
   const clock = readTimeline(bytes);
   // A persistent spell can have different rate and enable tracks for birth,
   // hold and decay. Share one draw buffer per emitter across those phases.
@@ -488,6 +499,10 @@ export function readParticles(bytes: Uint8Array) {
     if (clip.variation) continue;
     const indices: number[] = [];
     for (const d of definitions(bytes, clock, slot)) {
+      // Older chapters can omit the texture of a previously unsupported
+      // single-texture layer. Only skip that layer, before assigning slots.
+      // During import there is no manifest yet: collect every supported key.
+      if (d.unusedSelectors && resources && !resources.has(d.keys[0])) continue;
       bones.add(d.bone);
       const variants = emitters.get(d.i) ?? new Map<number, Emitter>();
       variants.set(clip.id, d);
@@ -501,8 +516,14 @@ export function readParticles(bytes: Uint8Array) {
   }
   let animation: ReturnType<typeof emitterPose> | undefined;
   const groups:{entries:ReturnType<typeof budget>[];limit:number}[]=[];
+  const seedMasks: number[] = [];
+  let stream = 0;
   for(const profiles of emitters.values()){
     const entry=budget(profiles);
+    // Restored layers must not renumber the existing emitters' random
+    // streams. Give them negative stream IDs based on the source slot.
+    const id = entry.d.unusedSelectors ? -1 - entry.d.i : ++stream;
+    seedMasks.push(Math.imul(id, 0x85ebca6b));
     let group=groups.at(-1);
     if(!group||!sameSpritePass(group.entries[0].d,entry.d)){
       group={entries:[],limit:0};groups.push(group);
@@ -578,7 +599,7 @@ export function readParticles(bytes: Uint8Array) {
         let total=0;
         for(const c of batch.clouds){
           const state = (history[i] ??= { blocks: new Map() });
-          const count=c.sample(elapsedMs,nowMs,seed ^ Math.imul(++i,0x85ebca6b),durationMs,sequence,state,total,space);
+          const count=c.sample(elapsedMs,nowMs,seed ^ seedMasks[i++],durationMs,sequence,state,total,space);
           if(count)contributed?.(c.index);
           total+=count;
         }

@@ -123,6 +123,7 @@ function trailFor(def:Ribbon,textures:Textures,placementAt:Placement,part:Visual
 
 export function spells(scene:T.Scene, data:Scene, read:Reader, textures:Textures,
                        skinFor:(key:string)=>Skin, placementAt:Placement, observe?:ObserveEffect) {
+  const resources = new Set(data.resources);
   const strict=!!data.strict && !observe;
   const skins = new Set(data.effectMeshes);
   const embedded = embeddedArrowMeshes(data);
@@ -131,7 +132,7 @@ export function spells(scene:T.Scene, data:Scene, read:Reader, textures:Textures
   }
   const emitters = new Map<number,Emitter>();
   const ribbons = new Map<number,Ribbon>();
-  for (const id of data.particleModels) emitters.set(id,readParticles(read(modelKey({fileDataID:id}))));
+  for (const id of data.particleModels) emitters.set(id,readParticles(read(modelKey({fileDataID:id})),resources));
   for (const id of data.ribbonModels) ribbons.set(id,readRibbons(read(modelKey({fileDataID:id}))));
   // Bucket active intervals once. Long auras and short casts are equally
   // cheap to jump to, with a separate tail interval for the last particles.
