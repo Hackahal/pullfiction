@@ -1,4 +1,8 @@
 import * as T from "three";
+import {froxelPass} from "./webgpu-froxels.ts";
+import {lightDepth} from "./webgpu-light-shadows.ts";
+import {shadowFrames} from "./light-shadows.ts";
+import {atmosphere} from "./atmosphere.ts";
 import {rangeOf} from "./draw-distance.ts";
 import {geometryLayout,resources,GPUBufferUsage as B,GPUTextureUsage as U} from "./webgpu-assets.ts";
 import {program} from "./webgpu-shaders.ts";
@@ -98,11 +102,13 @@ export async function createRaidGPU(canvas:OffscreenCanvas,fail:(reason:unknown)
   const format=navigator.gpu.getPreferredCanvasFormat();
   context.configure({device,format,alphaMode:"opaque",usage:U.RENDER_ATTACHMENT|U.COPY_SRC});
   const assets=resources(device);
+  const lights=lightDepth(device,assets);
+  const compareDepth=device.createSampler({compare:"less-equal",magFilter:"linear",minFilter:"linear"});
   const clock=gpuTimer(device,fatal);
   const visibility=visibilityPass(device,fatal);
   const world=worldPass(device,visibility);
   const scenery=sceneryPass(device,visibility);
-  const animation=animationPass(device),sky=animationPass(device);
+  const animation=animationPass(device),early=animationPass(device);
   const transform=transformPass(device);
   const particles=particlePass(device,visibility);
   const shadows=shadowPass(device);
@@ -110,7 +116,15 @@ export async function createRaidGPU(canvas:OffscreenCanvas,fail:(reason:unknown)
   let miniScreen:ReturnType<typeof screenPass>|undefined;
   const records=upload(device,B.UNIFORM|B.STORAGE,"Draws"),poses=upload(device,B.STORAGE,"Bones");
   const stream=upload(device,B.STORAGE,"Sprites and placements"),tables=upload(device,B.STORAGE,"Static placements");
+  const volume=device.createBuffer({size:atmosphere.value.byteLength,usage:B.UNIFORM|B.COPY_DST});
+  const fog=froxelPass(device,volume,lights,compareDepth);
   const globals=device.createBindGroupLayout({entries:[
+    {binding:8,visibility:2,texture:{viewDimension:"3d"}},
+    {binding:9,visibility:2,sampler:{}},
+    {binding:4,visibility:2,buffer:{type:"uniform"}},
+    {binding:7,visibility:2,texture:{sampleType:"depth"}},
+    {binding:5,visibility:2,texture:{sampleType:"depth"}},
+    {binding:6,visibility:2,sampler:{type:"comparison"}},
     {binding:0,visibility:3,buffer:{type:"read-only-storage"}},
     ...[1,2,3].map(binding=>({binding,visibility:1,buffer:{type:"read-only-storage" as const}}))
   ]});
@@ -121,18 +135,21 @@ export async function createRaidGPU(canvas:OffscreenCanvas,fail:(reason:unknown)
     for(const i of computedPoses)records.data[i]+=firstBone;
     for(const i of computedLists)records.data[i]+=firstList;
     computedPoses.length=computedLists.length=0;
-    const next=[transform.prepare(records.flush()),poses.flush(),stream.flush(),tableDirty||!tables.buffer?tables.flush():tables.buffer];
+    const next=[transform.prepare(records.flush()),poses.flush(),stream.flush(),tableDirty||!tables.buffer?tables.flush():tables.buffer,volume];
     tableDirty=false;
     if(!next.every((b,i)=>buffers[i]===b)){
       buffers=next;
-      uniformGroup=device.createBindGroup({layout:globals,entries:buffers.map((buffer,binding)=>({
-        binding,resource:{buffer}
-      }))});
+      uniformGroup=device.createBindGroup({layout:globals,entries:[
+        ...buffers.map((buffer,binding)=>({binding,resource:{buffer}})),
+        {binding:8,resource:fog.integrated},{binding:9,resource:fog.sampler},
+        {binding:5,resource:lights.depth},{binding:6,resource:compareDepth},{binding:7,resource:lights.movingDepth}
+      ]});
     }
   }
   const pipelines=new Map<string,GPURenderPipeline>();
   type Batch={jobs:Map<string,Promise<GPURenderPipeline>>;bindings:Promise<void>[]};
   const layouts=new Map<string,GPUBindGroupLayout>();
+  const singles=new WeakMap<T.Texture,{layout:GPUBindGroupLayout;version:number;group:GPUBindGroup}>();
   const materials=new WeakMap<T.ShaderMaterial,NonNullable<ReturnType<typeof prepare>>>();
   function prepare(m:T.ShaderMaterial,batch?:Batch){
     const {fields,images,arrays,code}=program(m);
@@ -155,7 +172,7 @@ export async function createRaidGPU(canvas:OffscreenCanvas,fail:(reason:unknown)
       const descriptor:GPURenderPipelineDescriptor={
         layout:device.createPipelineLayout({bindGroupLayouts:[globals,layout]}),
         vertex:{module,buffers:[geometryLayout(fields)]},
-        fragment:{module,targets:[{format,blend:state.blend}]},
+        fragment:{module,targets:[{format:"rgba16float",blend:state.blend}]},
         primitive:{cullMode:m.side===T.DoubleSide?"none":m.side===T.BackSide?"front":"back"},
         multisample:{count:4,alphaToCoverageEnabled:state.coverage},
         depthStencil:{format:"depth24plus",depthWriteEnabled:m.depthWrite&&m.depthTest,
@@ -187,10 +204,15 @@ export async function createRaidGPU(canvas:OffscreenCanvas,fail:(reason:unknown)
           bound[i]=tex;versions[i]=tex.version;rebuild=true;
         }
       }
+      if(rebuild&&bound.length===1){
+        const prior=singles.get(bound[0]);
+        if(prior&&prior.layout===layout&&prior.version===versions[0])return group=prior.group;
+      }
       if(rebuild)group=device.createBindGroup({layout:layout!,entries:bound.flatMap((tex,i)=>{
         const {view,sampler}=assets.texture(tex);
         return [{binding:i*2,resource:view},{binding:i*2+1,resource:sampler}];
       })});
+      if(rebuild&&bound.length===1)singles.set(bound[0],{layout:layout!,version:versions[0],group});
       return group;
     };
     const stateKey=fields.map(x=>x.name).join(),version=m.version,transparent=m.transparent;
@@ -327,6 +349,9 @@ export async function createRaidGPU(canvas:OffscreenCanvas,fail:(reason:unknown)
       if(u.skyUV)matrix(u.skyUV.value,24);
       if(u.stops){
         dst[input+16]=+u.boxed.value;
+        u.cloudAmbient.value.toArray(dst,input+17);
+        u.cloud.value.toArray(dst,input+20);
+        dst[input+27]=u.drift.value;
         for(let i=0;i<6;i++)u.stops.value[i].toArray(dst,input+24+i*4);
       }
       if(u.mistInfo){
@@ -361,7 +386,7 @@ export async function createRaidGPU(canvas:OffscreenCanvas,fail:(reason:unknown)
           base=(clip?poses.output:poses.reserve)(s.bones.length*16)/16;
           palette.set(s,base);
           if(clip){
-            if(isSky)sky.force(sky.add(clip,base));
+            if(isSky)early.force(early.add(clip,base));
             else rigs.set(s,animation.add(clip,base));
           }
           else{
@@ -374,7 +399,7 @@ export async function createRaidGPU(canvas:OffscreenCanvas,fail:(reason:unknown)
       }
       let indirect=-1,model=false;
       const batch=placementBounds.get(g);
-      if(batch&&(mode||batch.compute)){
+      if(batch&&(mode||batch.compute&&!batch.patches)){
         const length=mode?batch.count:batch.bounds.length/4;
         const out=stream.output(length),hidden=stream.reserve((mode?length:0)+(batch.hidden?.size??0))+(mode?length:0);
         if(mode)new Uint32Array(stream.data.buffer,(hidden-length)*4,length).set(batch.visible.subarray(0,length));
@@ -440,6 +465,7 @@ export async function createRaidGPU(canvas:OffscreenCanvas,fail:(reason:unknown)
     solid.forEach(draw);alpha.forEach(draw);
     const end=calls;
     function render(pass:GPURenderPassEncoder,phase=0){
+      let previousBind:GPUBindGroup|undefined;
       let active:GPURenderPipeline|undefined,previousVertex:GPUBuffer|undefined,previousIndex:GPUBuffer|undefined;
       pass.setBindGroup(0,uniformGroup);
       for(let slot=first;slot<end;slot++){
@@ -447,7 +473,7 @@ export async function createRaidGPU(canvas:OffscreenCanvas,fail:(reason:unknown)
         if(phase&&!(part&phase))continue;
         const {pipeline,bind,vertex,idx,start,count,n,indirect,batch,shadow,model,world:isWorld}=commands[slot];
         if(active!==pipeline){pass.setPipeline(pipeline);active=pipeline;}
-        pass.setBindGroup(1,bind);
+        if(previousBind!==bind){pass.setBindGroup(1,bind);previousBind=bind;}
         if(previousVertex!==vertex){pass.setVertexBuffer(0,vertex);previousVertex=vertex;}
         if(isWorld){
           if(previousIndex!==world.indices){pass.setIndexBuffer(world.indices,"uint32");previousIndex=world.indices;}
@@ -475,21 +501,49 @@ export async function createRaidGPU(canvas:OffscreenCanvas,fail:(reason:unknown)
     ranges.clear();emitters.clear();palette.clear();poses.reset();records.reset();stream.reset();mistOffset=-1;
     vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
     frustum.setFromProjectionMatrix(vp);
+    const maps=camera instanceof T.PerspectiveCamera&&atmosphere.enabled?shadowFrames.get(scene):undefined;
+    // Queue shadow casters before visibility, even if they are behind the
+    // eye. The colour pass finds the same palette and skips a second job.
+    if(maps){
+      const moving=maps.moving;
+      for(let i=0;i<moving.count;i++)for(const mesh of moving.views[i].casters){
+        const s=moving.sources.get(mesh)!;
+        if(palette.has(s))continue;
+        const clip=visualClips.get(s);
+        const base=(clip?poses.output:poses.reserve)(s.bones.length*16)/16;
+        palette.set(s,base);
+        if(clip)early.force(early.add(clip,base));
+        else{
+          s.update();
+          poses.data.set(s.boneMatrices!.subarray(0,s.bones.length*16),base*16);
+        }
+      }
+    }
     const main=encode(camera,scene,profile,true,h);
     const transitions=fade?.children.length?encode(camera,fade):undefined;
     const selected=target&&color?encode(camera,target):undefined;
     pool.length=used;commands.length=calls;
+    // Minimap draws share the global layout but must never disturb history.
+    if((!mini||!buffers.length)&&fog.select(canvas.width,canvas.height))buffers=[];
+    device.queue.writeBuffer(volume,0,atmosphere.value);
     commit();
     profile?.mark("pack");
     const encoder=device.createCommandEncoder();
-    const timing=record&&clock?.(record);
+    // Start the GPU clock before any atmospheric work.
+    const timing=maps&&(record||frame%8===0)?clock?.(ms=>{
+      fog.budget.sample(ms);record?.(ms);
+    }):record&&clock?.(record);
     transform.dispatch(encoder,camera,calls,timing?.start);
     encoder.clearBuffer(visibility.flags);
+    early.dispatch(encoder,buffers[1],poses.used/16,visibility.flags);
+    if(maps){
+      lights.render(encoder,frame,maps,buffers[1],palette,poses.used/16);
+      fog.render(encoder);
+    }
     const split=mode===2&&main.boundary>0;
     visibility.prepare(camera,w,h,split?2:Math.min(1,mode),stats||!!notify);
     const lateWorld=world.dispatch(encoder,frustum,camera.position);
     shadows.dispatch(encoder);
-    sky.dispatch(encoder,buffers[1],poses.used/16,visibility.flags);
     const evaluate=(depth?:GPUTextureView)=>{
       visibility.begin(encoder,depth);
       lateWorld?.();
@@ -524,5 +578,5 @@ export async function createRaidGPU(canvas:OffscreenCanvas,fail:(reason:unknown)
     };
     return {draw:render,dispose:()=>mini.unconfigure()};
   }
-  return {draw,mapTarget,warm,device,reset(){shadows.reset();animation.reset();particles.reset();},name:"WebGPU "+adapter.info.vendor+" "+adapter.info.architecture};
+  return {draw,mapTarget,warm,device,reset(){shadows.reset();animation.reset();early.reset();particles.reset();},name:"WebGPU "+adapter.info.vendor+" "+adapter.info.architecture};
 }

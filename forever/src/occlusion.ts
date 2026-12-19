@@ -1,3 +1,6 @@
+import {contactShadow,finishLight,glowPass,grade,lutCount} from "./radiance.ts";
+import {atmosphere,gridBase} from "./atmosphere.ts";
+import {graphics} from "./graphics.ts";
 import * as T from "three";
 
 // Use the resolved scene depth. No second draw of the raid, no normal
@@ -18,6 +21,7 @@ const depth=`
   }`;
 const sampleAO=depth+`
   uniform vec2 halfExtent;
+  uniform vec4 contact;
   // Half-size UVs lie exactly BETWEEN depth texels at even resolutions.
   // Use one integer pixel for both the depth lookup and the reconstructed ray.
   vec3 pointAt(ivec2 pixel,ivec2 size) {
@@ -57,12 +61,15 @@ const sampleAO=depth+`
       sum+=contribution*max(0.,1.-d2/(radius*radius));
     }
     float shade=min(.23,sum*(1.3/12.))*(1.-smoothstep(180.,340.,-p.z))*(1.-smoothstep(3.,7.,slope));
+    ${contactShadow(false)}
     // Pack the receiver's view depth alongside its occlusion. Filter in the
     // composite after comparing depths, never across an untested silhouette.
     float encoded=floor(-p.z*128.+.5);
     gl_FragColor=vec4(shade,floor(encoded/256.)/255.,mod(encoded,256.)/255.,1.);
   }`;
 const combine=depth+`
+  uniform sampler2D glow;
+  uniform vec4 finishParams,grade[${lutCount}];
   uniform sampler2D sceneColor, occlusion;
   void main() {
     ivec2 pixel=ivec2(gl_FragCoord.xy);
@@ -82,21 +89,29 @@ const combine=depth+`
         weight+=w;
       }
     }
-    gl_FragColor=vec4(color*(1.-total/max(weight,.2)),1.);
+    float aoFactor=1.-total/max(weight,.2);
+    vec3 rgb=color*mix(aoFactor,aoFactor*aoFactor,finishParams.x);
+    ${finishLight(false)}
+    gl_FragColor=vec4(rgb,1.);
   }`;
 
 export function ambientOcclusion(renderer:T.WebGLRenderer) {
   const sceneDepth=new T.DepthTexture(1,1,T.UnsignedIntType);
-  const color=new T.WebGLRenderTarget(1,1,{depthTexture:sceneDepth,
+  const type=renderer.extensions.has("EXT_color_buffer_float")?T.HalfFloatType:T.UnsignedByteType;
+  const bright=new T.WebGLRenderTarget(1,1,{type,depthBuffer:false});
+  const blur=bright.clone();
+  const color=new T.WebGLRenderTarget(1,1,{type,depthTexture:sceneDepth,
     samples:Math.min(4,renderer.capabilities.maxSamples)});
   const ao=new T.WebGLRenderTarget(1,1,{depthBuffer:false,minFilter:T.NearestFilter,magFilter:T.NearestFilter});
   const size=new T.Vector2();
   const clipRange=new T.Vector2(), halfExtent=new T.Vector2();
-  const uniforms={sceneDepth:{value:sceneDepth},sceneColor:{value:color.texture},
+  const uniforms={contact:{value:new T.Vector4()},finishParams:{value:new T.Vector4()},grade:{value:grade},glow:{value:blur.texture},
+    inputTex:{value:color.texture},sceneDepth:{value:sceneDepth},sceneColor:{value:color.texture},
     occlusion:{value:ao.texture},clipRange:{value:clipRange},halfExtent:{value:halfExtent}};
   const pass=(fragmentShader:string)=>new T.ShaderMaterial({
     uniforms,vertexShader,fragmentShader,depthTest:false,depthWrite:false,blending:T.NoBlending,
   });
+  const bloom=[false,true].map(b=>pass("uniform sampler2D inputTex; void main(){"+glowPass(false,b)+"}"));
   const sample=pass(sampleAO), composite=pass(combine);
   const geometry=new T.BufferGeometry();
   geometry.setAttribute("position",new T.Float32BufferAttribute([-1,-1,0,3,-1,0,-1,3,0],3));
@@ -116,6 +131,19 @@ export function ambientOcclusion(renderer:T.WebGLRenderer) {
       renderer.setRenderTarget(color);
       renderer.render(scene,camera);
       afterScene?.();
+      const a=atmosphere.value;
+      uniforms.contact.value.set(a[4],a[5],-a[6],a[gridBase*4+10]*Math.min(graphics.shadows,graphics.actors)/100);
+      uniforms.finishParams.value.set(+atmosphere.enabled,graphics.bloom/100,atmosphere.grading,0);
+      if(atmosphere.enabled&&graphics.bloom){
+        for(let i=0;i<2;i++){
+          const target=i?blur:bright;
+          target.setSize(Math.ceil(size.x/4),Math.ceil(size.y/4));
+          uniforms.inputTex.value=i?bright.texture:color.texture;
+          renderer.setRenderTarget(target);
+          screen.material=bloom[i];
+          renderer.render(screen,flat);
+        }
+      }
       renderer.setRenderTarget(ao);
       screen.material=sample;
       renderer.render(screen,flat);
@@ -128,6 +156,8 @@ export function ambientOcclusion(renderer:T.WebGLRenderer) {
     }
   }
   function dispose() {
+    for(const m of bloom)m.dispose();
+    bright.dispose();blur.dispose();
     color.dispose();
     ao.dispose();
     geometry.dispose();

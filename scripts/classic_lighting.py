@@ -87,7 +87,39 @@ def skybox_models(names, rows):
     return result
 
 
-def lighting_catalog(read, source):
+def grading_cube(blob):
+    # BGRA8 horizontal blue slices, indexed R + 32*B + 1024*G.
+    if len(blob) < 148 or blob[:4] != b'BLP2' or blob[8] != 3:
+        return None
+    size, side, offset = (int.from_bytes(blob[i:i+4], 'little') for i in (12, 16, 20))
+    if side < 2 or size != side*side or offset < 148 or offset+4*side**3 > len(blob):
+        return None
+    # Resample instead of rounding indices, so an identity LUT stays neutral.
+    def taps(i):
+        lo, rem = divmod(i*(side-1), 5)
+        return [(lo, 5-rem), (min(side-1, lo+1), rem)]
+    cube = []
+    for b in range(6):
+        for g in range(6):
+            for r in range(6):
+                samples = [(offset+4*(x+side*(z+side*y)), wx*wy*wz)
+                           for x, wx in taps(r) for y, wy in taps(g) for z, wz in taps(b)]
+                cube.extend(round(sum(blob[p+c]*w for p, w in samples)/125) for c in (2, 1, 0))
+    return cube
+
+
+def environment_fields(row):
+    fields = {k: number(row[k]) for k in ('FogHeight', 'FogHeightDensity', 'FogHeightScaler',
+              'FogDensity', 'MainFogStartDist', 'MainFogEndDist', 'SunFogStrength', 'SunFogAngle')
+              if row.get(k)}
+    for k in ('GroundAmbientColor', 'HorizonAmbientColor', 'SunFogColor', 'FogHeightColor',
+              'ColorGradingFileDataID', 'DarkerColorGradingFileDataID'):
+        if row.get(k):
+            fields[k] = row[k] & 0xffffffff
+    return fields
+
+
+def lighting_catalog(read, source, read_grade=None):
     raw = {name: read('dbfilesclient/' + name.lower() + '.db2') for name in TABLES}
     tables, layouts = read_tables(lambda path: raw[next(n for n in TABLES if path.endswith(n.lower()+'.db2'))], TABLES)
     if source.get('product') == 'wowf':
@@ -126,7 +158,20 @@ def lighting_catalog(read, source):
                         'colors': [row[n] & 0xffffffff for n in COLOR_FIELDS],
                         'fogEnd': number(row['FogEnd']), 'fogStart': number(row['FogScaler']),
                         'cloudDensity': number(row['CloudDensity'])})
+        if source.get('product') == 'wowf':
+            samples[-1].update(environment_fields(row))
+    grades = {}
+    if read_grade:
+        for file in sorted({s[k] for s in samples for k in ('ColorGradingFileDataID',
+                            'DarkerColorGradingFileDataID') if k in s}):
+            try:
+                cube = grading_cube(read_grade('id:'+str(file)))
+            except (OSError, KeyError, ValueError):
+                continue
+            if cube:
+                grades[str(file)] = cube
     return {'schema': 1, 'source': source, 'layouts': layouts, 'lights': lights,
+            **({'grades': grades} if grades else {}),
             'params': params, 'samples': samples,
             'skyboxes': skybox_models(skyboxes, tables['LightSkybox']),
             'coverage': {'underwaterProfileLinks': False,

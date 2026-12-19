@@ -179,7 +179,16 @@ export function actors(scene: T.Scene, data: Scene, read: Reader, textures: Text
     const run=(...args:Parameters<typeof animate>)=>{
       const [id,ms]=args;
       if(gpuPose&&!probe){
-        if(!args[4]&&!args[5]&&!args[6])return rig.animateActor(id,ms,t,args[3]);
+        if(!args[4]&&!args[5]&&!args[6]){
+          if(!stream)return rig.animateActor(id,ms,t,args[3]);
+          if(stream.writing){
+            const valid=rig.animateActor(id,ms,t,args[3]);
+            stream.pose(unit.id,unit.instance,display.displayID,id,valid?rig.sockets:undefined);
+            return valid;
+          }
+          if(!stream.pose(unit.id,unit.instance,display.displayID,id,rig.sockets))return false;
+          return rig.animateActor(id,ms,t,args[3],!stream.rotated||!cameraDependent);
+        }
         rig.clearVisual();
       }
       if(!stream)return animate(...args);

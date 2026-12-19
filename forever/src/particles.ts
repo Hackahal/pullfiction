@@ -406,6 +406,7 @@ export function readParticles(bytes: Uint8Array) {
   const active = new Map<number, number[]>();
   const world = new Set<number>();
   const bones=new Set<number>();
+
   let tailMs = 0;
   for (const [slot, clip] of clock.sequences.entries()) {
     if (clip.variation) continue;
@@ -500,6 +501,24 @@ export function readParticles(bytes: Uint8Array) {
   }
   return {
     keys: [...keys],
+    lightColor(sequence:number,texture:(key:string)=>Vector3){
+      const glow=new Vector3(),color=new Vector3(),sampleTint=new Vector3();
+      for(const variants of emitters.values()){
+        const d=variants.get(sequence);
+        if(!d||(d.blend!==3&&d.blend!==4)||d.rgb<=0)continue;
+        // Match the sprite shader. The third scrolling layer may be alpha only.
+        color.setScalar(0);
+        for(const age of [.12,.35,.6])color.add(vectorCurve(d.color,4,age,sampleTint));
+        color.multiply(texture(d.keys[0]));
+        if(d.keys.length===3){
+          color.multiply(texture(d.keys[1]));
+          if(d.modern&0x40000000)color.multiply(texture(d.keys[2]));
+        }
+        glow.addScaledVector(color,d.rgb*Math.sqrt(Math.min(64,d.maxRate*d.maxLife)));
+      }
+      const peak=Math.max(glow.x,glow.y,glow.z);
+      return peak>0?glow.divideScalar(peak):undefined;
+    },
     count: emitters.size,
     skipped: clock.u(0x13c) - emitters.size,
     tailMs,

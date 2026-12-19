@@ -1,4 +1,11 @@
+import {radiance} from "./radiance.ts";
 import * as T from "three";
+import {actorDepth} from "./actor-shadows.ts";
+import {depthAtlas} from "./light-shadows.ts";
+import {shadowShader} from "./shadow-shader.ts";
+import {atmosphereGrid} from "./webgl-froxels.ts";
+import {applyFog,fogShader} from "./froxels.ts";
+import {fogReach,atmosphere,volumeRows,volumeShader} from "./atmosphere.ts";
 import {lighting} from "./lighting.ts";
 
 export const fogWidth=100, defaultRange=240, unlimited=65536;
@@ -30,10 +37,15 @@ export function fogBlend(m:T.Material){
 // WebGL uses the same camera-space radius as WebGPU. Wrap the final clip
 // position so batched combat shaders and individual meshes agree.
 export class WorldMaterial extends T.ShaderMaterial{
-  override customProgramCacheKey(){return this.defines.SKY_UV?"sky":"range-"+fogBlend(this);}
+  override customProgramCacheKey(){return this.defines.SKY_UV?"sky-"+fogBlend(this):"range-"+fogBlend(this);}
   override onBeforeCompile(shader:Parameters<T.ShaderMaterial["onBeforeCompile"]>[0],_renderer:T.WebGLRenderer){
-    if(this.defines.SKY_UV)return;
+    const sky=!!this.defines.SKY_UV;
     const blend=fogBlend(this);
+    const neutral=blend==="solid"?"zoneFog.rgb":blend==="add"?"vec3(0.)":blend==="double"?"vec3(.5)":"vec3(1.)";
+    shader.uniforms.atmosphereGrid=atmosphereGrid;
+    shader.uniforms.actorAtlas=actorDepth;
+    shader.uniforms.lightAtlas=depthAtlas;
+    shader.uniforms.volume=atmosphere;
     shader.uniforms.zoneFog=lighting.fog;
     const wrap=(source:string)=>source.replace(/void\s+main\s*\(/,"void surfaceMain(");
     shader.vertexShader=`varying vec3 sight;
@@ -45,16 +57,23 @@ export class WorldMaterial extends T.ShaderMaterial{
       }`;
     shader.fragmentShader=`varying vec3 sight;
       uniform vec4 zoneFog;
+      uniform vec4 volume[${volumeRows}];
+      ${fogShader(false)}
+      ${sky?"":shadowShader(false)}
       ${wrap(shader.fragmentShader)}
       void main(){
+        vec3 face=cross(dFdx(sight),dFdy(sight));
         surfaceMain();
-        if(zoneFog.w>0.){
+        ${sky?applyFog(false,blend==="solid","normalize(sight)",fogReach+".","gl_FragColor.rgb",neutral):`if(zoneFog.w>0.){
           float r=length(sight);
+          ${volumeShader(false,this.defines,blend==="solid")}
           if(r>=zoneFog.w)discard;
           float amount=smoothstep(zoneFog.w-${fogWidth}.,zoneFog.w,r);
-          gl_FragColor.rgb=mix(gl_FragColor.rgb,${blend==="solid"?"zoneFog.rgb":blend==="add"?"vec3(0.)":blend==="double"?"vec3(.5)":"vec3(1.)"},amount);
+          gl_FragColor.rgb=mix(gl_FragColor.rgb,${neutral},amount);
           ${blend==="add"?"gl_FragColor.a*=1.-amount;":""}
-        }
+          ${applyFog(false,blend==="solid","sight/max(r,.001)","r","gl_FragColor.rgb",neutral)}
+        }`}
+        ${radiance(false,"gl_FragColor.rgb",blend)}
       }`;
   }
 }

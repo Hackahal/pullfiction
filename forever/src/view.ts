@@ -22,7 +22,10 @@ import { playlist, type Raid } from "./raid.ts";
 import {defaultRange,fogWidth,drawDistance,setViewRange,unlimited} from "./draw-distance.ts";
 import {frameMonitor} from "./frame-monitor.ts";
 import { timings } from "./timings.ts";
-import { lighting } from "./lighting.ts";
+import {lighting,usesAO} from "./lighting.ts";
+import {graphics,defaults as graphicsDefaults,setGraphics} from "./graphics.ts";
+import {graphicsMenu} from "./graphics-menu.ts";
+import {atmosphere} from "./atmosphere.ts";
 import { checkOcclusion } from "./occlusion-check.ts";
 import { replayHud } from "./hud.ts";
 import { emptyRoom,type PlanArena } from "./plan-arena.ts";
@@ -111,6 +114,7 @@ function mount(data:Scene,files:Assets,loaded:LoadedWorld,renderer:T.WebGLRender
   const camera=new T.PerspectiveCamera(42,1,.12,unlimited);
   let renderDistance=defaultRange;
   const limited=!reviewing&&params.get("fog")!=="0";
+  setGraphics(graphicsDefaults);
   const world=loaded.local!;
   world?.setRoomCover(params.get("roomCover")!=="0");
   const surface=loaded.thread?.canvas??renderer.domElement;
@@ -295,7 +299,7 @@ function mount(data:Scene,files:Assets,loaded:LoadedWorld,renderer:T.WebGLRender
     const running=playing&&!journey&&!preparingCombat;
     const at=running&&started?undefined:t;
     remote.view({
-      width:innerWidth,height:innerHeight,ratio:Math.min(devicePixelRatio,2),mode:mode.value,renderDistance,cameraAt,
+      width:innerWidth,height:innerHeight,ratio:Math.min(devicePixelRatio,2),mode:mode.value,renderDistance,cameraAt,graphics,
       cameraEpoch:driven&&!journey&&!overhead?cameraEpoch:undefined,
       rotation:camera.quaternion.toArray(),eye:camera.position.toArray(),aim:controls.target.toArray(),offset:followOffset.toArray(),near,
       follow:follow?followId:-1,automatic,subject:"subject" in hud?hud.subject:0,
@@ -396,6 +400,7 @@ function mount(data:Scene,files:Assets,loaded:LoadedWorld,renderer:T.WebGLRender
     const frame=queued?.take(t,camera.quaternion);
     if(queued&&t<Math.min(data.duration,benchmark?until:Infinity))queued.submit(prepare!,camera.quaternion);
     if(frame&&verifying)frame.verify=true;
+    atmosphere.begin(!reviewing && mode.value==="atmosphere" && limited,data.origin,data.floor.vertices[0]?.[2]);
     cast.begin(frame);
     for (const mesh of markers) mesh.count = 0;
     if(!hud?.bareArena)for (const { unit, pose } of rows) {
@@ -477,13 +482,14 @@ function mount(data:Scene,files:Assets,loaded:LoadedWorld,renderer:T.WebGLRender
       }
     }
     world.update(hooks.start+t,camera);
+    atmosphere.pack(camera,world.lamps,controls.target,t);
     const hudStart=measure&&hud?performance.now():0;
     hud?.update(t,rows,camera,controls.target,playing,follow ? followId : -1);
     const hudMs=measure&&hud?performance.now()-hudStart:0;
     if(hud)for(const prop of hud.props)cast.prop(prop,t,camera);
     let ready=0;
     function renderScene(){
-      if (!reviewing && mode.value==="occlusion") ao.draw(scene,camera);
+      if (!reviewing && usesAO(mode.value)) ao.draw(scene,camera);
       else renderer.render(scene, camera);
     }
     game.submit(()=>{if(measure){ready=performance.now();cost.begin();}renderScene();});
@@ -499,7 +505,7 @@ function mount(data:Scene,files:Assets,loaded:LoadedWorld,renderer:T.WebGLRender
       control=Math.max(control,pixelChanges(original,controlFrame));
       checked++;
     }
-    const sceneDepth=!reviewing&&mode.value==="occlusion"?ao.sceneDepth:undefined;
+    const sceneDepth=!reviewing&&usesAO(mode.value)?ao.sceneDepth:undefined;
     transitions.draw(world.blockers.layer.group,camera,sceneDepth);
     if(!playing&&!journey&&world.blockers.animating)cameraChanged();
     const chosen=game.selected();
@@ -836,7 +842,7 @@ function mount(data:Scene,files:Assets,loaded:LoadedWorld,renderer:T.WebGLRender
   if(hud&&limited){
     const label=document.createElement("label");
     label.textContent="Render distance ";
-    label.title="Fog fades in over the last "+fogWidth+" yards. Zooming out extends the range to keep the focus clear.";
+    label.title="The distance cutoff fades over the last "+fogWidth+" yards. Zooming out extends the range to keep the focus clear.";
     const select=document.createElement("select");
     label.append(select);
     hud.settings.querySelector(".menuHead")!.after(label);
@@ -853,6 +859,25 @@ function mount(data:Scene,files:Assets,loaded:LoadedWorld,renderer:T.WebGLRender
       try{localStorage.setItem(key,select.value);}catch{}
       draw();
     };
+    if(!benchmark){
+      graphicsMenu(hud.settings,mode,select,()=>draw(),signal);
+      const label=document.createElement("label"),angle=document.createElement("select");
+      label.append("Camera angle",angle);
+      angle.setAttribute("aria-label","Camera angle");
+      for(const [name,value] of [["Current",""],["Gameplay","24"],["Raid","49"],["Overhead","75"]])angle.add(new Option(name,value));
+      angle.onchange=()=>{
+        if(!angle.value)return;
+        finishTravel();changeRig();
+        const off=new T.Spherical().setFromVector3(camera.position.clone().sub(controls.target).applyAxisAngle(new T.Vector3(1,0,0),-Math.PI/2));
+        off.phi=T.MathUtils.degToRad(90-Number(angle.value));
+        camera.position.setFromSpherical(off).applyAxisAngle(new T.Vector3(1,0,0),Math.PI/2).add(controls.target);
+        controls.update();rememberOrbit();draw();
+        angle.value="";
+      };
+      hud.settings.querySelector(".cameraOptions")!.append(label);
+      const timings=hud.settings.querySelector<HTMLElement>(".perf");
+      if(timings)timings.hidden=!profiling;
+    }
   }
   // Register the observer before flyInput. Both use window capture, and
   // the normal camera consumes movement keys before they reach the HUD.
@@ -866,9 +891,11 @@ function mount(data:Scene,files:Assets,loaded:LoadedWorld,renderer:T.WebGLRender
       return true;
     },()=>{draw();if(wasPlaying)resume();});
     inspecting=inspector.active;
-    const button=document.querySelector<HTMLButtonElement>("#hud .settings .inspectVisibility")!;
-    button.hidden=false;
-    button.addEventListener("click",inspector.open,{signal});
+    const button=hud.settings.querySelector<HTMLButtonElement>(".inspectVisibility");
+    if(button){
+      button.hidden=limited&&!profiling;
+      button.addEventListener("click",inspector.open,{signal});
+    }
   }
   if(hud)stopFlight=flyInput(surface,camera,controls.target,signal,{
     motion:driven?(event,timeStamp)=>{
@@ -976,7 +1003,7 @@ function mount(data:Scene,files:Assets,loaded:LoadedWorld,renderer:T.WebGLRender
     // The scene's existing teardown frees these along with replay assets.
     templates.visible=false;
     scene.add(templates);
-    await prepareWorld(renderer,templates,mode.value==="occlusion"?ao.color:null);
+    await prepareWorld(renderer,templates,usesAO(mode.value)?ao.color:null);
     if(signal.aborted)return;
     await Promise.all([firstFrame(renderer),warmed]);
     if(signal.aborted)return;
@@ -1182,13 +1209,13 @@ async function boot() {
     status.textContent="Building terrain and "+info.world.doodads.length.toLocaleString()+" props…";
     if(!actors)preparing(alongside?46:80,"Building the landscape…");
     if(thread){
-      const [cover]=await Promise.all([thread.world(info,files,mode.value==="occlusion"),actors??alongside?.()]);
+      const [cover]=await Promise.all([thread.world(info,files,usesAO(mode.value)),actors??alongside?.()]);
       return {thread,cover};
     }
     const world=arena(info,read,textureLoader(read,{}),!!renderer.getContext().getContextAttributes()?.antialias,reviewing);
     status.textContent="Preparing map shaders and textures…";
     preparing(87,"Preparing light and textures…");
-    await Promise.all([overlays,prepareWorld(renderer,world.stage,!reviewing&&mode.value==="occlusion"?ao.color:null)]);
+    await Promise.all([overlays,prepareWorld(renderer,world.stage,!reviewing&&usesAO(mode.value)?ao.color:null)]);
     return {local:world,cover:world.cover};
   }
   const pending=new Map<string,Promise<void>>();
