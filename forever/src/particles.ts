@@ -536,6 +536,9 @@ function streamParticles(d:Emitter,blocks:Map<number,Block>,oldest:number,latest
   let count = 0;
   const freq=d.twinkle[0], chance=d.twinkle[1], lo=d.twinkle[2], hi=d.twinkle[3];
   const varies = chance < 1 || lo !== hi;
+  // Equal endpoints still scale the lifetime curve. Preserve the existing
+  // identity fallback for zero frequency and uninitialized ranges.
+  const fixedScale = freq > 0 && lo > 0 ? lo : 1;
   const drag = Math.max(0, d.drag);
   const compute=stride>19,cpu=stride!==25||killOutbound;
   const m=transform?.elements;
@@ -563,7 +566,7 @@ function streamParticles(d:Emitter,blocks:Map<number,Block>,oldest:number,latest
       const u = age / p.life;
       const noise = varies ? random(p.seed + 11 + (Math.floor(freq * age) & 127)) : 0;
       if (noise > chance) continue;
-      const twinkle = lo === hi ? 1 : lerp(lo, hi, noise);
+      const twinkle = lo === hi ? fixedScale : lerp(lo, hi, noise);
       const check=stride!==25||!d.positive;
       if(check&&dimensions.last)vectorCurve(dimensions,3,u,size);
       const x = size.x * twinkle * p.sx,
