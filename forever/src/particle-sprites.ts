@@ -120,6 +120,19 @@ const fragmentShader = `
     if (texel.a < cutoff || min(texel.a, result.a) < THRESHOLD) discard;
     #if BLEND < 2
       result.a = 1.;
+    #elif defined(MULTI) && BLEND == 7
+      if (volume[0].w > 0.) {
+        // 2977197 decodes the layer product before applying its gain.
+        // ONE / ONE_MINUS_SRC_ALPHA keeps RGB independent of coverage.
+        // Undo WorldMaterial's square without folding alpha into RGB.
+        #ifdef THREE_COLORS
+          const float gain = 4.;
+        #else
+          const float gain = 2.;
+        #endif
+        vec3 decoded = pow(max(result.rgb / gain, vec3(0.)), vec3(2.2));
+        result = vec4(sqrt(decoded * gain), clamp(result.a, 0., 1.));
+      }
     #elif BLEND == 3 || BLEND == 4
       #if defined(MULTI) && BLEND == 4
         if (volume[0].w > 0.) {
