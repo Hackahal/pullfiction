@@ -152,7 +152,10 @@ for(const fight of raid.chapters) {
     if(a.mesh || a.particleClips?.includes(v.animation??0) || a.ribbonClips?.includes(v.animation??0)) add(c,"asset available");
     else add(c,"asset unavailable");
     host(c,key(v),v.attachment,v.start);
-    if(v.missile) {add(c,"missiles");host(c,key(v.missile),v.missile.attachment,v.end);}
+    if(v.missile) {
+      add(c,"missiles");
+      if (!v.missile.point) host(c,key(v.missile),v.missile.attachment,v.end);
+    }
   }
   for(const b of beams) {
     const c=stats(b.spell).intervals;

@@ -95,12 +95,34 @@ async function transitions(){
   if(button("review").getAttribute("aria-pressed")!=="true")throw Error("Review unavailable");
   await done({complete:true});
 }
+async function checkTour(){
+  // The reel and its poster exist even when the render worker fails.
+  // Check that each worker has presented a non-blank frame.
+  const chapters=document.querySelectorAll(".reelChapters button");
+  const sample=new OffscreenCanvas(16,9).getContext("2d",{willReadFrequently:true});
+  sample.globalCompositeOperation="copy";
+  function hasFrame(boss){
+    const canvas=document.querySelector('.cinema.live canvas.front[data-boss="'+boss+'"]');
+    if(!canvas||!canvas.width||!canvas.height)return false;
+    sample.drawImage(canvas,0,0,16,9);
+    const pixels=new Uint32Array(sample.getImageData(0,0,16,9).data.buffer);
+    return pixels.some(pixel=>pixel!==pixels[0]);
+  }
+  for(const [chapter,boss] of [[0,3337],[3,251084],[5,3349]]){
+    if(chapter)chapters[chapter].click();
+    const deadline=performance.now()+30000;
+    while(!hasFrame(boss)){
+      if(performance.now()>deadline)throw Error("No live homepage frame for "+boss);
+      await new Promise(r=>setTimeout(r,100));
+    }
+  }
+}
 const poll=setInterval(()=>{
   if(document.querySelector("main .launch .reel")&&sessionStorage.getItem("editorUrl")){
     clearInterval(poll);
     const url=sessionStorage.getItem("editorUrl");
     sessionStorage.removeItem("editorUrl");
-    done({home:true}).then(()=>location.replace(url));
+    checkTour().then(()=>done({home:true})).then(()=>location.replace(url)).catch(e=>done({error:e.message}));
     return;
   }
   const failed=document.querySelector("#status.failed");
@@ -148,11 +170,11 @@ const server=createServer(async(req,res)=>{
   const asset=path.startsWith("/forever/");
   const file=join(root,"site",path==="/"?"index.html":path);
   if(!statSync(file,{throwIfNoEntry:false})?.isFile()){
-    if(path!=="/favicon.ico"){unexpected++;console.log("Missing",path.slice(0,65));}
+    unexpected++;console.log("Missing",path.slice(0,65));
     return res.writeHead(404).end();
   }
   if(asset){calls++;total+=statSync(file).size;}
-  const type={".js":"text/javascript",".json":"application/json",".html":"text/html",".css":"text/css",".svg":"image/svg+xml",".woff2":"font/woff2",".webp":"image/webp"}[extname(file)]||"application/octet-stream";
+  const type={".js":"text/javascript",".json":"application/json",".html":"text/html",".css":"text/css",".svg":"image/svg+xml",".ico":"image/x-icon",".woff2":"font/woff2",".webp":"image/webp"}[extname(file)]||"application/octet-stream";
   res.writeHead(200,{...headers,"Content-Type":type,"Cache-Control":importing?"no-store":asset?"max-age=31536000, immutable":"no-cache"});
   if(path==="/")return res.end(readFileSync(file,"utf8").replace("</body>",'<script src="'+session+'/watch.js"></script></body>'));
   if(limited&&asset&&!importing){

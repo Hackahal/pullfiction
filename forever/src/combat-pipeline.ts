@@ -70,7 +70,10 @@ export function combatPipeline(data:Scene,read:Reader,playback:Setup["playback"]
     for(const f of a.forms)if(f.display?.alpha)include(f.display);
   }
   for(const fileDataID of [...data.effectMeshes,...data.particleModels,...data.ribbonModels])include({fileDataID});
-  const scene={...data,resources:[],objects:[],groups:[],terrain:[],atlases:{},spellNames:{}};
+  // Simulation and rendering must agree about particle slots even for
+  // chapters authored before an emitter was supported. Send names, no pixels.
+  const resources=data.resources.filter(key=>key.startsWith("read:id:"));
+  const scene={...data,resources,objects:[],groups:[],terrain:[],atlases:{},spellNames:{}};
   workers.forEach((worker,lane)=>{
     const retain:string[]=[],models=new Map<string,Uint8Array>();
     for(const [key,source] of sources){

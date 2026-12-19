@@ -2,6 +2,8 @@ import {ChainHops} from "./projectile-events.ts";
 import type {Scene} from "./scene.ts";
 import type {Visual} from "./spell-visuals.ts";
 
+type UnitShot=Visual & {missile:Extract<Visual["missile"],{id:number}>};
+
 // Prepared chapters predate chain-aware flight matching. They have no
 // SpellEffect table, but retain Ricochet's launch model and timed impact kit.
 // Upgrade once before worker dispatch, leaving the saved recording intact.
@@ -13,17 +15,18 @@ export function restoreRicochet(scene:Pick<Scene,"visuals"|"cues">){
   const remove=new Set<Visual>(),add:Visual[]=[];
   for(const [i,cast] of casts.entries()){
     const stop=casts[i+1]?.t??Infinity;
-    const shots=records.filter(v=>v.missile&&v.start>=cast.t&&v.start<stop);
+    const shots=records.filter((v):v is UnitShot=>
+      !!v.missile && !v.missile.point && v.start>=cast.t && v.start<stop);
     if(!shots.length||shots.some(v=>v.id!==cast.id||v.instance!==cast.instance||
-        v.start!==cast.t||v.missile!.estimated||v.kit!==29086))continue;
-    const template=shots[0],missile=template.missile!;
+        v.start!==cast.t||v.missile.estimated||v.kit!==29086))continue;
+    const template=shots[0],missile=template.missile;
     // Include witnessed misses, and recover legs dropped by the old
     // caster-to-victim distance check. Never create extra impact effects.
     const hits=new Map<string,{id:number;instance:number;t:number}>();
     for(const v of records)if(v.kit===269118&&!v.missile&&v.start>cast.t&&v.start<stop)
       hits.set(v.id+":"+v.instance,{id:v.id,instance:v.instance,t:v.start});
     for(const v of shots){
-      const m=v.missile!;
+      const m=v.missile;
       hits.set(m.id+":"+m.instance,{id:m.id,instance:m.instance,t:v.end});
     }
     if(hits.size<2||hits.size>20||hits.size<shots.length)continue;

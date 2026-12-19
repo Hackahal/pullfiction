@@ -27,7 +27,7 @@ function definitions(bytes: Uint8Array, clock: Clock, slot: number) {
   if (!count || new TextDecoder().decode(bytes.subarray(footer, footer + 4)) !== "PFP6") return [];
   const extension = u(footer + 4);
   if (u(footer + 8) !== count || extension + count * 248 !== footer) throw Error("Invalid PFP6 emitter directory");
-  const clip = table(0x1c, 68) + slot * 68;
+  const clips = table(0x1c, 68), clip = clips + slot * 68;
   const start = u(clip + 4),
     duration = sequences[slot].duration;
   const textures = table(0x5c, 16);
@@ -39,10 +39,10 @@ function definitions(bytes: Uint8Array, clock: Clock, slot: number) {
     if (/^__classic\/[1-9]\d*\.blp$/.test(path)) return textureKey(path);
   }
   // PFM1 sequence ranges are inclusive. Global channels have their own clock.
-  function channel(p: number, fallback = 0, gate = false) {
+  function channelAt(source: number, p: number, fallback = 0, gate = false) {
     const t = track(p, gate ? 1 : 4);
     if (!t) return { at: (() => fallback) as Scalar, peak: fallback };
-    const range = t.ranges + (t.period < 0 ? slot * 8 : 0);
+    const range = t.ranges + (t.period < 0 ? source * 8 : 0);
     const first = u(range),
       last = u(range + 4);
     const value = (i: number) => (gate ? byte(t.values + i) : f(t.values + 4 * i));
@@ -70,6 +70,20 @@ function definitions(bytes: Uint8Array, clock: Clock, slot: number) {
     };
     return { at, peak };
   }
+  // Older PFM1 packs expand a single inline MD21 key into the birth
+  // value followed by bind defaults. Restrict recovery to the exact
+  // expansion pattern, including each clip's own zero-time key.
+  function paddedScalar(p: number, fallback = 0) {
+    if (h(p) !== 0 || clock.signed(p + 2) !== -1 || u(p + 12) !== sequences.length) return;
+    const t = track(p, 4);
+    if (!t || f(t.values) === fallback) return;
+    const clips = u(0x20);
+    for (let j = 0; j < sequences.length; j++) {
+      if (u(t.ranges + 8*j) !== j || u(t.ranges + 8*j + 4) !== j ||
+          u(t.times + 4*j) !== u(clips + 68*j + 4) || (j && f(t.values + 4*j) !== fallback)) return;
+    }
+    return f(t.values);
+  }
   function curve(p: number, width: number, fallback = 0) {
     const n = u(p),
       stride = width * 4,
@@ -87,10 +101,40 @@ function definitions(bytes: Uint8Array, clock: Clock, slot: number) {
       for(let j=1;j<width;j++)if(keys[i+j]!==keys[j])constant=false;
     return {keys,last:constant?0:keys.length-width};
   }
+  // PFM1 pads missing sequence keys with bind values. A zero rate alone
+  // can be an authored stop. Only accept the complete static layout of
+  // the audited two-clip, world-space, multi-texture missile sprites.
+  function pointFlight(p: number, t: number) {
+    const [stand, flight] = sequences;
+    if (slot !== 1 || sequences.length !== 2 || stand.id !== 0 || stand.variation || stand.duration !== 167 ||
+        flight.id !== 144 || flight.variation || flight.duration !== 166 ||
+        h(p + 42) !== 1 || h(p + 40) !== 4 || byte(p + 44) || (u(p + 4) & 0x8010) ||
+        !(u(t + 76) & 0x10000000) || u(p + 476 + 12) || f(t) || f(t + 4) ||
+        !u(t + 156) || f(t + 148) || u(t + 160)) return false;
+    // All ten scalars have one step key at each clip start. The entire
+    // flight band must be defaults, including lifetime (one, not zero).
+    for (let offset = 52; offset <= 304; offset += 28) {
+      const at = p + offset;
+      if (h(at) || clock.signed(at + 2) !== -1 || u(at + 12) !== 2) return false;
+      const c = track(at, 4);
+      if (!c || u(c.ranges) || u(c.ranges + 4) || u(c.ranges + 8) !== 1 || u(c.ranges + 12) !== 1 ||
+          u(c.times) !== u(clips + 4) || u(c.times + 4) !== start ||
+          f(c.values + 4) !== (offset === 192 ? 1 : 0)) return false;
+    }
+    // Full angular sweep from a point with EXP2 Z = 0. Exclude area
+    // sprays and rates that would stack multiple births on one 60 Hz pose.
+    const first = (offset: number) => f(u(p + offset + 24));
+    return first(52) > 0 && first(108) === Math.fround(Math.PI) && first(136) === Math.fround(2 * Math.PI) &&
+      first(192) > 0 && first(192) !== 1 && first(220) > 0 && first(220) <= 60 &&
+      first(248) === 0 && first(276) === 0;
+  }
   const result = [];
   for (let i = 0; i < count; i++) {
     const p = base + 504 * i,
       t = extension + 248 * i;
+    const physicalSlot = pointFlight(p, t) ? 0 : slot;
+    const channel = (at: number, fallback = 0, gate = false) =>
+      channelAt(gate ? slot : physicalSlot, at, fallback, gate);
     const shape = h(p + 42),
       flags = u(p + 4),
       modern = u(t + 76),
@@ -117,7 +161,16 @@ function definitions(bytes: Uint8Array, clock: Clock, slot: number) {
     const slots = multi ? [u(t + 80), u(t + 84), u(t + 88)] : [h(p + 22)];
     const keys = slots.map(texture).filter((key): key is string => !!key);
     if (keys.length !== slots.length) continue;
-    const life = channel(p + 192, 1),
+    // A full spherical sweep collapses to a ray when the hold loses
+    // longitude. Recover only the audited physical channels in this
+    // layout. Rate, enable and speed can have intentional zero keys.
+    const sphereHold = shape === 2 && slot === 1 && sequences[0].id === 0 &&
+      sequences[slot].id === 158 && paddedScalar(p + 136) === Math.fround(Math.PI);
+    function physical(offset: number, fallback = 0) {
+      const value = sphereHold ? paddedScalar(p + offset, fallback) : undefined;
+      return value === undefined ? channel(p + offset, fallback) : { at: () => value, peak: Math.max(0, value) };
+    }
+    const life = physical(192, 1),
       rate = channel(p + 220),
       enabled = channel(p + 476, 1, true);
     const maxLife = life.peak + f(t),
@@ -134,6 +187,12 @@ function definitions(bytes: Uint8Array, clock: Clock, slot: number) {
       if (!spline.curves.length) continue;
     }
     const param = (d: number) => channel(p + d).at;
+    const head = byte(p + 44), rows = h(p + 48), columns = h(p + 50);
+    // ChooseRandomTexture fills a missing head track. Test the raw count
+    // before curve() makes an empty track indistinguishable from keyed zero.
+    // Leave combined layers, refraction and RandFlipbookStart alone.
+    const randomCells = (modern & 0x10000) && !(modern & 0x300000) && keys.length === 1 &&
+      head !== 1 && !u(t + 8) && rows * columns > 1 ? rows * columns : 0;
     result.push({
       curveOffset:0,
       positive:false,
@@ -147,25 +206,27 @@ function definitions(bytes: Uint8Array, clock: Clock, slot: number) {
       txac,
       unusedSelectors,
       blend,
+      priorityPlane: clock.signed(p + 46),
       keys,
       maxLife,
       maxRate,
-      head: byte(p + 44),
+      head,
       origin: vector(p + 8),
-      rows: h(p + 48) || 1,
-      columns: h(p + 50) || 1,
+      rows: rows || 1,
+      columns: columns || 1,
+      randomCells,
       zoom: [f(t + 92), f(t + 96)],
       speed: param(52),
-      speedVar: param(80),
-      latitude: param(108),
-      longitude: param(136),
-      length: param(248),
-      width: param(276),
-      z: u(t + 156) ? () => f(t + 148) : param(304),
+      speedVar: physical(80).at,
+      latitude: physical(108).at,
+      longitude: physical(136).at,
+      length: physical(248).at,
+      width: physical(276).at,
+      z: u(t + 156) ? () => f(t + 148) : physical(304).at,
       rate: rate.at,
       life: life.at,
       enabled: enabled.at,
-      gravity: param(164),
+      gravity: physical(164).at,
       vectorGravity: u(t + 160) ? [164, 192, 220].map((d) => channel(t + d).at) : undefined,
       drag: f(p + 404),
       tail: f(p + 380),
@@ -205,7 +266,7 @@ function vectorCurve({keys,last}:Curve,width:3|4,age:number,out:Vector3){
 
 type Emitter = ReturnType<typeof definitions>[number];
 function birth(d: Emitter, seed: number, time: number, global: number, born: number,
-               pos:Vector3,v:Vector3,placement:Matrix4|undefined,linear:Matrix3) {
+               pos:Vector3,v:Vector3,placement:Matrix4|undefined,linear:Matrix3,tickTime = born) {
   const roll = (k: number) => 2 * random(seed + k) - 1;
   const length = d.length(time, global),
     width = d.width(time, global);
@@ -253,8 +314,10 @@ function birth(d: Emitter, seed: number, time: number, global: number, born: num
       scroll[j + 4] = d.uv[j] + roll(16 + (j >> 1)) * d.uv[4 + j];
     }
   return {
-    time: born,
+    time: born, tickTime,
     seed,
+    // Independent of the age-dependent twinkle stream and draw order.
+    cell: d.randomCells ? Math.floor(random(seed ^ 0x27d4eb2d) * d.randomCells) : 0,
     scroll,
     x:pos.x,y:pos.y,z:pos.z,
     vx:v.x,vy:v.y,vz:v.z,
@@ -274,6 +337,8 @@ export type ParticleSpace = {
   current: Matrix4;
   inverse: Matrix4;
   at: (time: number) => Matrix4 | undefined;
+  // Only for resolved missile paths. Actor sockets can jump or disappear.
+  flight?: (time: number) => Matrix4;
 };
 function budget(profiles:Map<number,Emitter>){
   const variants = [...profiles.values()];
@@ -321,6 +386,7 @@ function cloud(emitter:ReturnType<typeof budget>,animation:ReturnType<typeof emi
       const tick = block.next++,
         r = rate(tick);
       const total = burst ? (block.active ? 0 : r) : block.fraction + r / 60;
+      const continuous = !burst && block.active && r > 60 && space?.flight;
       block.active = r >= 1;
       block.fraction = total % 1;
       const n = Math.floor(total);
@@ -338,13 +404,23 @@ function cloud(emitter:ReturnType<typeof budget>,animation:ReturnType<typeof emi
       // followed by the effect's own joint. Never substitute today's pose.
       const frame = space?.at(epoch + t);
       if (space && !frame) continue;
-      const clipMs=effectTime(clock,t);
-      const bone = local ? undefined : animation(d.bone,d.sequence,clipMs,epoch+t);
-      const placement = frame && bone ? basis.multiplyMatrices(frame,bone) : frame ?? bone;
-      if (placement) linear.setFromMatrix4(placement);
+      const previous = continuous && space.at(epoch + (tick - 1) * step);
+      const flight = previous && frame && !previous.equals(frame) ? continuous : undefined;
+      // Count back from the accumulator remainder to the whole-particle
+      // crossings. Only a moving, already active missile needs a new path
+      // and joint sample per birth. Bursts and gate openings stay on tick.
+      let born = t, clipMs = 0, placement: Matrix4 | undefined;
       for (let i = 0; i < n; i++) {
-        block.particles.push(birth(d,Math.imul(salt ^ tick, 0x9e3779b9)+41*i,clipMs,epoch+t,t,
-          pos,vel,placement,linear));
+        if (!i || flight) {
+          if (flight) born = t - (total - i - 1) * 1000 / r;
+          const pose = flight ? flight(epoch + born) : frame;
+          clipMs = effectTime(clock,born);
+          const bone = local ? undefined : animation(d.bone,d.sequence,clipMs,epoch+born);
+          placement = pose && bone ? basis.multiplyMatrices(pose,bone) : pose ?? bone;
+          if (placement) linear.setFromMatrix4(placement);
+        }
+        block.particles.push(birth(d,Math.imul(salt ^ tick, 0x9e3779b9)+41*i,clipMs,epoch+born,born,
+          pos,vel,placement,linear,t));
       }
     }
   }
@@ -408,7 +484,7 @@ function cloud(emitter:ReturnType<typeof budget>,animation:ReturnType<typeof emi
 
 /** Direct PFM1/PFP6 emitter sprites. Call sample with a stable event seed and
  * the true emission interval, retaining the group for tailMs after its end. */
-export function readParticles(bytes: Uint8Array) {
+export function readParticles(bytes: Uint8Array, resources?: ReadonlySet<string>) {
   const clock = readTimeline(bytes);
   // A persistent spell can have different rate and enable tracks for birth,
   // hold and decay. Share one draw buffer per emitter across those phases.
@@ -423,6 +499,10 @@ export function readParticles(bytes: Uint8Array) {
     if (clip.variation) continue;
     const indices: number[] = [];
     for (const d of definitions(bytes, clock, slot)) {
+      // Older chapters can omit the texture of a previously unsupported
+      // single-texture layer. Only skip that layer, before assigning slots.
+      // During import there is no manifest yet: collect every supported key.
+      if (d.unusedSelectors && resources && !resources.has(d.keys[0])) continue;
       bones.add(d.bone);
       const variants = emitters.get(d.i) ?? new Map<number, Emitter>();
       variants.set(clip.id, d);
@@ -450,6 +530,14 @@ export function readParticles(bytes: Uint8Array) {
     }
     group.entries.push(entry);group.limit+=entry.limit;
   }
+  // Sibling quads share a transform and depth. Both Three and WebGPU break
+  // transparent ties by mesh ID, so create those meshes in stable plane order.
+  // Keep opaque slots and the scene's renderOrder untouched.
+  const drawOrder=groups.map((_,i)=>i);
+  const transparent=drawOrder.filter(i=>groups[i].entries[0].d.blend>=2);
+  const plane=(i:number)=>groups[i].entries[0].d.priorityPlane;
+  const sorted=transparent.toSorted((a,b)=>plane(a)-plane(b));
+  transparent.forEach((slot,i)=>drawOrder[slot]=sorted[i]);
   // A draw can concatenate several PFP6 emitters. Give every profile a
   // stable offset, independent of activation, reuse, worker lane and seek.
   const tables=particleMode()==="cpu"?undefined:groups.map(group=>{
@@ -462,6 +550,8 @@ export function readParticles(bytes: Uint8Array) {
       words.push(0,0,0,0,0,0,d.rgb,d.opacity);
       const channels=[d.size,d.color,d.alpha,d.cutoff,d.headCell,d.tailCell];
       for(const [i,c] of channels.entries()){
+        // A zero head offset tells compute to keep the cell supplied at birth.
+        if(i===4 && d.randomCells)continue;
         words[base+i]=words.length-base;
         words.push(c.last,...c.keys);
       }
@@ -472,12 +562,16 @@ export function readParticles(bytes: Uint8Array) {
     const mesh = new Group();
     const own: ParticleHistory = [];
     // Particle poses only address emitter sockets and their ancestors.
-    const batches=groups.map(({entries,limit},index)=>{
+    function draw(index:number){
+      const {entries,limit}=groups[index];
       const batch=sprites(entries[0].d,textures,limit,opacity);
       if(tables)batch.mesh.userData.curves=tables[index];
       mesh.add(batch.mesh);
       return {finish:batch.finish,clouds:entries.map(e=>cloud(e,animation??=emitterPose(bytes,[...bones]),batch,clock))};
-    });
+    }
+    // Sample in the original order: history slots and seed salts use it.
+    const batches=new Array<ReturnType<typeof draw>>(groups.length);
+    for(const index of drawOrder)batches[index]=draw(index);
     function sample(
       elapsedMs: number,
       nowMs: number,
@@ -553,6 +647,9 @@ function streamParticles(d:Emitter,blocks:Map<number,Block>,oldest:number,latest
   let count = 0;
   const freq=d.twinkle[0], chance=d.twinkle[1], lo=d.twinkle[2], hi=d.twinkle[3];
   const varies = chance < 1 || lo !== hi;
+  // Equal endpoints still scale the lifetime curve. Preserve the existing
+  // identity fallback for zero frequency and uninitialized ranges.
+  const fixedScale = freq > 0 && lo > 0 ? lo : 1;
   const drag = Math.max(0, d.drag);
   const compute=stride>19,cpu=stride!==25||killOutbound;
   const m=transform?.elements;
@@ -569,9 +666,9 @@ function streamParticles(d:Emitter,blocks:Map<number,Block>,oldest:number,latest
     const particles=block.particles;
     for (let j=block.first;j<particles.length;j++) {
       const p=particles[j];
-      // Birth order is chronological. A rewind keeps future births in
-      // the block so playback can advance again without rebuilding them.
-      if (p.time>ms || p.time>=duration || count>=limit) break;
+      // A rewind keeps future births. Gate the batch by the tick that
+      // committed it, even when individual particles have earlier ages.
+      if (p.tickTime>ms || p.tickTime>=duration || count>=limit) break;
       if (ms >= p.time + p.life * 1000) {
         if(j===block.first)block.first++;
         continue;
@@ -580,7 +677,7 @@ function streamParticles(d:Emitter,blocks:Map<number,Block>,oldest:number,latest
       const u = age / p.life;
       const noise = varies ? random(p.seed + 11 + (Math.floor(freq * age) & 127)) : 0;
       if (noise > chance) continue;
-      const twinkle = lo === hi ? 1 : lerp(lo, hi, noise);
+      const twinkle = lo === hi ? fixedScale : lerp(lo, hi, noise);
       const check=stride!==25||!d.positive;
       if(check&&dimensions.last)vectorCurve(dimensions,3,u,size);
       const x = size.x * twinkle * p.sx,
@@ -646,6 +743,11 @@ function streamParticles(d:Emitter,blocks:Map<number,Block>,oldest:number,latest
           data[at + 5] = tail ? vel.z * factor : 0;
         }
         if (p.scroll) for (let j = 0; j < 4; j++) data[at + 14 + j] = p.scroll[j] + age * p.scroll[j + 4];
+        if (!tail && d.randomCells) data[at + 18] = p.cell;
+        else if (stride !== 25) {
+          const cell = tail ? tailCell : headCell;
+          data[at + 18] = Math.floor(cell.last ? scalar(cell, u) : cell.keys[1]);
+        }
         if(stride===25)continue;
         data[at + 6] = x;
         data[at + 7] = tail ? x : y;
@@ -655,8 +757,6 @@ function streamParticles(d:Emitter,blocks:Map<number,Block>,oldest:number,latest
         data[at+11]=color.y;
         data[at+12]=color.z;
         data[at + 13] = alpha;
-        const cell=tail?tailCell:headCell;
-        data[at + 18] = Math.floor(cell.last?scalar(cell,u):cell.keys[1]);
       }
     }
   }

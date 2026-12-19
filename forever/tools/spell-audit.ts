@@ -1,3 +1,4 @@
+import { embeddedArrowMeshes } from "../src/embedded-arrow.ts";
 import type { Scene, Reader } from "../src/scene.ts";
 import type { Trace, Visual } from "../src/spell-visuals.ts";
 import type { Beam } from "../src/beam-events.ts";
@@ -49,13 +50,23 @@ export function spellAudit(names:Record<number,{name?:string;durationMs?:number}
     const meshes=new Set(data.effectMeshes), particles=new Set(data.particleModels), ribbons=new Set(data.ribbonModels);
     const hosts=new Set(data.units.map(u=>u.id+":"+u.instance));
     const stationary=new Set(data.units.filter(u=>u.track.stationary).map(u=>u.id+":"+u.instance));
+    const embedded=embeddedArrowMeshes(data);
     const components=new Map<number,Parts>();
     for (const effect of planned) {
-      const {spell,start,end}=effect;
-      if (!wanted(spell)) continue;
-      const origin=origins.get(effect);
-      if (!origin) throw Error("Missing renderer trace for spell "+spell);
+      const {start,end}=effect;
       const file="fileDataID" in effect ? effect.fileDataID : undefined;
+      let spell=effect.spell, origin=origins.get(effect);
+      // One slot, one probe. A focused audit of the outgoing form must
+      // still check the actual attachment shared with the incoming cast.
+      if (origin?.sharedAuraEnd!==undefined && wanted(origin.sharedAuraEnd)) {
+        const endTrace={stage:"Aura End",kit:origin.kit,part:origin.part};
+        const outgoing=origin.sharedAuraEnd;
+        note(outgoing,"shared attachment with simultaneous cast");
+        if (wanted(spell)) scheduled.add(key(outgoing,endTrace,file));
+        else { spell=outgoing; origin=endTrace; }
+      }
+      if (!wanted(spell)) continue;
+      if (!origin) throw Error("Missing renderer trace for spell "+spell);
       const clip="fileDataID" in effect ? effect.animation ?? 0 : undefined;
       const check:Check={spell,start,end,effect,trace:origin,file,clip,need:new Set(),seen:new Set()};
       const who="id" in effect ? effect.id+":"+effect.instance : effect.from+">"+effect.to;
@@ -72,7 +83,7 @@ export function spellAudit(names:Record<number,{name?:string;durationMs?:number}
         if (model.failure) fail(model.failure);
         if (!hosts.has(who) && !effect.ground?.point) fail("unpositioned host");
         if (model.batches && !meshes.has(id)) fail("mesh not bound");
-        for (let i=0;i<model.batches;i++) check.need.add("mesh:"+i);
+        if (!embedded.has(effect)) for (let i=0;i<model.batches;i++) check.need.add("mesh:"+i);
         for (const [kind,def,loaded] of [["particle",model.particles,particles],["ribbon",model.ribbons,ribbons]] as const) {
           if (!def) continue;
           if (def.skipped) fail(def.skipped+" unsupported "+kind+" emitters");

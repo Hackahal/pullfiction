@@ -65,6 +65,46 @@ function fixture(selector: number, zoom = 0, withNeighbors = false) {
   return { bytes: b.subarray(0, footer + 12), p, t, textures };
 }
 
+test("chapter manifests gate only the restored TXAC layers, not import or ordinary draws", () => {
+  for (const mode of [0x101, 0x303]) {
+    const { bytes } = fixture(mode);
+    const imported = readParticles(bytes);
+    assert.deepEqual(imported.keys, ["read:id:11"]);
+    const old = readParticles(bytes, new Set(["read:id:10"]));
+    assert.deepEqual(old.keys, []);
+    assert.equal(old.count, 0);
+    assert.equal(old.tailMs, 0);
+    assert.equal(old.spawn(() => assert.fail("not in chapter")).mesh.children.length, 0);
+    const fresh = readParticles(bytes, new Set(imported.keys));
+    assert.ok(fresh.spawn(() => new T.Texture()).sample(200, 3200, 3, 1000));
+    assert.throws(() => fresh.spawn(() => { throw Error("broken BLP"); }), /broken BLP/);
+  }
+  const ordinary = readParticles(fixture(0).bytes, new Set());
+  assert.throws(() => ordinary.spawn(() => { throw Error("missing legacy asset"); }), /missing legacy asset/);
+});
+
+test("a missing single texture keeps the other emitters and their seed streams", () => {
+  const { bytes, p, t } = fixture(0x303, 0, true);
+  // Two restored layers use 11. The ordinary combined neighbour uses only 10 and 12.
+  bytes.writeUInt32LE(0, t + 2 * 248 + 80);
+  bytes.writeUInt16LE(0, p + 2 * 504 + 22);
+  const read = (keys: string[]) => readParticles(bytes, new Set(keys)).spawn(key => {
+    assert.ok(keys.includes(key));
+    return new T.Texture();
+  });
+  const prior = read(["read:id:10", "read:id:12"]);
+  const current = read(["read:id:10", "read:id:11", "read:id:12"]);
+  assert.equal(prior.mesh.children.length, 1);
+  assert.equal(current.mesh.children.length, 2);
+  for (const t of [200, 800, 200]) {
+    const emitted: number[] = [];
+    assert.ok(prior.sample(t, t, 3, 1000, 0, undefined, undefined, i => emitted.push(i)));
+    assert.deepEqual(emitted, [2]);
+    assert.ok(current.sample(t, t, 3, 1000));
+    assert.deepEqual(snapshot(prior.mesh.children[0] as Draw), snapshot(current.mesh.children[1] as Draw));
+  }
+});
+
 type Draw = T.Mesh<T.InstancedBufferGeometry, T.ShaderMaterial>;
 function snapshot(draw: Draw) {
   const { data } = draw.geometry.getAttribute("center") as T.InterleavedBufferAttribute;

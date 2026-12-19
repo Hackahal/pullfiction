@@ -14,10 +14,12 @@ type Material = {
   zoom: number[];
 };
 
-// Only adjacent siblings under the same transform can share a draw. Keep
-// opaque draws separate since Three orders those by material ID.
-export function sameSpritePass(a:Material,b:Material){
-  return a.blend>=2 && a.blend===b.blend &&
+type Pass = Material & { priorityPlane: number };
+
+// Only adjacent siblings on the same plane can share a draw. Keep opaque
+// draws separate since Three orders those by material ID.
+export function sameSpritePass(a:Pass,b:Pass){
+  return a.blend>=2 && a.blend===b.blend && a.priorityPlane===b.priorityPlane &&
     ((a.flags^b.flags)&0x1020)===0 && ((a.modern^b.modern)&0x60000000)===0 &&
     a.txac===b.txac && a.columns===b.columns && a.rows===b.rows &&
     a.keys.length===b.keys.length && a.keys.every((k,i)=>b.keys[i]===k) &&
@@ -119,6 +121,20 @@ const fragmentShader = `
     #if BLEND < 2
       result.a = 1.;
     #elif BLEND == 3 || BLEND == 4
+      #if defined(MULTI) && BLEND == 4
+        if (volume[0].w > 0.) {
+          // 2977197 linear path. Apply modulation after decoding RGB and
+          // saturate the source alpha before additive blending. WorldMaterial
+          // squares its input, so pass the square root of the contribution.
+          #ifdef THREE_COLORS
+            const float gain = 4.;
+          #else
+            const float gain = 2.;
+          #endif
+          vec3 linearRGB = pow(max(result.rgb / gain, vec3(0.)), vec3(2.2));
+          result = vec4(sqrt(linearRGB * gain * clamp(result.a, 0., 1.)), 0.);
+        } else
+      #endif
       result = vec4(result.rgb * result.a, 0.);
     #endif
     gl_FragColor = fadeEffect(result);

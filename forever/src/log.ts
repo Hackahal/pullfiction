@@ -4,7 +4,9 @@ import { deathWindows, type LifeEvent, type Death } from "./life.ts";
 type Row = Record<string, unknown>;
 type Observations = { samples: Sample[]; breaks: Set<number>; maps: [number, number][]; life:LifeEvent[] };
 export type Unit = { id: number; instance: number; entry: number; type: "Player" | "NPC" | "Pet"; petOwner?: number;
-  role: string; track: Track; deaths?:Death[] };
+  role: string; track: Track; deaths?:Death[];
+  /** Indices i where samples i and i+1 share a confirmed totem placement. */
+  totemHolds?:number[] };
 const row = (value: unknown): value is Row =>
   value !== null && typeof value === "object" && !Array.isArray(value);
 const integer = (value: unknown): value is number => Number.isSafeInteger(value);

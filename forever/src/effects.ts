@@ -1,3 +1,4 @@
+import { embeddedArrowMeshes } from "./embedded-arrow.ts";
 import {lightTextures} from "./light-color.ts";
 import {atmosphere} from "./atmosphere.ts";
 import type { CombatFrame } from "./combat-frame.ts";
@@ -25,8 +26,14 @@ export type ObserveEffect = (v:Visual | NonNullable<Scene["beams"]>[number],
 const localMatrix=new T.Matrix4(), localAngles=new T.Euler();
 const conforms=(v:Visual)=>v.plantedAt!==undefined&&!!v.ground&&
   (v.fileDataID===329520||v.kit===264774||v.kit===263433||v.kit===276368);
-function applyLocal(v:Visual, matrix:T.Matrix4,hostScale=1) {
+export function applyLocal(v:Visual, matrix:T.Matrix4,hostScale=1,feet=0) {
+  // A scaled base socket can sit just below the floor. Keep the caster's
+  // facing and any positive lift, then apply authored offsets in yards.
+  if (v.clampToFeet) matrix.elements[14]=Math.max(feet,matrix.elements[14]);
   if (!v.offset && !v.rotation) return;
+  // Positioned root hits inherit translation only. Historical ribbon
+  // edges, particle births and tactical views receive a full world pose.
+  if (v.positioned && v.attachment===-1) matrix.copy(localMatrix.identity().copyPosition(matrix));
   const r=v.rotation;
   if (r) {
     // Nythus's animated mouth points up. The authored 60° pitch brings
@@ -56,6 +63,16 @@ type Entry = { visual: Visual; stop:number; seed:number;
 type Schedule = Map<number,Entry[]>;
 type History = {frame:number; particles?:ParticleHistory; trail?:Map<number,T.Matrix4|null>};
 const actorKey = (part:{id:number;instance:number}) => part.id+":"+part.instance;
+
+// Historical particle and ribbon births and the tactical map use world
+// matrices. Sample the actor origin at the same clock as its socket.
+const originAt=new T.Matrix4();
+function sampleSocket(place:Placement,key:string,v:Visual,t:number,out:T.Matrix4) {
+  if (!place(key,v.attachment,t,out)) return false;
+  const feet=v.clampToFeet && place(key,-1,t,originAt,true) ? originAt.elements[14] : -Infinity;
+  applyLocal(v,out,1,feet);
+  return true;
+}
 
 // Three updates the entire child hierarchy even when a group is hidden.
 // Pooled effect matrices are rebuilt whenever a visible slot is drawn.
@@ -90,8 +107,7 @@ function trailFor(def:Ribbon,textures:Textures,placementAt:Placement,part:Visual
       let matrix=samples.get(at);
       if (matrix===undefined) {
         matrix=new T.Matrix4();
-        if (!placementAt(key,part.attachment,at,matrix)) matrix=null;
-        else applyLocal(part,matrix);
+        if (!sampleSocket(placementAt,key,part,at,matrix)) matrix=null;
         samples.set(at,matrix);
       }
       if (!matrix) return false;
@@ -107,14 +123,16 @@ function trailFor(def:Ribbon,textures:Textures,placementAt:Placement,part:Visual
 
 export function spells(scene:T.Scene, data:Scene, read:Reader, textures:Textures,
                        skinFor:(key:string)=>Skin, placementAt:Placement, observe?:ObserveEffect) {
+  const resources = new Set(data.resources);
   const strict=!!data.strict && !observe;
   const skins = new Set(data.effectMeshes);
+  const embedded = embeddedArrowMeshes(data);
   function failed(v:Visual,t:number,what:string) {
     throw Error("Spell "+v.spell+" · kit "+v.kit+" · model "+v.fileDataID+" · "+what+" at "+t+"ms");
   }
   const emitters = new Map<number,Emitter>();
   const ribbons = new Map<number,Ribbon>();
-  for (const id of data.particleModels) emitters.set(id,readParticles(read(modelKey({fileDataID:id}))));
+  for (const id of data.particleModels) emitters.set(id,readParticles(read(modelKey({fileDataID:id})),resources));
   for (const id of data.ribbonModels) ribbons.set(id,readRibbons(read(modelKey({fileDataID:id}))));
   // Bucket active intervals once. Long auras and short casts are equally
   // cheap to jump to, with a separate tail interval for the last particles.
@@ -168,6 +186,7 @@ export function spells(scene:T.Scene, data:Scene, read:Reader, textures:Textures
   // emitters share the same socket lookup, including after a seek.
   const current=new T.Matrix4(), inverse=new T.Matrix4();
   const births=new Map<number,T.Matrix4|null>(), scratch:T.Matrix4[]=[];
+  const flightPose=new T.Matrix4();
   function particleSpace(group:T.Group,part:Visual,path?:Path):ParticleSpace {
     current.copy(group.matrix);
     if (!path) {
@@ -177,7 +196,10 @@ export function spells(scene:T.Scene, data:Scene, read:Reader, textures:Textures
     }
     inverse.copy(current).invert();
     births.clear();
-    return {current,inverse,at(time) {
+    // Fractional crossings are generally unique. Keep the shared cache
+    // for tick poses without retaining a matrix per particle on a seek.
+    const flight=part.missile && path ? (time:number)=>path(time,flightPose).scale(scale.setScalar(part.scale)) : undefined;
+    return {current,inverse,flight,at(time) {
       let matrix=births.get(time);
       if (matrix===undefined) {
         matrix=scratch[births.size] ??= new T.Matrix4();
@@ -185,8 +207,7 @@ export function spells(scene:T.Scene, data:Scene, read:Reader, textures:Textures
           // Evaluate the launch path at the exact birth clock. Translating
           // back from the render frame makes cached births frame-dependent.
           path(time,matrix).scale(scale.setScalar(part.scale));
-        } else if (placementAt(actorKey(part),part.attachment,time,matrix)) {
-          applyLocal(part,matrix);
+        } else if (sampleSocket(placementAt,actorKey(part),part,time,matrix)) {
           matrix.scale(scale.setScalar(attachmentScale(part,matrix.elements)));
         } else matrix=null;
         births.set(time,matrix);
@@ -256,7 +277,9 @@ export function spells(scene:T.Scene, data:Scene, read:Reader, textures:Textures
     // Cache the pool, never its active item. A form change can reparent
     // an attachment, and seeking may change which slot becomes free first.
     if(!entry.slots||entry.owner!==parent.id){
-      const key=parent.id+":"+id+":"+(part.alpha ?? 1)+":"+(part.clock?.kit ?? 0)+(ground?":ground":"")+(planned?":plan":"");
+      // A standalone shot needs a full rig even after reusing the same file.
+      const key=parent.id+":"+id+":"+(part.alpha ?? 1)+":"+(part.clock?.kit ?? 0)+
+        (ground?":ground":"")+(planned?":plan":"")+(embedded.has(part)?":trail":"");
       let group=pool.get(key);
       if(!group)pool.set(key,group=[]);
       entry.slots=group;
@@ -265,7 +288,7 @@ export function spells(scene:T.Scene, data:Scene, read:Reader, textures:Textures
     const slots=entry.slots;
     let item=slots.find(s=>!s.group.visible);
     if (!item) {
-      const rig=skins.has(id) ? skinFor(modelKey(part)).spawn({scale:1,alpha:255*(part.alpha ?? 1)},textures) : undefined;
+      const rig=skins.has(id) && !embedded.has(part) ? skinFor(modelKey(part)).spawn({scale:1,alpha:255*(part.alpha ?? 1)},textures) : undefined;
       const cloud=emitters.get(id)?.spawn(textures,part.alpha,part.clock);
       const ribbon=ribbons.get(id);
       const trail=ribbon && trailFor(ribbon,textures,placementAt,part,observe);
@@ -377,6 +400,10 @@ export function spells(scene:T.Scene, data:Scene, read:Reader, textures:Textures
         continue;
       }
       applyLocal(v,transform,host.mesh.scale.x);
+      // The live group is a child of the actor. Undo its facing here so
+      // the live edge agrees with the world-aligned historical samples.
+      if (v.positioned && v.attachment===-1)
+        transform.premultiply(orientation.makeRotationFromQuaternion(host.mesh.quaternion).transpose());
       if (draw(host.mesh,item,t,relative,undefined,false,host.cameraDependent&&v.attachment!==-1,stream) && boss) activeEffects.add(v.spell);
     }
   }
@@ -418,11 +445,9 @@ export function spells(scene:T.Scene, data:Scene, read:Reader, textures:Textures
       for(const entry of schedule.get(Math.floor(t/1000))??[]){
         const v=entry.visual;
         if(t<v.start||t>=entry.stop||map&&!map.show(v))continue;
-        if(!placementAt(key,v.attachment,t,transform))continue;
-        applyLocal(v,transform);
+        if(!sampleSocket(placementAt,key,v,t,transform))continue;
         const path:Path=(ms,out)=>{
-          if(placementAt(key,v.attachment,ms,out))applyLocal(v,out);
-          else out.copy(transform);
+          if(!sampleSocket(placementAt,key,v,ms,out))out.copy(transform);
           return out;
         };
         draw(scene,entry,t,camera.quaternion,path);
@@ -464,6 +489,10 @@ export function spells(scene:T.Scene, data:Scene, read:Reader, textures:Textures
             if(!fire)applyLocal(v,base);
             path=(_t,out)=>out.copy(base);
           } else path=null;
+        } else if (target.point) {
+          if (strict && target.point.estimated) failed(v,t,"estimated "+target.point.method);
+          height ??= stageGround(data.floor);
+          path=missilePath(v,placementAt,false,strict,{origin:data.origin,height});
         } else path=missilePath(v,placementAt,tracked.has(actorKey(target)),strict);
         paths.set(item,path);
       }

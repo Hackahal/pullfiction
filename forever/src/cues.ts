@@ -1,4 +1,5 @@
 import type { readPull } from "./log.ts";
+import { usesArrows } from "./arrow.ts";
 import { readRoster } from "./roster.ts";
 
 type Row = Record<string, unknown>;
@@ -66,7 +67,7 @@ function spellAnimations(catalog: Row, spell: number, begin: boolean, weapon?: n
   return action;
 }
 
-export function rangedVisuals(raw: Row, pull: ReturnType<typeof readPull>, spells: unknown, items: unknown) {
+export function rangedVisuals(raw: Row, pull: ReturnType<typeof readPull>, spells: unknown, items: unknown, arrows?: Set<number>) {
   const result = new Map<number, number>();
   if (items === undefined) return result;
   if (!row(spells) || !row(spells.source) || !row(items) || !row(items.source) ||
@@ -74,10 +75,14 @@ export function rangedVisuals(raw: Row, pull: ReturnType<typeof readPull>, spell
       items.source.buildKey !== spells.source.buildKey || !row(items.items) || !row(items.displays))
     throw Error("Expected matching Forever item and spell catalogs");
   for (const [actor, player] of readRoster(raw, pull, undefined, items.source.buildKey)) {
-    const item = lookup(items.items, player.gear.find(g => g.slot === 17)?.id);
+    const weapon = player.gear.find(g => g.slot === 17)?.id;
+    if (!weapon) continue;
+    const item = lookup(items.items, weapon);
     if (!row(item) || item.class !== 2 || !id(item.inventory) || ![15, 25, 26].includes(item.inventory)) continue;
     const display = lookup(items.displays, item.display);
-    if (row(display) && id(display.rangedVisual)) result.set(actor, display.rangedVisual);
+    if (!row(display) || !id(display.rangedVisual)) continue;
+    result.set(actor, display.rangedVisual);
+    if (arrows && usesArrows(items, weapon, item, display.rangedVisual)) arrows.add(actor);
   }
   return result;
 }

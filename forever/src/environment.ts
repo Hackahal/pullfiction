@@ -1,8 +1,12 @@
-import {chunks} from "./stage.ts";
+import {chunks,type WorldGeometry} from "./stage.ts";
 
 type XYZ=[number,number,number];
 export type FogBox={id:number;position:XYZ;rotation:[number,number,number,number];extent:XYZ;color:XYZ;density:number};
 export type Environment={fogs:FogBox[];points:{position:XYZ;color:number;start:number;end:number;power:number}[]};
+export function environmentKey(world:WorldGeometry,suffix:"fogs"|"lgt"){
+  const directory=world.terrain[0]?.key.split("/").at(-2)??String(world.map);
+  return "world:world/maps/"+directory+"/"+directory+"_"+suffix+".wdt";
+}
 const view=(bytes:Uint8Array)=>new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
 function number(data:DataView,i:number){
   const n=data.getFloat32(i,true);
