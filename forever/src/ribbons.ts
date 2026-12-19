@@ -43,7 +43,7 @@ const up = new T.Vector3(0, 0, 1);
 /** PFM1 retains the original 220-byte MD20 ribbon records. A trail is
  * reconstructed from its bounded, clip-anchored edge times, not prior draws. */
 export function readRibbons(bytes: Uint8Array) {
-  const { byte, u, h, f, table, track, select, sample, sequences } = readTimeline(bytes);
+  const { byte, u, h, signed, f, table, track, select, sample, sequences } = readTimeline(bytes);
   const base = table(0x134, 220),
     count = u(0x134);
   if (count > 256) throw Error("Invalid PFM1 ribbon count");
@@ -51,8 +51,44 @@ export function readRibbons(bytes: Uint8Array) {
     materials = table(0x84, 4),
     clips = table(0x1c, 68);
   const decoder = new TextDecoder();
-  function width(p: number) {
-    const channel = track(p, 4);
+  type Channel = ReturnType<typeof track>;
+  // Older PFM1 packs expanded inline MD21 constants to one key per
+  // sequence, padding widths with zero and tint with opaque white.
+  // A zero alone is ambiguous. Require the paired, symmetric expansion
+  // and a separate off -> on flight gate. Never infer visibility.
+  function flightConstants(p: number, above: Channel, below: Channel, enabled: Channel, alpha: Channel, color: Channel) {
+    function single(offset: number, c: Channel): c is NonNullable<Channel> {
+      return !!c && c.period < 0 && (!c.interpolation || offset === 64) && u(p + offset + 12) === sequences.length &&
+        sequences.every((_, j) => u(c.ranges + 8 * j) === j && u(c.ranges + 8 * j + 4) === j &&
+          u(c.times + 4 * j) === u(clips + 68 * j + 4));
+    }
+    // Only the audited Stand / InFlight layout. PFM1 does not flag
+    // inserted keys, so a less specific match could undo authored zeroes.
+    const [stand, flight] = sequences;
+    if (stand?.id !== 0 || stand.variation || stand.duration !== 167 ||
+        flight?.id !== 144 || flight.variation || flight.duration !== 166 ||
+        !single(192, enabled) || byte(enabled.values) !== 0 || byte(enabled.values + 1) !== 1 ||
+        !single(92, above) || !single(120, below) || !single(64, alpha) || !single(36, color)) return;
+    const width = f(above.values);
+    if (width <= 0 || f(below.values) !== width) return;
+    for (let j = 1; j < sequences.length; j++) {
+      if (f(above.values + 4 * j) || f(below.values + 4 * j)) return;
+      for (let k = 0; k < 3; k++) if (f(color.values + 12 * j + 4 * k) !== 1) return;
+    }
+    const opacity = signed(alpha.values);
+    // Some companion strips key opacity in flight itself. Keep that key.
+    const padded = !alpha.interpolation && opacity > 0 && opacity < 32767 &&
+      sequences.every((_, j) => !j || signed(alpha.values + 2 * j) === 32767);
+    const flightAlpha = signed(alpha.values + 2);
+    const authored = sequences.length === 2 && alpha.interpolation && opacity === 32767 &&
+      flightAlpha > 0 && flightAlpha < 32767;
+    if (!padded && !authored) return;
+    return {
+      width, alpha: padded ? opacity / 32767 : undefined,
+      color: new T.Vector3(f(color.values), f(color.values + 4), f(color.values + 8)),
+    };
+  }
+  function width(channel: Channel) {
     if (!channel) return () => 0;
     const { period, ranges, times, values, interpolation } = channel;
     return (slot: number, t: number, global: number) => {
@@ -84,6 +120,8 @@ export function readRibbons(bytes: Uint8Array) {
     const path = decoder.decode(bytes.subarray(at, at + u(tex + 8))).replace(/\0+$/, "");
     const blend = h(materials + 4 * material + 2);
     if (u(tex) || blend > 7 || !/^__classic\/[1-9]\d*\.blp$/.test(path)) continue;
+    const above = track(p + 92, 4), below = track(p + 120, 4),
+      color = track(p + 36, 12), alpha = track(p + 64, 2), enabled = track(p + 192, 1);
     parsed.push({
       index: i,
       key: textureKey(path),
@@ -96,12 +134,11 @@ export function readRibbons(bytes: Uint8Array) {
       origin: new T.Vector3(f(p + 8), f(p + 12), f(p + 16)),
       columns: h(p + 162) || 1,
       rows: h(p + 160) || 1,
-      color: track(p + 36, 12),
-      alpha: track(p + 64, 2),
-      above: width(p + 92),
-      below: width(p + 120),
+      color, alpha, enabled,
+      above: width(above),
+      below: width(below),
+      flight: flightConstants(p, above, below, enabled, alpha, color),
       tile: track(p + 164, 2),
-      enabled: track(p + 192, 1),
     });
   }
   const records = parsed;
@@ -194,10 +231,12 @@ export function readRibbons(bytes: Uint8Array) {
         const end = Math.min(elapsed, duration - 1e-6);
         if (elapsed >= duration + d.life || !select(id, effectTime(clock,end), epoch + end, 0) || (d.enabled && !sample(d.enabled)))
           return;
-        const alpha = d.alpha ? sample(d.alpha)! : 1;
+        const flight = slot === 1 ? d.flight : undefined;
+        const alpha = flight?.alpha ?? (d.alpha ? sample(d.alpha)! : 1);
         if (alpha <= 0) return;
         rgb.setScalar(1);
-        if (d.color) sample(d.color, rgb);
+        if (flight) rgb.copy(flight.color);
+        else if (d.color) sample(d.color, rgb);
         tint.set(rgb.x, rgb.y, rgb.z, alpha);
         const tile = d.tile ? Math.min(d.rows * d.columns - 1, Math.round(sample(d.tile)! * 32767) & 65535) : 0;
         const row = Math.floor(tile / d.columns),
@@ -217,9 +256,12 @@ export function readRibbons(bytes: Uint8Array) {
               const bone = animation(d.bone,id,clipMs,epoch+time);
               if (!bone) return false;
               origin.copy(d.origin).applyMatrix4(bone);
-              axis.set(0, 1, 0).transformDirection(bone);
-              edge.top.copy(origin).addScaledVector(axis, d.above(slot, clipMs, epoch + time));
-              edge.bottom.copy(origin).addScaledVector(axis, -d.below(slot, clipMs, epoch + time));
+              // Flight bones can map local Y straight down the missile's
+              // X axis. Extrude recovered heights along bone-local Z.
+              if (flight) axis.copy(up).transformDirection(bone);
+              else axis.set(0, 1, 0).transformDirection(bone);
+              edge.top.copy(origin).addScaledVector(axis, flight?.width ?? d.above(slot, clipMs, epoch + time));
+              edge.bottom.copy(origin).addScaledVector(axis, -(flight?.width ?? d.below(slot, clipMs, epoch + time)));
             }
           }
           if (!edge.on) return false;
