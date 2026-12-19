@@ -14,10 +14,12 @@ type Material = {
   zoom: number[];
 };
 
-// Only adjacent siblings under the same transform can share a draw. Keep
-// opaque draws separate since Three orders those by material ID.
-export function sameSpritePass(a:Material,b:Material){
-  return a.blend>=2 && a.blend===b.blend &&
+type Pass = Material & { priorityPlane: number };
+
+// Only adjacent siblings on the same plane can share a draw. Keep opaque
+// draws separate since Three orders those by material ID.
+export function sameSpritePass(a:Pass,b:Pass){
+  return a.blend>=2 && a.blend===b.blend && a.priorityPlane===b.priorityPlane &&
     ((a.flags^b.flags)&0x1020)===0 && ((a.modern^b.modern)&0x60000000)===0 &&
     a.txac===b.txac && a.columns===b.columns && a.rows===b.rows &&
     a.keys.length===b.keys.length && a.keys.every((k,i)=>b.keys[i]===k) &&

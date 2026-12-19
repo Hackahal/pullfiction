@@ -142,6 +142,7 @@ function definitions(bytes: Uint8Array, clock: Clock, slot: number) {
       modern,
       txac,
       blend,
+      priorityPlane: clock.signed(p + 46),
       keys,
       maxLife,
       maxRate,
@@ -442,6 +443,14 @@ export function readParticles(bytes: Uint8Array) {
     }
     group.entries.push(entry);group.limit+=entry.limit;
   }
+  // Sibling quads share a transform and depth. Both Three and WebGPU break
+  // transparent ties by mesh ID, so create those meshes in stable plane order.
+  // Keep opaque slots and the scene's renderOrder untouched.
+  const drawOrder=groups.map((_,i)=>i);
+  const transparent=drawOrder.filter(i=>groups[i].entries[0].d.blend>=2);
+  const plane=(i:number)=>groups[i].entries[0].d.priorityPlane;
+  const sorted=transparent.toSorted((a,b)=>plane(a)-plane(b));
+  transparent.forEach((slot,i)=>drawOrder[slot]=sorted[i]);
   // A draw can concatenate several PFP6 emitters. Give every profile a
   // stable offset, independent of activation, reuse, worker lane and seek.
   const tables=particleMode()==="cpu"?undefined:groups.map(group=>{
@@ -466,12 +475,16 @@ export function readParticles(bytes: Uint8Array) {
     const mesh = new Group();
     const own: ParticleHistory = [];
     // Particle poses only address emitter sockets and their ancestors.
-    const batches=groups.map(({entries,limit},index)=>{
+    function draw(index:number){
+      const {entries,limit}=groups[index];
       const batch=sprites(entries[0].d,textures,limit,opacity);
       if(tables)batch.mesh.userData.curves=tables[index];
       mesh.add(batch.mesh);
       return {finish:batch.finish,clouds:entries.map(e=>cloud(e,animation??=emitterPose(bytes,[...bones]),batch,clock))};
-    });
+    }
+    // Sample in the original order: history slots and seed salts use it.
+    const batches=new Array<ReturnType<typeof draw>>(groups.length);
+    for(const index of drawOrder)batches[index]=draw(index);
     function sample(
       elapsedMs: number,
       nowMs: number,
