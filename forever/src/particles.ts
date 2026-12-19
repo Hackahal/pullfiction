@@ -27,7 +27,7 @@ function definitions(bytes: Uint8Array, clock: Clock, slot: number) {
   if (!count || new TextDecoder().decode(bytes.subarray(footer, footer + 4)) !== "PFP6") return [];
   const extension = u(footer + 4);
   if (u(footer + 8) !== count || extension + count * 248 !== footer) throw Error("Invalid PFP6 emitter directory");
-  const clip = table(0x1c, 68) + slot * 68;
+  const clips = table(0x1c, 68), clip = clips + slot * 68;
   const start = u(clip + 4),
     duration = sequences[slot].duration;
   const textures = table(0x5c, 16);
@@ -39,10 +39,10 @@ function definitions(bytes: Uint8Array, clock: Clock, slot: number) {
     if (/^__classic\/[1-9]\d*\.blp$/.test(path)) return textureKey(path);
   }
   // PFM1 sequence ranges are inclusive. Global channels have their own clock.
-  function channel(p: number, fallback = 0, gate = false) {
+  function channelAt(source: number, p: number, fallback = 0, gate = false) {
     const t = track(p, gate ? 1 : 4);
     if (!t) return { at: (() => fallback) as Scalar, peak: fallback };
-    const range = t.ranges + (t.period < 0 ? slot * 8 : 0);
+    const range = t.ranges + (t.period < 0 ? source * 8 : 0);
     const first = u(range),
       last = u(range + 4);
     const value = (i: number) => (gate ? byte(t.values + i) : f(t.values + 4 * i));
@@ -87,10 +87,40 @@ function definitions(bytes: Uint8Array, clock: Clock, slot: number) {
       for(let j=1;j<width;j++)if(keys[i+j]!==keys[j])constant=false;
     return {keys,last:constant?0:keys.length-width};
   }
+  // PFM1 pads missing sequence keys with bind values. A zero rate alone
+  // can be an authored stop. Only accept the complete static layout of
+  // the audited two-clip, world-space, multi-texture missile sprites.
+  function pointFlight(p: number, t: number) {
+    const [stand, flight] = sequences;
+    if (slot !== 1 || sequences.length !== 2 || stand.id !== 0 || stand.variation || stand.duration !== 167 ||
+        flight.id !== 144 || flight.variation || flight.duration !== 166 ||
+        h(p + 42) !== 1 || h(p + 40) !== 4 || byte(p + 44) || (u(p + 4) & 0x8010) ||
+        !(u(t + 76) & 0x10000000) || u(p + 476 + 12) || f(t) || f(t + 4) ||
+        !u(t + 156) || f(t + 148) || u(t + 160)) return false;
+    // All ten scalars have one step key at each clip start. The entire
+    // flight band must be defaults, including lifetime (one, not zero).
+    for (let offset = 52; offset <= 304; offset += 28) {
+      const at = p + offset;
+      if (h(at) || clock.signed(at + 2) !== -1 || u(at + 12) !== 2) return false;
+      const c = track(at, 4);
+      if (!c || u(c.ranges) || u(c.ranges + 4) || u(c.ranges + 8) !== 1 || u(c.ranges + 12) !== 1 ||
+          u(c.times) !== u(clips + 4) || u(c.times + 4) !== start ||
+          f(c.values + 4) !== (offset === 192 ? 1 : 0)) return false;
+    }
+    // Full angular sweep from a point with EXP2 Z = 0. Exclude area
+    // sprays and rates that would stack multiple births on one 60 Hz pose.
+    const first = (offset: number) => f(u(p + offset + 24));
+    return first(52) > 0 && first(108) === Math.fround(Math.PI) && first(136) === Math.fround(2 * Math.PI) &&
+      first(192) > 0 && first(192) !== 1 && first(220) > 0 && first(220) <= 60 &&
+      first(248) === 0 && first(276) === 0;
+  }
   const result = [];
   for (let i = 0; i < count; i++) {
     const p = base + 504 * i,
       t = extension + 248 * i;
+    const physicalSlot = pointFlight(p, t) ? 0 : slot;
+    const channel = (at: number, fallback = 0, gate = false) =>
+      channelAt(gate ? slot : physicalSlot, at, fallback, gate);
     const shape = h(p + 42),
       flags = u(p + 4),
       modern = u(t + 76),
