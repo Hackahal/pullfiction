@@ -60,6 +60,7 @@ function skinOp(op:number){
     case 13:case 17:return "rgb*=s.rgb;alpha="+(op===17?"s.a;":"1.;");
     case 11:case 12:return "shine=s.rgb;"+(op===11?"alpha+=s.a;":"");
     case 8:return "rgb*=2.*s.rgb;alpha*=2.*s.a;";
+    case 29:return "rgb*=2.*s.rgb;alpha=saturate(4.*textureSample(t2,s2,i.c.xy).a);";
     case 9:case 16:return "rgb*=2.*s.rgb;"+(op===16?"alpha=1.;":"");
     case 10:case 26:return "rgb*=s.rgb;alpha*=s.a;";
     default:throw Error("Unknown WebGPU M2 operation "+op);
@@ -93,7 +94,7 @@ export function program(m:T.ShaderMaterial){
     inputs+=" normal3 uv2 altUV2 skinIndex4 skinWeight4";
     images=["primary"];
     if(d.SECOND_UV>=0)images.push("secondary");
-    if(d.OP===27)images.push("tertiary");
+    if(d.OP===27||d.OP===29)images.push("tertiary");
     const ground=images.length;
     if(d.GROUND_CONFORM)images.push("groundOffsets");
     vert=`
@@ -114,6 +115,9 @@ export function program(m:T.ShaderMaterial){
       n=u.normal*n;n*=inverseSqrt(max(dot(n,n),1e-20));
       var other=${d.SECOND_UV===1?"altUV":"uv"};
       ${d.SECOND_UV===65535?"let sphere=reflect(normalize(eye.xyz),n)+vec3f(0.,0.,1.);other=.5+.5*sphere.xy/max(length(sphere),.00001);":""}
+      ${d.OP===29?`o.c=vec4f(base,0.,0.);
+        base=(mat3x3f(u.c.xyz,u.d.xyz,u.e.xyz)*vec3f(base,1.)).xy;
+        other=(mat3x3f(u.f.xyz,u.g.xyz,u.h.xyz)*vec3f(other,1.)).xy;`:""}
       o.a=vec4f(base,other);
       o.b=vec4f(n*linear(u.view),1.);
       ${d.EDGE_FADE?"let facing=saturate(dot(-normalize(eye.xyz),n));o.b.w=saturate(2.7*facing*facing-.4);":""}`;

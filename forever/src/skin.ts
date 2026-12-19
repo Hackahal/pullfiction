@@ -1,3 +1,4 @@
+import { modelUV } from "./model-uv.ts";
 import {WorldMaterial} from "./draw-distance.ts";
 import { modelView } from "./field-view.ts";
 import * as T from "three";
@@ -211,7 +212,10 @@ const fragment = modelLight + `
   #endif
   uniform sampler2D primary;
   uniform sampler2D secondary;
-  #if OP == 27
+  #if OP == 29
+    uniform mat3 firstUV, otherUV;
+  #endif
+  #if OP == 27 || OP == 29
     uniform sampler2D tertiary;
   #endif
   #if OP == 27 || OP == 22 || OP == 25
@@ -220,9 +224,18 @@ const fragment = modelLight + `
   uniform vec3 tint;
   uniform float opacity;
   void main() {
-    vec4 a = texture2D(primary, baseUV);
+    #if OP == 29
+      vec4 a = texture2D(primary, (firstUV * vec3(baseUV, 1.)).xy);
+      vec4 b = texture2D(secondary, (otherUV * vec3(secondUV, 1.)).xy);
+      a *= 2. * b;
+      // The scrolling layers supply detail, the fixed mask supplies
+      // coverage. 4x is an approximation of the observed opaque footprint.
+      a.a = min(1.,4. * texture2D(tertiary, baseUV).a);
+    #else
+      vec4 a = texture2D(primary, baseUV);
+    #endif
     vec3 specular = vec3(0.);
-    #if SECOND_UV >= 0
+    #if SECOND_UV >= 0 && OP != 29
       vec4 b = texture2D(secondary, secondUV);
       #if OP == 19 || OP == 27
         a.rgb *= mix(2. * b.rgb, vec3(1.), a.a);
@@ -300,6 +313,7 @@ export function modelOperation(shader:number, layers:number) {
   if (layers===1) return shader===0x8013 ? 28 : [0,16,144,0x8022].includes(shader) ? 0 : undefined;
   if (layers===2) return shader & 0x8000 ? fixed.get(shader) : packed.get(shader & 255);
   if (layers===3 && shader===0x8003) return 27;
+  if (layers===3 && shader===0x4014) return 29;
 }
 
 export function supportsBatch(batch: ModelBatch) {
@@ -320,7 +334,7 @@ function material(batch: ModelBatch, keys: string[], textures: Textures, alpha: 
       jointOffset:{value:0},objectOpacity:{value:1},
       primary: { value: textures(keys[0], layers[0].flags) },
       secondary: { value: keys.length > 1 ? textures(keys[1], layers[1].flags) : null },
-      ...(operation===27 && {tertiary:{value:textures(keys[2],layers[2].flags)}}),
+      ...((operation===27 || operation===29) && {tertiary:{value:textures(keys[2],layers[2].flags)}}),
       ...([22,25,27].includes(operation) && {glowWeight:{value:1}}),
       tint: { value: new T.Color() }, opacity: { value: 1 }, effectAlpha:{value:alpha/255},
     },
@@ -453,8 +467,21 @@ export function readSkin(bytes: Uint8Array, probeSlots?: ReadonlySet<number>) {
       geometry.addGroup(batch.start, batch.count, i);
       return material(batch, keys, textures, display.alpha ?? 255, display.displayID !== undefined || !!display.world);
     });
+    let uv:ReturnType<typeof modelUV>|undefined;
+    for (const [i,m] of materials.entries()) if (m.defines.OP===29) {
+      uv??=modelUV(bytes);
+      m.uniforms.firstUV={value:uv.binding(draws[i].index)};
+      m.uniforms.otherUV={value:uv.binding(draws[i].index,1)};
+    }
     const animated=draws.flatMap((draw,i)=>fx.dynamic.includes(draw.index)?[i]:[]);
     const mesh = new T.SkinnedMesh(geometry, materials);
+    // Draw the projection before its mist and any transparent model at
+    // the same landing. A pooled mesh's creation order can vary on seek.
+    if (uv) {
+      mesh.renderOrder=-1;
+      const priority=(i=0)=>materials[i].defines.OP===29 ? 0 : 1;
+      geometry.groups.sort((a,b)=>priority(a.materialIndex)-priority(b.materialIndex));
+    }
     if(visualBackend&&!probeSlots)mesh.userData.visualRadius=visualRadius(geometry);
     // Only the entering/leaving rigs use blending. Restore each batch's
     // authored alpha and render queue on completion, including after a seek.
@@ -549,7 +576,7 @@ export function readSkin(bytes: Uint8Array, probeSlots?: ReadonlySet<number>) {
       const plain=!probeSlots && !twist && !upper && !previous;
       // Only a rig with no animated bindings or attachment visibility
       // can skip advancing the material/sockets timeline entirely.
-      if(plain&&stableClip===id&&!animated.length&&!fx.socketBones.length){pose=matrices;return true;}
+      if(plain&&!uv&&stableClip===id&&!animated.length&&!fx.socketBones.length){pose=matrices;return true;}
       if (!animateMaterials(id,elapsed,now)) return false;
       if (plain && stableClip===id) { pose=matrices; return true; }
       stableClip=undefined;
@@ -602,6 +629,7 @@ export function readSkin(bytes: Uint8Array, probeSlots?: ReadonlySet<number>) {
     let staticMaterialClip:number|undefined;
     const staticMaterial=!animated.length&&!fx.socketBones.length;
     function animateMaterials(id:number,elapsed:number,now:number) {
+      if(uv && !uv.animate(id,elapsed,now))return false;
       if(staticMaterialClip===id && Number.isFinite(elapsed) && Number.isFinite(now))return true;
       frame = fx.sample(id,elapsed,now);
       if (!frame) { staticMaterialClip=undefined; return false; }

@@ -347,6 +347,7 @@ export async function createRaidGPU(canvas:OffscreenCanvas,fail:(reason:unknown)
       dst[input+20]=u.effectAlpha?.value??1;dst[input+21]=u.objectOpacity?.value??1;
       dst[input+22]=u.glowWeight?.value??1;dst[input+23]=u.groundDiameter?.value??0;
       if(u.skyUV)matrix(u.skyUV.value,24);
+      if(u.firstUV){matrix(u.firstUV.value,24);matrix(u.otherUV.value,36);}
       if(u.stops){
         dst[input+16]=+u.boxed.value;
         u.cloudAmbient.value.toArray(dst,input+17);
