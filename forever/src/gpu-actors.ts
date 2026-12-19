@@ -81,7 +81,7 @@ class ActorDraw extends T.Mesh<T.BufferGeometry,T.ShaderMaterial>{
   used=0;
   constructor(geometry:T.BufferGeometry){
     super(geometry,new WorldMaterial({
-      vertexShader,fragmentShader,side:T.DoubleSide,
+      defines:{BATCH_ACTOR:true},vertexShader,fragmentShader,side:T.DoubleSide,
       uniforms:{...lighting,bindMatrix:{value:new T.Matrix4()},bindMatrixInverse:{value:new T.Matrix4()},
         boneTexture:{value:null},draws:{value:null},drawBase:{value:0},images:{value:null}},
     }));

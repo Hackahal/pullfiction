@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Texture } from "three";
+import {volumeShader} from "../src/atmosphere.ts";
 import { lighting } from "../src/lighting.ts";
 import { readSkin } from "../src/skin.ts";
 import { worldModel } from "./world-model.ts";
@@ -27,6 +28,21 @@ test("actors, gear and world props share the live scene lighting uniforms",()=>{
   }
   // A bare attachment is used by kit effects and sky meshes.
   assert.equal(spawn({}).defines.M2_SURFACE,false);
+});
+
+test("actor atmosphere follows the skinned normal on both renderers and WebGL multi-draw",()=>{
+  const flags=surface()({displayID:1}).defines;
+  for(const [gpu,defines] of [[true,flags],[false,flags],[false,{BATCH_ACTOR:true}]] as const){
+    const code=volumeShader(gpu,defines,true);
+    assert.ok(code.includes(gpu?"linear(u.view)*i.b.xyz":"mat3(viewMatrix)*m2Normal"));
+    assert.ok(code.includes("dot(normalV,delta)"));
+    assert.ok(code.includes("dot(normalV,volume[1].xyz)"));
+    assert.ok(!code.includes("dot(face,ray)"));
+  }
+  assert.equal(volumeShader(false,{...flags,M2_UNLIT:true},true),"");
+  for(const defines of [{...flags,DOODAD_INSTANCES:true},{BAKED_MASK:true},surface()({}).defines]){
+    assert.ok(volumeShader(false,defines,true).includes("dot(face,ray)"));
+  }
 });
 
 test("M2 unlit, Mod and Mod2x batches bypass the sun lobe, independently of alpha tests",()=>{

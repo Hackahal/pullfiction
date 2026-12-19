@@ -6,6 +6,7 @@ import { readSkin } from "./skin.ts";
 import type { WorldDoodad } from "./stage.ts";
 import type { Textures } from "./texture.ts";
 import {rangeOf} from "./draw-distance.ts";
+import {graphics} from "./graphics.ts";
 import { visibilityWindow } from "./visibility.ts";
 import type {SceneBlockers} from "./scene-blockers.ts";
 import type {Fade} from "./object-fade.ts";
@@ -19,13 +20,13 @@ type Batch = {
   rig:Rig; geometry:T.InstancedBufferGeometry; transforms:T.InstancedBufferAttribute;
   table?:T.DataTexture;
   inverse?:T.Quaternion; poses:Float64Array; bounds:Float64Array;
-  compute?:boolean; boxes?:Float32Array;
+  compute?:boolean; boxes?:Float32Array; patches?:Uint8Array;
   hidden?:Map<number,Fade>; visible:Uint32Array; count:number; first:number; end:number;
 };
 // The CPU continues to own individual camera fade decisions. The GPU
 // compacts the remaining opaque placements from immutable bounding spheres.
-export const placementBounds=new WeakMap<T.BufferGeometry,Pick<Batch,"bounds"|"hidden"|"visible"|"count"|"compute"|"boxes">>();
-type Emitter = {pose:T.Matrix4; sphere:T.Sphere; seed:number; particles:Particles; cloud?:Cloud;batch?:Batch;id:number};
+export const placementBounds=new WeakMap<T.BufferGeometry,Pick<Batch,"bounds"|"hidden"|"visible"|"count"|"compute"|"boxes"|"patches">>();
+type Emitter = {pose:T.Matrix4; sphere:T.Sphere; seed:number; particles:Particles; cloud?:Cloud;batch?:Batch;id:number;patch?:number};
 type List = {batch:Batch; fading?:boolean; ids:number[]; sphere:T.Sphere; frame:number; start:number};
 type Cell = {sphere:T.Sphere; fading?:boolean; lists:List[]; emitters:Emitter[]};
 
@@ -107,7 +108,8 @@ function pack(list:List, cell:T.Sphere, frame:number, base:T.Vector3, scratch:T.
   // Keep the exact sorting sphere, skipping the whole run when already
   // inside it. A full run staying at the same offset needs no packing.
   const expand=!contains(ball,cell);
-  if (!boundary&&!batch.hidden?.size) {
+  const thin=batch.patches&&graphics.vegetation<300;
+  if (!boundary&&!batch.hidden?.size&&!thin) {
     const same=list.frame===frame-1 && list.start===batch.count;
     list.frame=frame;
     list.start=batch.count;
@@ -117,6 +119,7 @@ function pack(list:List, cell:T.Sphere, frame:number, base:T.Vector3, scratch:T.
     }
   }
   for (const id of ids) {
+    if(thin&&batch.patches![id]>=graphics.vegetation*.16)continue;
     if(batch.hidden?.has(id))continue;
     if (boundary || expand) {
       scratch.center.fromArray(bounds,id*4);
@@ -144,9 +147,9 @@ function pack(list:List, cell:T.Sphere, frame:number, base:T.Vector3, scratch:T.
 
 function commit(b:Batch,base:T.Vector3) {
   const mesh=b.rig.mesh, attr=b.transforms;
+  b.geometry.instanceCount=b.count;
   if (!b.count) { mesh.visible=false; return; }
   mesh.boundingSphere!.center.sub(base);
-  b.geometry.instanceCount=b.count;
   if (b.end) {
     // An undrawn batch may still have a pending range from a prior frame.
     let first=b.first*attr.itemSize, end=b.end*attr.itemSize;
@@ -166,7 +169,8 @@ function commit(b:Batch,base:T.Vector3) {
  * with ADT duplicates removed and transforms already in game world axes. */
 export function doodadMeshes(objects:readonly WorldDoodad[], origin:Scene["origin"], read:Reader, load:Textures,
                             particleModels:ReadonlySet<number>=new Set(),
-                            vegetation?:{msaa:boolean},cover?:TerrainCover,blockers?:SceneBlockers,room?:import("./room-cover.ts").RoomCover,compute?:"compute"|"compare") {
+                            vegetation?:{msaa:boolean},cover?:TerrainCover,blockers?:SceneBlockers,room?:import("./room-cover.ts").RoomCover,compute?:"compute"|"compare",
+                            casters?:import("./light-shadows.ts").StaticCaster[]) {
   const stage = new T.Group(), cells = new Map<string,Cell>(), batches:Batch[]=[];
   const size=vegetation ? 36 : 128;
   const base=new T.Vector3(), scratch=new T.Sphere(), pose=new T.Matrix4();
@@ -225,6 +229,7 @@ export function doodadMeshes(objects:readonly WorldDoodad[], origin:Scene["origi
           for(let k=0;k<u(0x1c);k++)include(records+k*68+36);
           batch.boxes=new Float32Array(group.length*8);
         }
+        if(vegetation)batch.patches=Uint8Array.from(group,p=>p.patch??0);
         if (vegetation) for (const mat of rig.mesh.material) {
           if (vegetation.msaa && mat.defines.BLEND===1) {
             mat.alphaToCoverage=true;
@@ -242,6 +247,9 @@ export function doodadMeshes(objects:readonly WorldDoodad[], origin:Scene["origi
         const cell = Math.floor(x/size)+":"+Math.floor(y/size)+":"+Math.floor(z/size);
         const bin:Cell = cells.get(cell) ?? {sphere:new T.Sphere(),lists:[],emitters:[]};
         if (batch) {
+          if(casters&&!billboard&&sphere.radius>.35&&batch.geometry.index){
+            casters.push({geometry:batch.geometry,index:batch.geometry.index,matrix:pose.clone(),materials:batch.rig.mesh.material});
+          }
           pose.toArray(batch.poses,id*16);
           if(localBox&&batch.boxes){
             worldBox.copy(localBox).applyMatrix4(pose).expandByScalar(.35);
@@ -255,7 +263,7 @@ export function doodadMeshes(objects:readonly WorldDoodad[], origin:Scene["origi
           list.ids.push(id);
         }
         if (fx?.count) bin.emitters.push({pose:pose.clone(),sphere:sphere.clone(),batch:batch||undefined,id,
-          particles:fx,seed:object.instance ^ Math.imul(object.index,0x9e3779b1)});
+          particles:fx,patch:object.patch,seed:object.instance ^ Math.imul(object.index,0x9e3779b1)});
         bin.sphere.union(sphere);
         cells.set(cell,bin);
       }
@@ -322,13 +330,18 @@ export function doodadMeshes(objects:readonly WorldDoodad[], origin:Scene["origi
           // Static transforms stay on the GPU. Only nominate placements in
           // cells that passed the world's broad phase, once per camera change.
           const b=list.batch;
-          b.visible.set(list.ids,b.count);
-          b.count+=list.ids.length;
+          if(b.patches&&graphics.vegetation<300){
+            for(const id of list.ids)if(b.patches[id]<graphics.vegetation*.16)b.visible[b.count++]=id;
+          }else{
+            b.visible.set(list.ids,b.count);
+            b.count+=list.ids.length;
+          }
           continue;
         }
         pack(list,cell.sphere,frame,base,scratch,state ? undefined : frustum);
       }
       for (const item of cell.emitters) {
+        if(item.patch!==undefined&&item.patch>=graphics.vegetation*.16)continue;
         if(item.batch?.hidden?.has(item.id))continue;
         if (!state && !frustum.intersectsSphere(item.sphere)) continue;
         if (!item.cloud) {
@@ -380,6 +393,7 @@ export function doodadMeshes(objects:readonly WorldDoodad[], origin:Scene["origi
     }
     return dirty;
   }
+  let density=graphics.vegetation;
   updates.set(stage,(t,camera)=>{
     camera.updateWorldMatrix(true,false);
     eye.setFromMatrixPosition(camera.matrixWorld);
@@ -389,7 +403,8 @@ export function doodadMeshes(objects:readonly WorldDoodad[], origin:Scene["origi
     shortlist();
     const frustum=changed(camera);
     if(frustum)prior=frustum;
-    const dirty=occlude();
+    const dirty=occlude()||!!vegetation&&density!==graphics.vegetation;
+    density=graphics.vegetation;
     if(dirty)frame++;
     if ((frustum||dirty)&&prior)collect(prior);
     for (const item of emitters){

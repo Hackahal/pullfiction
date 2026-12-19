@@ -1,5 +1,6 @@
 import {terrainMist,maxViewers} from "./gloom-mist.ts";
 import {WorldMaterial} from "./draw-distance.ts";
+import {terrainDaylight,tuningBase} from "./atmosphere.ts";
 import * as T from "three";
 import { chunks, terrainChunks } from "./stage.ts";
 import { textureKey } from "./scene.ts";
@@ -149,7 +150,7 @@ export function landscape(bytes: Uint8Array, origin: readonly number[], load: Te
       baked.needsUpdate=true;
     }
     const material=new WorldMaterial({
-      defines:{BAKED_MASK:!!baked},
+      defines:{BAKED_MASK:!!baked,TERRAIN_DETAIL:1},
       uniforms:{
         ...lighting, shade:{value:baked ?? null},mistInfo:mist.mistInfo,mistPlayers:mist.mistPlayers,
         layers:{value:keys.map(key=>load(key,3))},
@@ -202,7 +203,12 @@ export function landscape(bytes: Uint8Array, origin: readonly number[], load: Te
           #ifdef BAKED_MASK
             if(!fullbright) rgb*=1.-0.3*texture(shade,coord).r;
           #endif
-          rgb*=colorScale;
+          #ifdef TERRAIN_DETAIL
+            vec3 grain=texture2D(layers[0],uv0*3.93).rgb;
+            vec3 local=texture2D(layers[0],uv0*3.93,2.4).rgb;
+            rgb*=1.+clamp(dot(grain-local,vec3(.3,.55,.15)),-.18,.18)*.75*volume[${tuningBase-1}].w*volume[0].w;
+          #endif
+          ${terrainDaylight(false)}
           if(mistInfo.x>=0.){
             vec2 p=veil.xy;
             float t=mistInfo.y;

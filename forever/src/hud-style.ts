@@ -9,6 +9,7 @@ import {studioStyle} from "./studio-style.ts";
 import {graphStyle} from "./graph-style.ts";
 import {characterStyle} from "./character-style.ts";
 import {damageNumberStyle} from "./damage-number-style.ts";
+import {settingsStyle} from "./settings-style.ts";
 export const hudStyle=`
 body.replay-ui>header,body.replay-ui>footer,body.replay-ui>#hint{display:none}
 body.replay-ui>#stats{top:105px;bottom:auto;right:315px;pointer-events:none;z-index:91}
@@ -2345,6 +2346,7 @@ ${timelineStyle}
 ${layerLinkStyle}
 ${studioStyle}
 ${damageNumberStyle}
+${settingsStyle}
 #hud .mapTools{padding:4px;gap:3px;background:#090f17dc;box-shadow:0 6px 22px #0005}
 #hud .mapTools>i{height:16px;width:1px;background:#ffffff25;margin:0 3px}
 #hud .mapTools button{padding:0 7px;min-width:30px}

@@ -471,6 +471,9 @@ export function readSkin(bytes: Uint8Array, probeSlots?: ReadonlySet<number>) {
     }
     const bones = Array.from({ length: animation.boneCount }, () => new T.Bone());
     const matrices = bones.map(b => b.matrixWorld);
+    // Only the final socket transforms cross the worker boundary for
+    // unblended GPU clips. Ancestors stay in the simulation worker.
+    const sockets=Array.from(new Set(fx.socketBones),i=>matrices[i]);
     // pose() already computes model-space matrices including parents and inverse
     // pivots. The actor transform is applied once by the mesh, outside the rig.
     mesh.bindMode = T.DetachedBindMode;
@@ -582,14 +585,15 @@ export function readSkin(bytes: Uint8Array, probeSlots?: ReadonlySet<number>) {
       return visualBackend==="compare"?animate(id,elapsed,now,eye):animateMaterials(id,elapsed,now);
     }
     // A single unblended actor clip needs no full-pose packet. Animation
-    // workers and the render worker sample only the socket chains they use.
+    // workers send the final sockets. A camera change can require resampling.
     // The compare renderer keeps an independent complete CPU reference.
-    function animateActor(id:number,ms:number,now:number,eye:T.Quaternion){
+    function animateActor(id:number,ms:number,now:number,eye:T.Quaternion,imported=false){
       stableClip=undefined;
       if(visualBackend){
         if(!animateVisual(id,ms,now,eye))return false;
         if(visualBackend==="compare")return true;
       }else if(!animateMaterials(id,ms,now))return false;
+      if(imported){pose=matrices;return true;}
       socketSampler??=readAnimation(bytes,fx.socketBones);
       pose=socketSampler.pose(id,ms,now,0,eye,matrices);
       return !!pose;
@@ -614,7 +618,7 @@ export function readSkin(bytes: Uint8Array, probeSlots?: ReadonlySet<number>) {
       return true;
     }
     const boundsHeight=Math.max(0,data.getFloat32(0xc8,true)-data.getFloat32(0xbc,true));
-    return { mesh, animate, animateVisual, animateActor, clearVisual, restore, matrices, animateMaterials, setVisibility, globalBones:animation.globalBones, cameraDependent, sequences, blendMs, attachment, boundsHeight, billboard,
+    return { mesh, animate, animateVisual, animateActor, clearVisual, restore, matrices, sockets, animateMaterials, setVisibility, globalBones:animation.globalBones, cameraDependent, sequences, blendMs, attachment, boundsHeight, billboard,
       batchIndices: draws.map(draw=>draw.index) };
   }
   return { spawn, sequences };

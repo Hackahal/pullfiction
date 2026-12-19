@@ -1,3 +1,5 @@
+import {lightTextures} from "./light-color.ts";
+import {atmosphere} from "./atmosphere.ts";
 import type { CombatFrame } from "./combat-frame.ts";
 import {tacticalEffects} from "./tactical-effects.ts";
 import * as T from "three";
@@ -49,7 +51,8 @@ type Ribbon = ReturnType<typeof readRibbons>;
 type Socket = {group:T.Group; rig:Rig; skeleton?:T.Skeleton; cloud?:ReturnType<Emitter["spawn"]>; trail?:ReturnType<typeof trailFor>;
   conform?:(matrix:T.Matrix4)=>void};
 type Placement = (key:string,slot:number,t:number,out:T.Matrix4,ground?:boolean)=>boolean;
-type Entry = { visual: Visual; stop:number; seed:number };
+type Entry = { visual: Visual; stop:number; seed:number;
+  slots?:Socket[]; owner?:number; tint?:T.Vector3|null };
 type Schedule = Map<number,Entry[]>;
 type History = {frame:number; particles?:ParticleHistory; trail?:Map<number,T.Matrix4|null>};
 const actorKey = (part:{id:number;instance:number}) => part.id+":"+part.instance;
@@ -136,7 +139,18 @@ export function spells(scene:T.Scene, data:Scene, read:Reader, textures:Textures
   const estimatedGround=new Set<number>();
   let height:ReturnType<typeof stageGround>|undefined;
   const bindGround=groundSurfaces(data.origin,(x,y)=>(height ??= stageGround(data.floor))(x,y));
-  const drawBeams=beams(scene,data.beams ?? [],textures,placementAt,observe && (b=>observe(b,"beam",0)),strict);
+  const textureTint=lightTextures(read);
+  const tints=new Map<number,Map<number,T.Vector3|undefined>>();
+  function luminous(v:Visual){
+    const model=emitters.get(v.fileDataID);
+    if(!model)return;
+    const sequence=v.animation??0;
+    let colors=tints.get(v.fileDataID);
+    if(!colors)tints.set(v.fileDataID,colors=new Map());
+    if(!colors.has(sequence))colors.set(sequence,model.lightColor(sequence,textureTint));
+    return colors.get(sequence);
+  }
+  const drawBeams=beams(scene,data.beams ?? [],textures,placementAt,observe && (b=>observe(b,"beam",0)),strict,textureTint);
   const pool=new Map<string,Socket[]>();
   // Invisible phases can free a slot for another event in the same frame.
   // Keep the draw order and reuse criteria independent of simulation state.
@@ -216,7 +230,22 @@ export function spells(scene:T.Scene, data:Scene, read:Reader, textures:Textures
     }
     return templates;
   }
+  const source=new T.Vector3();
   function draw(parent:T.Object3D,entry:Entry,t:number,camera:T.Quaternion,path?:Path,planned=false,liveSocket=false,stream?:CombatFrame) {
+    const visible=drawParts(parent,entry,t,camera,path,planned,liveSocket,stream);
+    if(visible&&atmosphere.enabled&&!stream?.writing&&!planned){
+      const v=entry.visual;
+      if(entry.tint===undefined)entry.tint=luminous(v)??null;
+      const tint=entry.tint;
+      if(tint){
+        source.setFromMatrixPosition(transform);
+        if(parent!==scene)source.multiply(parent.scale).applyQuaternion(parent.quaternion).add(parent.position);
+        atmosphere.spell(v,t,source,tint);
+      }
+    }
+    return visible;
+  }
+  function drawParts(parent:T.Object3D,entry:Entry,t:number,camera:T.Quaternion,path?:Path,planned=false,liveSocket=false,stream?:CombatFrame) {
     const part=entry.visual, id=part.fileDataID;
 
     if(stream?.writing&&!emitters.has(id)&&!ribbons.has(id))return false;
@@ -224,8 +253,16 @@ export function spells(scene:T.Scene, data:Scene, read:Reader, textures:Textures
     // instances. One file can be used by several different visual kits.
     // Keep terrain projections separate from socket uses of the same mesh.
     const ground=conforms(part);
-    const key=parent.id+":"+id+":"+(part.alpha ?? 1)+":"+(part.clock?.kit ?? 0)+(ground?":ground":"")+(planned?":plan":"");
-    const slots=pool.get(key) ?? [];
+    // Cache the pool, never its active item. A form change can reparent
+    // an attachment, and seeking may change which slot becomes free first.
+    if(!entry.slots||entry.owner!==parent.id){
+      const key=parent.id+":"+id+":"+(part.alpha ?? 1)+":"+(part.clock?.kit ?? 0)+(ground?":ground":"")+(planned?":plan":"");
+      let group=pool.get(key);
+      if(!group)pool.set(key,group=[]);
+      entry.slots=group;
+      entry.owner=parent.id;
+    }
+    const slots=entry.slots;
     let item=slots.find(s=>!s.group.visible);
     if (!item) {
       const rig=skins.has(id) ? skinFor(modelKey(part)).spawn({scale:1,alpha:255*(part.alpha ?? 1)},textures) : undefined;
@@ -257,7 +294,6 @@ export function spells(scene:T.Scene, data:Scene, read:Reader, textures:Textures
       item={group,rig,skeleton:rig?.mesh.skeleton,cloud,trail,conform};
       parent.add(group);
       slots.push(item);
-      pool.set(key,slots);
     }
     const {rig,cloud,group,trail}=item;
     group.userData.spell=part.spell;

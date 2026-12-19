@@ -1,4 +1,9 @@
+import {radiance} from "./radiance.ts";
 import * as T from "three";
+import {solarSky,cloudNoise} from "./sky-shader.ts";
+import {shadowShader} from "./shadow-shader.ts";
+import {applyFog,fogShader} from "./froxels.ts";
+import {terrainDaylight,tuningBase,fogReach,volumeRows,volumeShader} from "./atmosphere.ts";
 import {fogBlend,fogWidth} from "./draw-distance.ts";
 
 // Draw records occupy two 256-byte alignment units. All transforms that carry
@@ -15,6 +20,10 @@ var<private> u:Draw;
 @group(0) @binding(1) var<storage,read> poses:array<mat4x4f>;
 @group(0) @binding(2) var<storage,read> stream:array<f32>;
 @group(0) @binding(3) var<storage,read> placements:array<mat4x4f>;
+@group(0) @binding(4) var<uniform> volume:array<vec4f,${volumeRows}>;
+${shadowShader(true)}
+${cloudNoise(true)}
+${fogShader(true)}
 struct Out {
   @builtin(position) pos:vec4f, @location(4) @interpolate(flat) slot:u32,
   @location(5) sight:vec3f,
@@ -169,7 +178,10 @@ export function program(m:T.ShaderMaterial){
       ${Array.from({length:n-1},(_,i)=>`rgb+=(textureSample(t${i+1},s${i+1},coord).rgb-base)*a${i>>2}[${i%4}];`).join("")}
       ${d.BAKED_MASK?`let shadow=textureSample(t${n+w},s${n+w},i.a.xy,z).r;
       if(u.light.w==0.){rgb*=1.-.3*shadow;}`:""}
-      rgb*=i.b.rgb;
+      let grain=textureSample(t0,s0,coord*3.93).rgb;
+      let local=textureSampleBias(t0,s0,coord*3.93,2.4).rgb;
+      rgb*=1.+clamp(dot(grain-local,vec3f(.3,.55,.15)),-.18,.18)*.75*volume[${tuningBase-1}].w*volume[0].w;
+      ${terrainDaylight(true)}
       if(u.c.x>=0.){
         let p=i.c.xy;
         let t=u.c.y;
@@ -237,7 +249,9 @@ export function program(m:T.ShaderMaterial){
         else if(h<9.8){c=mix(u.f.xyz,u.e.xyz,(h-3.7)/6.1);}
         else if(h<16.8){c=mix(u.e.xyz,u.d.xyz,(h-9.8)/7.);}
         else{c=mix(u.d.xyz,u.c.xyz,(h-16.8)/73.2);}
-      }return vec4f(c,1.);`;
+      }
+      ${solarSky(true)}
+      return vec4f(c,1.);`;
   }else if(uniform.disc){
     images=["disc"];inputs+=" projection4";vert="o.a=projection;";
     frag=`let mask=textureSample(t0,s0,i.a.xy);
@@ -318,22 +332,31 @@ export function program(m:T.ShaderMaterial){
       @builtin(instance_index) instance:u32)->Out{
       let inst=instance&262143u;var o:Out;o.slot=instance>>18u;u=draws[o.slot];o.pos=u.projection*(u.mv*vec4f(position,1.));
       ${vert}
-      ${sky?"":"o.sight=vec3f(o.pos.xy/vec2f(u.projection[0].x,u.projection[1].y),o.pos.w);"}
+      o.sight=vec3f(o.pos.xy/vec2f(u.projection[0].x,u.projection[1].y),o.pos.w);
       o.pos.z=(o.pos.z+o.pos.w)*.5;
       return o;
     }
     fn surface(i:Out)->vec4f{${frag}}
     @fragment fn fs(i:Out)->@location(0) vec4f{
       u=draws[i.slot];
+      ${sky?"":"let face=cross(dpdx(i.sight),dpdy(i.sight));"}
       let color=surface(i);
-      ${sky?"":`let radius=u.pad.w;
+      ${sky?`var skyRGB=color.rgb;
+      ${applyFog(true,blend==="solid","normalize(i.sight)",fogReach+".","skyRGB",neutral)}
+      ${radiance(true,"skyRGB",blend)}
+      return vec4f(skyRGB,color.a);`:`let radius=u.pad.w;
       if(radius>0.){
-        let distance=length(i.sight);
-        if(distance>=radius){discard;}
-        let amount=smoothstep(radius-${fogWidth}.,radius,distance);
-        return vec4f(mix(color.rgb,${neutral},amount),color.a${blend==="add"?"*(1.-amount)":""});
-      }`}
-      return color;
+        let r=length(i.sight);
+        var lit=color.rgb;
+        ${volumeShader(true,d,blend==="solid")}
+        if(r>=radius){discard;}
+        let amount=smoothstep(radius-${fogWidth}.,radius,r);
+        lit=mix(lit,${neutral},amount);
+        ${applyFog(true,blend==="solid","i.sight/max(r,.001)","r","lit",neutral)}
+        ${radiance(true,"lit",blend)}
+        return vec4f(lit,color.a${blend==="add"?"*(1.-amount)":""});
+      }
+      return color;`}
     }
   `;
   return {fields,images,arrays,code};

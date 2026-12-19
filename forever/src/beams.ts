@@ -1,3 +1,4 @@
+import {atmosphere} from "./atmosphere.ts";
 import {WorldMaterial} from "./draw-distance.ts";
 import * as T from "three";
 import type { Beam } from "./beam-events.ts";
@@ -32,7 +33,7 @@ function noise(seed:number,at:number) {
   return value+(at-frame)*(1-keep)*(jitter(seed,frame+1)-value);
 }
 
-function batch(scene:T.Scene,load:Textures,key:string,beams:Beam[],place:Placement,observe?:(b:Beam)=>void,strict=false) {
+function batch(scene:T.Scene,load:Textures,key:string,beams:Beam[],place:Placement,observe?:(b:Beam)=>void,strict=false,textureTint?:(key:string)=>T.Vector3) {
   const times=beams.flatMap(b=>[{t:b.start,n:b.strands},{t:b.end,n:-b.strands}]);
   let active=0, peak=0;
   for(const event of times.sort((a,b)=>a.t-b.t || a.n-b.n)) peak=Math.max(peak,active+=event.n);
@@ -91,6 +92,7 @@ function batch(scene:T.Scene,load:Textures,key:string,beams:Beam[],place:Placeme
       to.setFromMatrixPosition(matrix);
       const length=from.distanceTo(to);
       if(!Number.isFinite(length) || !length) continue;
+      if(atmosphere.enabled&&textureTint)atmosphere.beam(from,to,textureTint(key),t-b.start,b.end-t);
       const before=cursor;
       const n=b.avgSegLen>0 ? Math.min(limit,Math.floor(length/b.avgSegLen)+2) : 2;
       const amplitude=length*b.noiseScale, age=(t-b.start)/1000;
@@ -141,7 +143,7 @@ function batch(scene:T.Scene,load:Textures,key:string,beams:Beam[],place:Placeme
 }
 
 /** One stream per chain texture, sized once for concurrent strands. */
-export function beams(scene:T.Scene,entries:Beam[],textures:Textures,placementAt:Placement,observe?:(b:Beam)=>void,strict=false) {
+export function beams(scene:T.Scene,entries:Beam[],textures:Textures,placementAt:Placement,observe?:(b:Beam)=>void,strict=false,textureTint?:(key:string)=>T.Vector3) {
   const groups=new Map<string,Beam[]>();
   for(const b of entries) {
     if(![b.start,b.end,b.halfWidth,b.avgSegLen,b.noiseScale,b.scrollPeriod].every(Number.isFinite) ||
@@ -152,7 +154,7 @@ export function beams(scene:T.Scene,entries:Beam[],textures:Textures,placementAt
     list.push(b);
     groups.set(b.texture,list);
   }
-  const batches=Array.from(groups,([key,list])=>batch(scene,textures,key,list,placementAt,observe,strict));
+  const batches=Array.from(groups,([key,list])=>batch(scene,textures,key,list,placementAt,observe,strict,textureTint));
   const forward=new T.Vector3();
   return (t:number,camera:T.Camera,visible?:(from:string)=>boolean)=>{
     if(!batches.length) return;

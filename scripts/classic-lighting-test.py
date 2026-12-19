@@ -30,6 +30,26 @@ def skybox_table(name=b'Environments\\Stars\\Stars.mdx\0'):
 
 
 class LightingTests(unittest.TestCase):
+    def test_bgra_colour_cube_uses_horizontal_blue_slices(self):
+        blob = bytearray(148)
+        blob[:4] = b'BLP2'
+        blob[8] = 3
+        struct.pack_into('<III', blob, 12, 4, 2, 148)
+        for green in (0, 255):
+            for blue in (0, 255):
+                for red in (0, 255):
+                    blob.extend([blue, green, red, 255])
+        self.assertEqual(lighting.grading_cube(blob),
+                         [v for b in range(6) for g in range(6) for r in range(6)
+                          for v in (r*51, g*51, b*51)])
+        self.assertIsNone(lighting.grading_cube(blob[:-1]))
+
+    def test_environment_fields_keep_nonzero_authored_values(self):
+        bits = int.from_bytes(struct.pack('<f', 1.5), 'little')
+        self.assertEqual(lighting.environment_fields({'SunFogStrength': bits,
+                         'GroundAmbientColor': 0x112233, 'FogHeight': 0}),
+                         {'SunFogStrength': 1.5, 'GroundAmbientColor': 0x112233})
+
     def test_pinned_schemas_name_the_actual_world_coordinates_and_common_keys(self):
         fields,_,_=schema('Light',lighting.LAYOUTS['Light'])
         self.assertEqual(fields,['GameCoords','GameFalloffStart','GameFalloffEnd','ContinentID','LightParamsID'])

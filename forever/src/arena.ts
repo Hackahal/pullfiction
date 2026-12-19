@@ -15,6 +15,7 @@ import type { WorldDoodad, WorldGeometry } from "./stage.ts";
 import { scatter } from "./clutter.ts";
 import { liquid, oceanBump, updateLiquid } from "./liquid.ts";
 import {mapLayers} from "./tactical-layout.ts";
+import {atmosphere} from "./atmosphere.ts";
 import { sky, updateSky } from "./sky.ts";
 import { clipBuilding, clipTile, visibilityWindow } from "./visibility.ts";
 import { roomCover } from "./room-cover.ts";
@@ -56,6 +57,7 @@ export function landscapeStage({world}:WorldData, read:Reader, load:Textures,ref
     (31.5-land.reduce((n,r)=>n+r.column,0)/land.length)*1600/3,0,
   ] : [0,0,0];
   const mist=terrainMist();
+  const casters:import("./light-shadows.ts").StaticCaster[]=[];
   const edges=new Map<number,number>();
   for (const region of world.terrain) {
     const {key,textured}=region;
@@ -63,24 +65,25 @@ export function landscapeStage({world}:WorldData, read:Reader, load:Textures,ref
     const tile=landscape(read(key),center,load,({cell,effects})=>{
       alignTerrain(cell,edges);
       cover.add(cell);
-      if (world.clutter) plants.push(...scatter(region,cell,effects,world.clutter));
+      if (world.clutter) plants.push(...scatter(region,cell,effects,world.clutter,!reference));
     },mist);
     for (const mesh of tile.children) if (mesh instanceof T.Mesh) {
       mesh.position.fromArray(center);
       mesh.updateMatrix();
+      casters.push({geometry:mesh.geometry,index:mesh.geometry.index!,matrix:mesh.matrix});
       collision?.add(mesh.geometry,mesh.matrix);
     }
     cullers.push(clipTile(tile,compute));
     layers.add(tile);
     stage.add(tile);
   }
-  return {stage,collision,cullers,layers,plants,cover,center,mist};
+  return {stage,casters,collision,cullers,layers,plants,cover,center,mist};
 }
 
 export function arena(info:WorldData, read: Reader, load: Textures, msaa=false,reference=false,compute?:"compute"|"compare",
     land=landscapeStage(info,read,load,reference,compute)) {
   const {world,emitters}=info;
-  const {stage,collision,cullers,layers,plants,cover,center,mist}=land;
+  const {stage,casters,collision,cullers,layers,plants,cover,center,mist}=land;
   const room=roomCover();
   const blockers=sceneBlockers();
   const structures:(ReturnType<typeof blockers.building>&{mesh:T.Mesh<T.BufferGeometry,T.ShaderMaterial[]>;clip:ReturnType<typeof clipBuilding>})[]=[];
@@ -88,6 +91,11 @@ export function arena(info:WorldData, read: Reader, load: Textures, msaa=false,r
   const origin:Scene["origin"]=[0,0,0];
   const banks=new Map<string,T.Mesh>();
   const buildings=new Map<string,ReturnType<typeof building>>();
+  const lamps:import("./atmosphere.ts").Lamp[]=[];
+  for(const {position,color,start,end,power} of world.environment?.points??[]){
+    lamps.push({position:new T.Vector3(...position),radius:end,start,
+      color:new T.Vector3(color>>16&255,color>>8&255,color&255).multiplyScalar(power/255)});
+  }
   const vents:Vent[]=[];
   for (const {placement,group,wet} of world.groups) {
     const id=placement.root+":"+group;
@@ -96,9 +104,17 @@ export function arena(info:WorldData, read: Reader, load: Textures, msaa=false,r
     const template=buildings.get(id) ?? building(placement,group,read,load,cutDepth,chamber?vents:undefined);
     buildings.set(id,template);
     const matrix=transform(placement);
+    for(const {x,y,z,rgb,start,end,power,cone} of template.points){
+      const position=new T.Vector3(x,y,z).applyMatrix4(matrix);
+      const color=new T.Vector3(rgb>>16&255,rgb>>8&255,rgb&255).multiplyScalar(Math.min(1,power)/255);
+      lamps.push({position,color,radius:end*matrix.getMaxScaleOnAxis(),
+        baked:true,start:start*matrix.getMaxScaleOnAxis(),
+        spot:cone?{direction:new T.Vector3().fromArray(cone).transformDirection(matrix),inner:cone[3],outer:cone[4]}:undefined});
+    }
     collision?.add(template.hull,matrix);
     if (template.mesh.geometry.groups.length) {
       const mesh=template.mesh.clone();
+      casters.push({geometry:mesh.geometry,index:mesh.geometry.index!,matrix,materials:mesh.material});
       layers.add(mesh,placement.instance+":"+group);
       mesh.matrixAutoUpdate=false;
       mesh.matrix.copy(matrix);
@@ -117,7 +133,7 @@ export function arena(info:WorldData, read: Reader, load: Textures, msaa=false,r
     if (hull) collision.add(hull,transform(item));
   }
   const emitterIDs=new Set(emitters);
-  const props=doodadMeshes(world.doodads,origin,read,load,emitterIDs,undefined,cover,reference?undefined:blockers,room,compute);
+  const props=doodadMeshes(world.doodads,origin,read,load,emitterIDs,undefined,cover,reference?undefined:blockers,room,compute,casters);
   const grass=doodadMeshes(plants,origin,read,load,emitterIDs,{msaa},cover,undefined,room,compute);
   grass.name="Ground clutter";
   const bump=info.aliases?.[oceanBump] || info.blocks.some(block=>block.some(([key])=>key===oceanBump)) ? load(oceanBump,3) : undefined;
@@ -164,6 +180,7 @@ export function arena(info:WorldData, read: Reader, load: Textures, msaa=false,r
     profile?.mark("grass");
     updateLiquid(water,t);
     updateSky(heavens,t,camera);
+    atmosphere.fog(camera,world.environment?.fogs??[]);
     props.traverseVisible(refresh);
     grass.traverseVisible(refresh);
     heavens.updateMatrixWorld();
@@ -181,10 +198,12 @@ export function arena(info:WorldData, read: Reader, load: Textures, msaa=false,r
     // Clip only building fragments. The actual camera must still see
     // projectiles above the ceiling and use the original depth for picking.
     if(ceiling!==undefined)cutDepth.value=cutPoint.set(0,0,ceiling).project(camera).z*.5+.5;
+    const previous=atmosphere.value[3];
+    atmosphere.value[3]=0;
     try{layers.draw(interior,()=>{if(draw)draw(stage);else renderer.render(stage,camera);});}
-    finally{cutDepth.value=0;props.visible=grass.visible=heavens.visible=true;}
+    finally{atmosphere.value[3]=previous;cutDepth.value=0;props.visible=grass.visible=heavens.visible=true;}
   }
-  return {stage,update,blockers,room,props,mist,center,vents,setRoomCover,clip:collision?.clip,cover,overhead};
+  return {stage,casters,lamps,update,blockers,room,props,mist,center,vents,setRoomCover,clip:collision?.clip,cover,overhead};
 }
 
 // Each ADT header rounds its own origin to float32. Reconstruct the
@@ -350,5 +369,5 @@ function building(placement:Placement, group:number, read:Reader, load:Textures,
     geometry.addGroup(batch.start, batch.count, materials.length);
     materials.push(material);
   }
-  return {mesh:new T.Mesh(geometry, materials), hull};
+  return {mesh:new T.Mesh(geometry, materials), hull,points:world.points??[]};
 }

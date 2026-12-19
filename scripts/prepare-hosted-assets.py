@@ -299,7 +299,12 @@ def prepare(storage, build, output, raids, *, chunk_bytes=16*1024*1024, max_byte
         catalogs = snapshot['catalogs']
         add_transform_templates(storage, build, catalogs['creatures'])
         skin_aliases = identical_creature_skins(catalogs['creatures']) if build['product'] == 'wowf' else {}
-        catalogs['lighting'] = lighting_catalog(raw, build)
+        def read_grade(name):
+            try:
+                return storage.read(name)
+            except (assets.AssetError, CompatError):
+                return b''
+        catalogs['lighting'] = lighting_catalog(raw, build, read_grade if forever else None)
         catalogs['talents'] = talent_catalog(raw, build)
         for kind, value in catalogs.items():
             writer.add('catalog:'+kind, json_bytes(value))
@@ -395,6 +400,14 @@ def prepare(storage, build, output, raids, *, chunk_bytes=16*1024*1024, max_byte
         for raid in sorted(raids, key=lambda r:r['map']):
             directory = raid['directory'].lower()
             tactical, _ = convert_raid(world, raid)
+            if forever:
+                header = world.wdt(directory).get('MPHD', b'')
+                for offset, suffix in ((4, 'lgt'), (12, 'fogs')):
+                    if len(header) >= offset + 4:
+                        file_id = field(header, '<I', offset)[0]
+                        if file_id:
+                            writer.add(f"world:world/maps/{directory}/{directory}_{suffix}.wdt",
+                                       storage.read('id:'+str(file_id)))
             for name in sorted({tile['resource'] for tile in tactical['tiles']}):
                 required_raw(name)
             writer.add('map:'+str(raid['map']), json_bytes(tactical))
