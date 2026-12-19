@@ -1,3 +1,4 @@
+import { landingStates } from "./landing-states.ts";
 import {barrowEffects} from "./barrow-effects.ts";
 import { arrowEffect } from "./arrow.ts";
 import { battalion, type Roll } from "./battalion.ts";
@@ -41,6 +42,7 @@ type Options = {
   decision?: (spell:number, stage:string, reason:string, file?:number, at?:number) => void;
 };
 type Rule = {
+  explicitAnimation?:boolean;
   yaw?:number;
   selfImpact?:boolean;
   ground?: "source"|"target"|"point";
@@ -286,6 +288,7 @@ function plan(catalog:Row, spell:number, weapon?:number, selectors:Row[]=[], loc
             ...(joint!==undefined&&{positioned:true}),...(p.offset.some(Boolean)&&{offset:p.offset}), ...(p.rotation.some(Boolean)&&{rotation:p.rotation}),
             ...(scaleRange && {scaleRange})},
           birth:clock?.clip ?? (slot(a.start)?a.start:0),
+          explicitAnimation:[a.start,a.loop,a.end].some(v=>v!=null),
           hold:clock ? undefined : slot(a.loop)?a.loop:e.start==="Aura Start" || zone || targetPrecast?158:undefined,
           decay:clock ? undefined : slot(a.end)?a.end:159});
       }
@@ -680,6 +683,12 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
     for (const [t,emit] of applications) if (!direct.some(at=>Math.abs(at-t)<=100)) emit();
   flights.resolve((spell,reason)=>decision?.(spell,"Missile",reason));
   for (const beam of beams) if (beam.end>beam.start) options.beams?.push(beam);
+  if (pull.map===2981 && row(spells.spells)) {
+    landingStates(pull,output,spells.spells,targets,id=>plan(spells,id),length,(v,rule)=>{
+      rules.set(v,rule);
+      output.push(v);
+    });
+  }
   // One state kit per owner even if the aura is held by multiple sources.
   const last = new Map<string,Visual>();
   const slots = new Map<string,Visual>(), replaced = new WeakSet<Visual>();
@@ -823,28 +832,6 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
         if(!dust)v.animation=0;
         options.trace?.(v,{stage:dust?"Rolling debris":"Rolling summon",kit:v.kit,part:rule.part});
         result.push(v);
-      }
-    }
-  }
-  // A Freezing Arrow leaves a trap, even when nobody steps on it.
-  // WCL records the damage trigger much later, so use the located
-  // missile landing and the client's 60-second trap lifetime.
-  if(pull.map===2981&&pull.units.some(u=>u.entry===250074)){
-    const trap=plan(spells,1288851).stages.get("Aura Start")?.find(r=>r.model?.kit===264774);
-    const duration=plan(spells,1288852).info.durationMs;
-    if(trap?.model&&positive(duration)){
-      const model=trap.model;
-      for(const hit of result.filter(v=>v.kit===264748&&v.spell===1288847&&v.ground?.point)){
-        const start=hit.start,end=Math.min(start+duration,pull.duration);
-        const point={...hit.ground!.point!,at:start,until:end,method:"Freezing Arrow landing",estimated:true};
-        const hold=start+length(model.fileDataID);
-        for(const [a,b,animation] of [[start,Math.min(end,hold),0],[hold,end,158],[end,Math.min(end+length(model.fileDataID,159),pull.duration),159]]){
-          if(b<=a)continue;
-          const v:Visual={...model,id:hit.id,instance:hit.instance,spell:1288851,start:a,end:b,animation,
-            attachment:-1,plantedAt:start,ground:{...hit.ground!,point}};
-          options.trace?.(v,{stage:"Aura Start",kit:model.kit,part:trap.part});
-          result.push(v);
-        }
       }
     }
   }

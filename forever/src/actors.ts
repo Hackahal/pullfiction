@@ -24,6 +24,8 @@ export type DrawnActor = {unit:Unit; display:Display; mesh:Rig["mesh"]; action?:
 export function actors(scene: T.Scene, data: Scene, read: Reader, textures: Textures, motionAt: MotionAt,
                        positionAt?: ReturnType<typeof prepareFrame>["positionAt"], observe?:ObserveEffect, drawn?:(value:DrawnActor)=>void,gpuPose=false) {
   const strict=data.strict && !observe;
+  // Every skin in this cache binds against the same chapter manifest.
+  const resources = new Set(data.resources);
   const skins = new Map<string, Skin>();
   const probeSkins = new Map<string, Skin>();
   const rigs = new Map<string, Rig>();
@@ -70,7 +72,7 @@ export function actors(scene: T.Scene, data: Scene, read: Reader, textures: Text
     // Skin samplers share their current palette. A historical socket probe
     // during a draw must not change any still-to-be-read live sockets.
     const cache = probe ? probeSkins : skins;
-    const skin = cache.get(file) ?? readSkin(read(file),probe ? probeSlots : undefined);
+    const skin = cache.get(file) ?? readSkin(read(file),probe ? probeSlots : undefined,resources);
     cache.set(file, skin);
     return skin;
   }
