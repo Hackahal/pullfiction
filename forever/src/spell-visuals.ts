@@ -1,4 +1,5 @@
 import {barrowEffects} from "./barrow-effects.ts";
+import { arrowEffect } from "./arrow.ts";
 import { battalion, type Roll } from "./battalion.ts";
 import type { readPull } from "./log.ts";
 import { hyjalGround, type Landing } from "./hyjal-ground.ts";
@@ -35,6 +36,7 @@ type Rule = {
   yaw?:number;
   ground?: "source"|"target"|"point";
   event: Row; part?:number; model?: Model; reason?: string; file?: number; record?: number; multiples?: boolean;
+  arrow?:boolean;
   beam?: BeamStyle; motion?:number; index?:number; ranged?:boolean;
   birth?: number; hold?: number; decay?: number; destination?: number; attachMs?: number;
 };
@@ -190,9 +192,11 @@ function plan(catalog:Row, spell:number, weapon?:number, selectors:Row[]=[], loc
     const event = { start:"Missile", target:"Caster", delay:0 };
     if (!array(missile.missiles).length) add(event,{reason:"missing missile set"});
     for (const [part,m] of array(missile.missiles).entries()) {
-      const fx = lookup(catalog.effects,m.effect);
+      const arrow = missile === fallback && Array.isArray(missile.missiles) && missile.missiles.length === 1
+        ? arrowEffect(info,weapon,m,catalog.effects) : undefined;
+      const fx = lookup(catalog.effects,arrow ?? m.effect);
       const file = row(fx) && id(fx.fileDataID) ? fx.fileDataID : undefined;
-      if (!m.effect) add(event,{reason:"ammo display unavailable"});
+      if (!m.effect && !arrow) add(event,{reason:"ammo display unavailable"});
       else if (!positive(info.speed)) add(event,{reason:"instant spell",file});
       else if (!row(fx) || !file || fx.assetFormat!=="m2" || fx.type!==0 || !positive(fx.alpha) || fx.alpha>1 ||
           !positive(fx.scale) || !id(m.id)) add(event,{reason:"unsupported missile",file});
@@ -203,7 +207,7 @@ function plan(catalog:Row, spell:number, weapon?:number, selectors:Row[]=[], loc
       else {
         const ranged=Array.isArray(info.attributes) && (info.attributes[0]&2);
         const count=m.motion===5217 ? 4 : 1;
-        for (let i=0;i<count;i++) add(event,{part,
+        for (let i=0;i<count;i++) add(event,{part,arrow:!!arrow,
           model:{kit:m.id,fileDataID:file,attachment:m.attachment,scale:fx.scale,loop:true,...(fx.alpha!==1 && {alpha:fx.alpha})},
           destination:m.destination, motion:id(m.motion)?m.motion:undefined,
           index:count>1?i:undefined, ranged:m.attachment===-1 ? !!ranged : undefined});
@@ -225,7 +229,8 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
   if (motion!=null && (!row(motion) || motion.product!=="wowf" || motion.buildKey!==spells.source.buildKey))
     throw Error("Motion catalog must match the Forever asset build");
   const targets:Record<string,unknown>=row(motion) && row(motion.targets) ? motion.targets : {};
-  const weapons = rangedVisuals(raw,pull,spells,options.items);
+  const arrows = new Set<number>();
+  const weapons = rangedVisuals(raw,pull,spells,options.items,arrows);
   const actors = new Map<string,Actor>();
   for (const {id,instance} of pull.units) actors.set(id+":"+instance,{id,instance});
   const actor = (key:unknown,n:unknown) => id(key)
@@ -349,6 +354,10 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
           options.trace?.(beam,{stage,kit:Number(event.kit),part:rule.part});
           report(rule.beam.lifeMs ? "chain bolt" : "channel beam");
           continue;
+        }
+        // Eligibility is per actor. Plans are shared by weapons with the same visual.
+        if (rule.arrow && (!source || !arrows.has(source.id))) {
+          report("ammo display unavailable"); continue;
         }
         if (!model) { report(rule.reason!); continue; }
         if (event.target==="Target (Not Caster)" && (!source || source===target)) continue;

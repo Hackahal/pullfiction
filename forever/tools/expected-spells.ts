@@ -1,4 +1,5 @@
 import type { readPull } from "../src/log.ts";
+import { arrowEffect, usesArrows } from "../src/arrow.ts";
 import { readRoster } from "../src/roster.ts";
 
 type Pull=ReturnType<typeof readPull>;
@@ -21,13 +22,17 @@ const self=(e:Evidence)=>!!e.source && e.source===e.target;
 export function expectedSpells(raw:unknown,pull:Pull,spells:any,items:unknown):ExpectedSpell[] {
   if (!row(raw) || !Array.isArray(raw.events)) throw Error("Missing replay events");
   const weapons=new Map<number,number>();
+  const arrows=new Set<string>();
   if (row(items) && row(items.items) && row(items.displays)) {
     if (items.source?.buildKey!==spells.source?.buildKey) throw Error("Mismatched item and spell builds");
     for (const [actor,player] of readRoster(raw,pull,undefined,items.source?.buildKey)) {
       const weapon=player.gear.find(g=>g.slot===17);
       const item=weapon && items.items[weapon.id];
       const visual=item && items.displays[item.display]?.rangedVisual;
-      if (item?.class===2 && [15,25,26].includes(item.inventory) && id(visual)) weapons.set(actor,visual);
+      if (item?.class===2 && [15,25,26].includes(item.inventory) && id(visual)) {
+        weapons.set(actor,visual);
+        if (weapon && usesArrows(items,weapon.id,item,visual)) arrows.add(actor+":1");
+      }
     }
   }
   const identity=(actor:number,instance:number)=>id(actor) ?
@@ -128,8 +133,11 @@ export function expectedSpells(raw:unknown,pull:Pull,spells:any,items:unknown):E
       const shots=list(missile.missiles);
       if (!shots.length) add("Missile",flights,{kind:"event",issue:"missing missile set"});
       for (const [part,m] of shots.entries()) {
+        const ammo=missile===equipped && shots.length===1 ? arrowEffect(info,weapon,m,spells.effects) : undefined;
+        const eligible=(e:Evidence)=>arrows.has(e.source);
+        if (ammo) add("Missile",flights.filter(eligible),{kind:"missile",part,kit:m.id,file:spells.effects[ammo].fileDataID});
         const fx=spells.effects?.[m.effect];
-        add("Missile",flights,{kind:"missile",part,...(id(m.id) && {kit:m.id}),
+        add("Missile",ammo ? flights.filter(e=>!eligible(e)) : flights,{kind:"missile",part,...(id(m.id) && {kit:m.id}),
           ...(id(fx?.fileDataID) ? {file:fx.fileDataID} : {issue:!m.effect ? "ammo display unavailable" :
             fx ? "missing model" : "missing effect"})});
       }
