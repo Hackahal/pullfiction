@@ -255,7 +255,7 @@ function vectorCurve({keys,last}:Curve,width:3|4,age:number,out:Vector3){
 
 type Emitter = ReturnType<typeof definitions>[number];
 function birth(d: Emitter, seed: number, time: number, global: number, born: number,
-               pos:Vector3,v:Vector3,placement:Matrix4|undefined,linear:Matrix3) {
+               pos:Vector3,v:Vector3,placement:Matrix4|undefined,linear:Matrix3,tickTime = born) {
   const roll = (k: number) => 2 * random(seed + k) - 1;
   const length = d.length(time, global),
     width = d.width(time, global);
@@ -303,7 +303,7 @@ function birth(d: Emitter, seed: number, time: number, global: number, born: num
       scroll[j + 4] = d.uv[j] + roll(16 + (j >> 1)) * d.uv[4 + j];
     }
   return {
-    time: born,
+    time: born, tickTime,
     seed,
     // Independent of the age-dependent twinkle stream and draw order.
     cell: d.randomCells ? Math.floor(random(seed ^ 0x27d4eb2d) * d.randomCells) : 0,
@@ -326,6 +326,8 @@ export type ParticleSpace = {
   current: Matrix4;
   inverse: Matrix4;
   at: (time: number) => Matrix4 | undefined;
+  // Only for resolved missile paths. Actor sockets can jump or disappear.
+  flight?: (time: number) => Matrix4;
 };
 function budget(profiles:Map<number,Emitter>){
   const variants = [...profiles.values()];
@@ -373,6 +375,7 @@ function cloud(emitter:ReturnType<typeof budget>,animation:ReturnType<typeof emi
       const tick = block.next++,
         r = rate(tick);
       const total = burst ? (block.active ? 0 : r) : block.fraction + r / 60;
+      const continuous = !burst && block.active && r > 60 && space?.flight;
       block.active = r >= 1;
       block.fraction = total % 1;
       const n = Math.floor(total);
@@ -390,13 +393,23 @@ function cloud(emitter:ReturnType<typeof budget>,animation:ReturnType<typeof emi
       // followed by the effect's own joint. Never substitute today's pose.
       const frame = space?.at(epoch + t);
       if (space && !frame) continue;
-      const clipMs=effectTime(clock,t);
-      const bone = local ? undefined : animation(d.bone,d.sequence,clipMs,epoch+t);
-      const placement = frame && bone ? basis.multiplyMatrices(frame,bone) : frame ?? bone;
-      if (placement) linear.setFromMatrix4(placement);
+      const previous = continuous && space.at(epoch + (tick - 1) * step);
+      const flight = previous && frame && !previous.equals(frame) ? continuous : undefined;
+      // Count back from the accumulator remainder to the whole-particle
+      // crossings. Only a moving, already active missile needs a new path
+      // and joint sample per birth. Bursts and gate openings stay on tick.
+      let born = t, clipMs = 0, placement: Matrix4 | undefined;
       for (let i = 0; i < n; i++) {
-        block.particles.push(birth(d,Math.imul(salt ^ tick, 0x9e3779b9)+41*i,clipMs,epoch+t,t,
-          pos,vel,placement,linear));
+        if (!i || flight) {
+          if (flight) born = t - (total - i - 1) * 1000 / r;
+          const pose = flight ? flight(epoch + born) : frame;
+          clipMs = effectTime(clock,born);
+          const bone = local ? undefined : animation(d.bone,d.sequence,clipMs,epoch+born);
+          placement = pose && bone ? basis.multiplyMatrices(pose,bone) : pose ?? bone;
+          if (placement) linear.setFromMatrix4(placement);
+        }
+        block.particles.push(birth(d,Math.imul(salt ^ tick, 0x9e3779b9)+41*i,clipMs,epoch+born,born,
+          pos,vel,placement,linear,t));
       }
     }
   }
@@ -632,9 +645,9 @@ function streamParticles(d:Emitter,blocks:Map<number,Block>,oldest:number,latest
     const particles=block.particles;
     for (let j=block.first;j<particles.length;j++) {
       const p=particles[j];
-      // Birth order is chronological. A rewind keeps future births in
-      // the block so playback can advance again without rebuilding them.
-      if (p.time>ms || p.time>=duration || count>=limit) break;
+      // A rewind keeps future births. Gate the batch by the tick that
+      // committed it, even when individual particles have earlier ages.
+      if (p.tickTime>ms || p.tickTime>=duration || count>=limit) break;
       if (ms >= p.time + p.life * 1000) {
         if(j===block.first)block.first++;
         continue;

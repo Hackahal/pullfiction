@@ -183,6 +183,7 @@ export function spells(scene:T.Scene, data:Scene, read:Reader, textures:Textures
   // emitters share the same socket lookup, including after a seek.
   const current=new T.Matrix4(), inverse=new T.Matrix4();
   const births=new Map<number,T.Matrix4|null>(), scratch:T.Matrix4[]=[];
+  const flightPose=new T.Matrix4();
   function particleSpace(group:T.Group,part:Visual,path?:Path):ParticleSpace {
     current.copy(group.matrix);
     if (!path) {
@@ -192,7 +193,10 @@ export function spells(scene:T.Scene, data:Scene, read:Reader, textures:Textures
     }
     inverse.copy(current).invert();
     births.clear();
-    return {current,inverse,at(time) {
+    // Fractional crossings are generally unique. Keep the shared cache
+    // for tick poses without retaining a matrix per particle on a seek.
+    const flight=part.missile && path ? (time:number)=>path(time,flightPose).scale(scale.setScalar(part.scale)) : undefined;
+    return {current,inverse,flight,at(time) {
       let matrix=births.get(time);
       if (matrix===undefined) {
         matrix=scratch[births.size] ??= new T.Matrix4();
