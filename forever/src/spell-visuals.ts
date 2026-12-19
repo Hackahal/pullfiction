@@ -155,6 +155,14 @@ function socket(catalog:Row,p:Row,event:Row) {
   if (a.SrcType===0 && a.SrcValType===1 && [19,34].includes(a.SrcVal)) return a.SrcVal;
 }
 
+// A positioner follows the victim without inheriting its size. Clamp the
+// contact to the effect bounds once, then lock both ends to that size.
+function contactRange(scale:number,fields:unknown):ScaleRange {
+  const bounds=effectRange(0,true,scale,row(fields)?fields:undefined);
+  const size=bounds ? Math.max(bounds[0],Math.min(scale,bounds[1])) : scale;
+  return [size,size];
+}
+
 // A caster-only impact has no target kit to mirror. The successful self
 // application is its witness. Reject competing destinations, including
 // non-self SpellEffect selectors when the optional motion table is present.
@@ -294,12 +302,8 @@ function plan(catalog:Row, spell:number, weapon?:number, selectors:Row[]=[], loc
         const targetPrecast=e.start==="Precast Start" && e.end==="Precast End" &&
           (e.target==="Target" || e.target==="Target (Not Caster)") && slot(p.attachment);
         // classic_spells.py has already multiplied the attachment by the effect scale.
-        // Positioner scale is independent of the victim's body. A base
-        // impact still observes the effect's own size bounds.
-        const bounds=planted || joint!==undefined && !contact ? undefined :
+        const scaleRange:ScaleRange|undefined=joint!==undefined ? [p.scale,p.scale] : planted ? undefined :
           effectRange(flags,e.start==="Impact",p.scale,row(fx.authored)?fx.authored:undefined,p.attachment===-1?undefined:fx.scale);
-        const size=contact && bounds ? Math.max(bounds[0],Math.min(p.scale,bounds[1])) : p.scale;
-        const scaleRange:ScaleRange|undefined=joint!==undefined ? [size,size] : bounds;
         // SpellVisualKitModelAttach.StartDelay is seconds from the kit's
         // queue time (Benilla spell_fx). The event delay is already in ms.
         add(e,{part,targetPrecast,ground:planted?ground:undefined,record:id(p.id)?p.id:undefined,multiples:!!(flags & 0x200000),attachMs:1000*p.delay,
@@ -310,7 +314,7 @@ function plan(catalog:Row, spell:number, weapon?:number, selectors:Row[]=[], loc
             ...(fx.alpha!==1 && {alpha:fx.alpha}), ...(clock && {clock}),
             ...(joint===19 && e.target==="Caster" && {clampToFeet:true}),
             ...(joint!==undefined&&{positioned:true}),...(p.offset.some(Boolean)&&{offset:p.offset}), ...(p.rotation.some(Boolean)&&{rotation:p.rotation}),
-            ...(scaleRange && {scaleRange})},
+            ...(contact ? {scaleRange:contactRange(p.scale,fx.authored)} : scaleRange && {scaleRange})},
           birth:clock?.clip ?? (slot(a.start)?a.start:0),
           hold:clock ? undefined : slot(a.loop)?a.loop:e.start==="Aura Start" || zone || targetPrecast?158:undefined,
           decay:clock ? undefined : slot(a.end)?a.end:159});
