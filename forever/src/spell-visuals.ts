@@ -28,6 +28,7 @@ export type Visual = Actor & Model & {
   clampToFeet?:boolean;
   travel?:{from:{x:number;y:number};to:{x:number;y:number};start:number;end:number;arc:boolean};
   roll?:Roll;
+  impactGap?:{hit:number;death:number};
   orb?:{x:number;y:number;shadow:boolean;estimated:true};
   ground?:{source:string;stage:string;part:number;point?:Landing;witness:number};
 };
@@ -399,6 +400,34 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
     (!e.tick || [1289130,1290793,1272606].includes(Number(e.abilityGameID ?? (row(e.ability) ? e.ability.guid : undefined)))) &&
     typeof e.type==="string" && /^(begincast|cast|summon|interrupt|despawn|death|instakill|damage|heal|(apply|refresh|remove)(de)?buff|applydebuffstack|removedebuffstack)$/.test(e.type))
     .sort((a,b)=>a.timestamp-b.timestamp);
+  const batchMs=50;
+  // A pet has no presentation hold after its last sample. Only bridge
+  // a witnessed killing blow to its matching death in the same log batch.
+  // Never extrapolate a stale anchor across a break or another lifetime.
+  const terminal=new Map<Actor,{hit:number;death:number;since:number;damage?:Row;confirmed?:boolean}>();
+  for (const unit of pull.units) {
+    if (unit.type!=="Pet" || unit.deaths?.length!==1) continue;
+    const d=unit.deaths[0], hit=d.anchor?.t;
+    if (hit===undefined || d.returnBy || unit.track.samples.at(-1)?.t!==hit ||
+        hit>=d.start || d.start-hit>batchMs || unit.track.breaks.some(t=>hit<=t && t<d.start)) continue;
+    const victim=actor(unit.id,unit.instance), since=unit.track.breaks.findLast(t=>t<hit) ?? 0;
+    if (victim) terminal.set(victim,{hit,death:d.start,since});
+  }
+  if (terminal.size) for (const e of events) {
+    if (e.type!=="death" && e.type!=="despawn" && e.type!=="summon" &&
+        !(e.type==="damage" && e.resourceActor===2 && e.hitPoints===0)) continue;
+    const victim=actor(e.targetID,e.targetInstance), last=victim&&terminal.get(victim);
+    if (!victim || !last) continue;
+    const ms=e.timestamp-pull.startTime;
+    if (ms>last.death) continue;
+    if (e.type==="despawn" || e.type==="summon" && ms>=last.hit) terminal.delete(victim);
+    else if (e.type==="summon") last.since=Math.max(last.since,ms);
+    else if (e.type==="damage" && ms===last.hit && positive(e.amount) && id(e.sourceID) &&
+        id(e.abilityGameID) && Number.isFinite(e.x) && Number.isFinite(e.y) && (e.x!==0 || e.y!==0))
+      last.damage=e;
+    else if (e.type==="death" && ms===last.death && last.damage && !e.isFeign && !e.feign)
+      last.confirmed=last.damage.sourceID===e.killerID && last.damage.abilityGameID===e.killingAbilityGameID;
+  }
   const bursts=totemBursts(pull,events,spells,targets);
   // A frontal can log a targetless cast and several simultaneous hits.
   // Match by instance and exact batch, including hits ordered before release.
@@ -456,7 +485,7 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
           // A natural expiry and its final triggered damage can be logged
           // in either order in the same batch. Dispelled auras end immediately.
           const previous=active.get(token);
-          if (previous && Math.abs(t-previous.until)>50) active.delete(token);
+          if (previous && Math.abs(t-previous.until)>batchMs) active.delete(token);
         }
         else if (e.type.startsWith("apply") && positive(recipe.info.durationMs))
           active.set(token,{owner:target,since:t,until:t+recipe.info.durationMs,period:r.periodMs,last:0});
@@ -563,6 +592,11 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
           if (length(model.fileDataID,144)) v.animation=144;
           v.end=flight.end;
         } else if (model.loop) held.push(v);
+        if (stage==="Impact" && e.type==="damage" && owner===target && !model.loop && v.plantedAt===undefined && !v.missile) {
+          const last=terminal.get(owner);
+          if (last?.confirmed && t>=last.since && start<=last.hit && v.end>last.hit)
+            v.impactGap={hit:last.hit,death:last.death};
+        }
         rules.set(v,rule);
         output.push(v);
         report("scheduled");
