@@ -1,3 +1,4 @@
+import { embeddedArrowMeshes } from "./embedded-arrow.ts";
 import {lightTextures} from "./light-color.ts";
 import {atmosphere} from "./atmosphere.ts";
 import type { CombatFrame } from "./combat-frame.ts";
@@ -124,6 +125,7 @@ export function spells(scene:T.Scene, data:Scene, read:Reader, textures:Textures
                        skinFor:(key:string)=>Skin, placementAt:Placement, observe?:ObserveEffect) {
   const strict=!!data.strict && !observe;
   const skins = new Set(data.effectMeshes);
+  const embedded = embeddedArrowMeshes(data);
   function failed(v:Visual,t:number,what:string) {
     throw Error("Spell "+v.spell+" · kit "+v.kit+" · model "+v.fileDataID+" · "+what+" at "+t+"ms");
   }
@@ -274,7 +276,9 @@ export function spells(scene:T.Scene, data:Scene, read:Reader, textures:Textures
     // Cache the pool, never its active item. A form change can reparent
     // an attachment, and seeking may change which slot becomes free first.
     if(!entry.slots||entry.owner!==parent.id){
-      const key=parent.id+":"+id+":"+(part.alpha ?? 1)+":"+(part.clock?.kit ?? 0)+(ground?":ground":"")+(planned?":plan":"");
+      // A standalone shot needs a full rig even after reusing the same file.
+      const key=parent.id+":"+id+":"+(part.alpha ?? 1)+":"+(part.clock?.kit ?? 0)+
+        (ground?":ground":"")+(planned?":plan":"")+(embedded.has(part)?":trail":"");
       let group=pool.get(key);
       if(!group)pool.set(key,group=[]);
       entry.slots=group;
@@ -283,7 +287,7 @@ export function spells(scene:T.Scene, data:Scene, read:Reader, textures:Textures
     const slots=entry.slots;
     let item=slots.find(s=>!s.group.visible);
     if (!item) {
-      const rig=skins.has(id) ? skinFor(modelKey(part)).spawn({scale:1,alpha:255*(part.alpha ?? 1)},textures) : undefined;
+      const rig=skins.has(id) && !embedded.has(part) ? skinFor(modelKey(part)).spawn({scale:1,alpha:255*(part.alpha ?? 1)},textures) : undefined;
       const cloud=emitters.get(id)?.spawn(textures,part.alpha,part.clock);
       const ribbon=ribbons.get(id);
       const trail=ribbon && trailFor(ribbon,textures,placementAt,part,observe);
