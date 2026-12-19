@@ -124,6 +124,12 @@ function definitions(bytes: Uint8Array, clock: Clock, slot: number) {
       if (!spline.curves.length) continue;
     }
     const param = (d: number) => channel(p + d).at;
+    const head = byte(p + 44), rows = h(p + 48), columns = h(p + 50);
+    // ChooseRandomTexture fills a missing head track. Test the raw count
+    // before curve() makes an empty track indistinguishable from keyed zero.
+    // Leave combined layers, refraction and RandFlipbookStart alone.
+    const randomCells = (modern & 0x10000) && !(modern & 0x300000) && keys.length === 1 &&
+      head !== 1 && !u(t + 8) && rows * columns > 1 ? rows * columns : 0;
     result.push({
       curveOffset:0,
       positive:false,
@@ -139,10 +145,11 @@ function definitions(bytes: Uint8Array, clock: Clock, slot: number) {
       keys,
       maxLife,
       maxRate,
-      head: byte(p + 44),
+      head,
       origin: vector(p + 8),
-      rows: h(p + 48) || 1,
-      columns: h(p + 50) || 1,
+      rows: rows || 1,
+      columns: columns || 1,
+      randomCells,
       zoom: [f(t + 92), f(t + 96)],
       speed: param(52),
       speedVar: param(80),
@@ -244,6 +251,8 @@ function birth(d: Emitter, seed: number, time: number, global: number, born: num
   return {
     time: born,
     seed,
+    // Independent of the age-dependent twinkle stream and draw order.
+    cell: d.randomCells ? Math.floor(random(seed ^ 0x27d4eb2d) * d.randomCells) : 0,
     scroll,
     x:pos.x,y:pos.y,z:pos.z,
     vx:v.x,vy:v.y,vz:v.z,
@@ -445,6 +454,8 @@ export function readParticles(bytes: Uint8Array) {
       words.push(0,0,0,0,0,0,d.rgb,d.opacity);
       const channels=[d.size,d.color,d.alpha,d.cutoff,d.headCell,d.tailCell];
       for(const [i,c] of channels.entries()){
+        // A zero head offset tells compute to keep the cell supplied at birth.
+        if(i===4 && d.randomCells)continue;
         words[base+i]=words.length-base;
         words.push(c.last,...c.keys);
       }
@@ -629,6 +640,11 @@ function streamParticles(d:Emitter,blocks:Map<number,Block>,oldest:number,latest
           data[at + 5] = tail ? vel.z * factor : 0;
         }
         if (p.scroll) for (let j = 0; j < 4; j++) data[at + 14 + j] = p.scroll[j] + age * p.scroll[j + 4];
+        if (!tail && d.randomCells) data[at + 18] = p.cell;
+        else if (stride !== 25) {
+          const cell = tail ? tailCell : headCell;
+          data[at + 18] = Math.floor(cell.last ? scalar(cell, u) : cell.keys[1]);
+        }
         if(stride===25)continue;
         data[at + 6] = x;
         data[at + 7] = tail ? x : y;
@@ -638,8 +654,6 @@ function streamParticles(d:Emitter,blocks:Map<number,Block>,oldest:number,latest
         data[at+11]=color.y;
         data[at+12]=color.z;
         data[at + 13] = alpha;
-        const cell=tail?tailCell:headCell;
-        data[at + 18] = Math.floor(cell.last?scalar(cell,u):cell.keys[1]);
       }
     }
   }
