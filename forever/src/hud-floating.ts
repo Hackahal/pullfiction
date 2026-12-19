@@ -6,7 +6,7 @@ const defaults=():Layout=>({bottom:16,extra:0,compact:false});
 const key="forever.timeline.layout.v1";
 export function planBounds(width:number,height:number){
   // Leave the vertical tool rail and its resize gap clear on compact screens.
-  const rail=height<=650?105:70;
+  const rail=height<=650?105:width<=970||height<=660?70:width<=1280||height<=740?140:154;
   const inset=Math.min(rail,Math.max(8,width-588));
   const available=width-inset-12;
   const w=Math.min(available,Math.max(820,Math.min(1680,width*.82)));

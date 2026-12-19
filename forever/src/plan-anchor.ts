@@ -1,8 +1,7 @@
 import type {Anchor,Layer,Mark,Point} from "./plan-document.ts";
 import type {Floor} from "./plan-ink.ts";
 import type {PositionAt} from "./plan-review.ts";
-import type {Evidence,Window} from "./plan-timing.ts";
-import {clipContains} from "./plan-selection.ts";
+import {windowAura,windowContains,type Evidence,type Window} from "./plan-timing.ts";
 import {atTime} from "./hud-data.ts";
 import type {Aura} from "./hud-combat.ts";
 import type {Unit} from "./log.ts";
@@ -84,18 +83,13 @@ export function anchorResolver(e:Evidence,at:PositionAt){
     if(anchor.kind!=="affected")return [one(anchor,t)];
     if(!bearerLayer(layer))return [{name:"Aura bearer",reason:"Link a player aura to this layer"}];
     const active=new Map<number,Center>();
-    for(const w of windows)if(w.actor&&clipContains(w,t,e.scene.duration)&&
-      !(w.exclusiveEnd&&!w.clippedEnd&&w.end===t)&&!active.has(w.actor))
-    {
+    for(const w of windows)if(w.actor&&windowContains(w,t,e.scene.duration)){
+      // A prior application's tail can overlap the next live application.
+      const aura=anchor.timer?windowAura(e.stats,layer.rule.trigger,w,t):undefined;
+      if(active.has(w.actor)&&!aura)continue;
       const spell=anchor.dispelFirstWith;
       const priority=spell!==undefined&&e.stats.combat.units[w.actor]?.auras.some(a=>
         a.harmful&&a.spell===spell&&a.start<=t&&t<a.end);
-      // A layer's lead/tail can extend past the aura. Use the actual aura for
-      // its stack count and removal, even when seeking backwards in a loop.
-      const trigger=layer.rule.trigger;
-      const aura=anchor.timer&&(trigger.kind==="debuff"||trigger.kind==="buff")?
-        e.stats.combat.units[w.actor]?.auras.find(a=>a.harmful===(trigger.kind==="debuff")&&
-          a.spell===trigger.spell&&a.start<=t&&t<a.end):undefined;
       const stacks=aura?atTime(aura.changes,t)?.[1]:undefined;
       const expires=anchor.timer==="duration"&&aura?
         auraDeadline(aura,t,e.stats.combat.spells[aura.spell]?.durationMs):

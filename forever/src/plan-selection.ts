@@ -1,5 +1,6 @@
 import type {Layer,Mark} from "./plan-document.ts";
 import {beginMove,freeSlots} from "./plan-formation.ts";
+import {needsPlayerAura} from "./plan-link.ts";
 import type {Floor} from "./plan-ink.ts";
 
 // Use the camera's right vector projected onto the arena. Screen up is
@@ -27,6 +28,7 @@ export function copyMarks(layers:Layer[],sources:Source[],floor:Floor,
   for(const {layer,mark} of sources){
     const target=paste?.layer??layer;
     if(!target.visible||target.locked||!layers.includes(target))return;
+    if(paste&&needsPlayerAura(mark,target.rule))return;
     const count=(counts.get(target)??target.marks.length)+1;
     if(count>2000)return;
     counts.set(target,count);

@@ -24,7 +24,7 @@ export function snapPanel(box:Area,peers:Area[],width:number,height:number){
 export function planPeers(root:HTMLElement,except:HTMLElement){
   if(!root.classList.contains("planning"))return;
   const peers:Area[]=[];
-  for(const el of root.querySelectorAll<HTMLElement>(".studioRail,.studioLibrary,.planTools,.drawingTool,.transport,.mapTools,.timingEditor,.objectTool,.planNotes,.formationTool,.assignmentTool,.stepTool")){
+  for(const el of root.querySelectorAll<HTMLElement>(".studioRail,.studioLibrary,.planTools,.drawingTool,.layerPanel,.transport,.mapTools,.timingEditor,.objectTool,.planNotes,.formationTool,.assignmentTool,.stepTool")){
     if(el===except||el.hidden)continue;
     const {x,y,width:w,height:h}=el.getBoundingClientRect();
     if(w&&h)peers.push({x,y,w,h});
@@ -141,7 +141,7 @@ export function workspace(root:HTMLElement,signal:AbortSignal){
       const r=el.getBoundingClientRect();
       occupied.push({x:r.left,y:r.top,w:r.width,h:r.height,weight});
     }
-    for(const el of root.querySelectorAll<HTMLElement>(".bar,.group,.map:not(.big),.meter,.transport,.notebook,.unitCard,.planTools")){
+    for(const el of root.querySelectorAll<HTMLElement>(".bar,.group,.map:not(.big),.meter,.transport,.notebook,.unitCard,.planTools,.layerPanel")){
       reserve(el,el.classList.contains("transport") ? 6 : el.classList.contains("unitCard") ? .65 : 1);
     }
     for(const el of open)if(layout[items.get(el)!])reserve(el,4);
@@ -377,9 +377,10 @@ export function workspace(root:HTMLElement,signal:AbortSignal){
   });
   const stats=document.getElementById("stats")!;
   bind(stats,"timings",stats,false);
+  const layers=find(".layerPanel");
+  if(layers)bind(layers,"layers",layers.querySelector<HTMLElement>(".head")!);
   const timeline=find(".transport");
-  if(root.classList.contains("detached"))bind(timeline,"steps",timeline.querySelector<HTMLElement>(".head")!);
-  timeline.addEventListener("pointerdown",()=>raise(timeline),{signal,capture:true});
+  timeline?.addEventListener("pointerdown",()=>raise(timeline),{signal,capture:true});
   window.addEventListener("resize",locate,{signal});
   signal.addEventListener("abort",()=>{observer.disconnect();stats.classList.remove("undocked","raised","moveHead");},{once:true});
   return {alignMenu,reset(){
