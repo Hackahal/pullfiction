@@ -15,7 +15,7 @@ import { attachmentClock, simpleOneShotClock, type EffectClock } from "./effect-
 type Row = Record<string, unknown>;
 type Actor = { id: number; instance: number };
 type Vec = [number,number,number];
-type Model = { offset?:Vec; rotation?:Vec; kit: number; fileDataID: number; attachment: number; scale: number; scaleRange?: ScaleRange; loop: boolean; alpha?:number; clock?:EffectClock };
+type Model = { positioned?:boolean; offset?:Vec; rotation?:Vec; kit: number; fileDataID: number; attachment: number; scale: number; scaleRange?: ScaleRange; loop: boolean; alpha?:number; clock?:EffectClock };
 type Flight = Actor & { attachment:number; speed:number; estimated?:FlightTime["estimated"];
   motion?:number; index?:number; ranged?:boolean; point?:never } |
   { point:Landing; attachment:number; speed:number; motion?:number; ranged?:boolean;
@@ -26,7 +26,6 @@ export type Visual = Actor & Model & {
   travel?:{from:{x:number;y:number};to:{x:number;y:number};start:number;end:number;arc:boolean};
   roll?:Roll;
   orb?:{x:number;y:number;shadow:boolean;estimated:true};
-  positioned?:boolean;
   ground?:{source:string;stage:string;part:number;point?:Landing;witness:number};
 };
 export type Trace = {stage:string; kit?:number; part?:number; sharedAuraEnd?:number};
@@ -66,6 +65,35 @@ const array = (v:unknown):Row[] => Array.isArray(v) ? v.filter(row) : [];
 // formulas verified for this client. No script execution from the catalog.
 const motions=new Set([13,38,4659,4708,4900,5063,5069,5084,5217,5218]);
 const motionBuild="c92e92629e8cc3b3e5c28db0b6429cc4";
+
+// In the matched recordings the 11/16 pair follows the moving victim
+// with world axes and the authored root offset. Treating source 34 as
+// a chest attachment puts the convergence above the head. Only accept
+// the complete static signature observed for direct enemy damage.
+function impactRoot(catalog:Row,p:Row,event:Row,selectors:Row[]) {
+  if (event.start!=="Impact" || event.end!=="One-Shot" || event.target!=="Target" ||
+      p.flags!==4 || p.scale!==1 || p.attachment!==-1 || !id(p.positioner) ||
+      !row(catalog.source) || catalog.source.buildKey!==motionBuild ||
+      !selectors.some(s=>s.effect===2 && s.a===6 && s.b===0) ||
+      !vector(p.rotation) || p.rotation.some(Boolean) || !vector(p.offset) ||
+      p.offset[0]!==0 || p.offset[1]!==0 || p.offset[2]!==1) return;
+  const tables=(catalog.referenceDefinitions as Record<string,any>)?.tables;
+  const root=tables?.Positioner?.rows?.[p.positioner];
+  const state=tables?.PositionerState?.rows?.[root?.FirstStateID];
+  if (root?.Flags!==0 || root.StartLife!==0 || root.StartLifePercent!==0 ||
+      state?.Flags!==0 || state.NextStateID!==0 || state.TransformMatrixID!==0 ||
+      state.EndLife!==100 || state.EndLifePercent!==0) return;
+  const entries=tables.PositionerStateEntry?.rows;
+  function track(key:number,type:number,style:number,source:boolean) {
+    const v=entries?.[key];
+    return v?.EntryType===type && v.Style===style &&
+      v.SrcType===(source?0:-1) && v.SrcValType===(source?1:0) && v.SrcVal===(source?34:0) &&
+      v.DstType===-1 && v.DstValType===0 && v.DstVal===0 &&
+      v.CurveID===0 && v.ParamA===0 && v.ParamB===0;
+  }
+  if (track(state.PosEntryID,0,11,true) && track(state.RotEntryID,1,16,true) &&
+      track(state.ScaleEntryID,2,1,false)) return -1;
+}
 
 // Only static, single-state, source-socket positioners. Rot/scale entries
 // must have the same default styles as the inspected client records.
@@ -174,7 +202,7 @@ function plan(catalog:Row, spell:number, weapon?:number, selectors:Row[]=[], loc
       const spread=e.target!=="Area" && slot(p.attachment) && row(p.authored) && "ScaleVariation" in p.authored &&
         positive(p.scale) && row(fx) && positive(fx.scale) ? scaleSpread(p.authored.ScaleVariation,p.scale,fx.scale) : undefined;
       const star=local && spell===1271357 && e.kit===265153 && p.positioner===113;
-      const joint=socket(catalog,p,e);
+      const joint=socket(catalog,p,e) ?? (flags===0x100000 ? impactRoot(catalog,p,e,selectors) : undefined);
       const starfall=local && spell===1294725 && e.kit===265071 && row(p.authored) && p.authored.YawVariation===1078530011;
       const growth=patch && e.kit===245423 && p.flags===8;
       const zone=e.start==="Area Trigger Start" && e.end==="Area Trigger End" &&
@@ -434,6 +462,7 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
         if (event.target==="Target (Not Caster)" && (!source || source===recipient)) continue;
         // The caster row of an aura applies only to a witnessed self aura.
         if (stage.startsWith("Aura") && event.target==="Caster" && source!==target) continue;
+        if (model.positioned && model.attachment===-1 && (e.type!=="damage" || !source || !target || source===target)) continue;
         const owner=rule.ground==="source" || rule.ground==="point" ? source : rule.ground==="target" ? area?.primary :
           event.target==="Caster" || stage==="Channel Start" ? source : hit??recipient;
         if (!owner) { report("missing actor"); continue; }
@@ -464,7 +493,7 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
           v.rotation=[(model.rotation?.[0]??0)+rule.yaw*hash/2147483648,model.rotation?.[1]??0,model.rotation?.[2]??0];
         }
         if (rule.ground && source) v.ground={source:source.id+":"+source.instance,stage,part:rule.part!,witness:t,point:area?.point};
-        if (model.attachment===-1 && rule.destination===undefined) v.plantedAt=rule.ground ? area?.point?.at ?? t : start;
+        if (model.attachment===-1 && !model.positioned && rule.destination===undefined) v.plantedAt=rule.ground ? area?.point?.at ?? t : start;
         if (rule.birth) v.animation=rule.birth;
         if (rule.destination!==undefined) {
           if (!target || !flight || start>=flight.end || target===source || !positive(info.speed)) {
