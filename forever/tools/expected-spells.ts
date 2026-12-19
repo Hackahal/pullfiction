@@ -3,7 +3,7 @@ import { readRoster } from "../src/roster.ts";
 
 type Pull=ReturnType<typeof readPull>;
 type Row=Record<string,any>;
-type Evidence={at:number; source:string; target:string; action:string};
+type Evidence={at:number; source:string; target:string; action:string; raw:Row};
 export type ExpectedSpell={
   spell:number; stage:string; kind:"model"|"missile"|"procedure"|"event";
   kit?:number; file?:number; part?:number; expected:number; at:number; issue?:string;
@@ -18,8 +18,10 @@ const self=(e:Evidence)=>!!e.source && e.source===e.target;
 // Inventory the raw log and client tables independently of the scheduler,
 // asset filters and drawing code. Counts are witnessed triggers, before kit
 // replacement, flight timing, spatial coverage and clip splitting.
-export function expectedSpells(raw:unknown,pull:Pull,spells:any,items:unknown):ExpectedSpell[] {
+export function expectedSpells(raw:unknown,pull:Pull,spells:any,items:unknown,motion?:unknown):ExpectedSpell[] {
   if (!row(raw) || !Array.isArray(raw.events)) throw Error("Missing replay events");
+  const targets=row(motion) && motion.product==="wowf" && motion.buildKey===spells.source?.buildKey ?
+    motion.targets : undefined;
   const weapons=new Map<number,number>();
   if (row(items) && row(items.items) && row(items.displays)) {
     if (items.source?.buildKey!==spells.source?.buildKey) throw Error("Mismatched item and spell builds");
@@ -63,7 +65,7 @@ export function expectedSpells(raw:unknown,pull:Pull,spells:any,items:unknown):E
     const key=spell+":"+(weapon ?? 0);
     let group=observed.get(key);
     if (!group) observed.set(key,group={spell,weapon,events:[]});
-    group.events.push({action,source,target,at});
+    group.events.push({action,source,target,at,raw:e});
   }
 
   const rows=new Map<string,ExpectedSpell>();
@@ -157,6 +159,12 @@ export function expectedSpells(raw:unknown,pull:Pull,spells:any,items:unknown):E
       if (event.target==="Caster" && (stage.startsWith("Aura") || stage==="Impact")) {
         if (stage==="Impact" && kits.some(e=>e.start===stage && e.target==="Target")) continue;
         if (kits.some(e=>e.start===stage && e.target==="Target" && e.kit===kit)) continue;
+        // A self buff can be the only success row for a direct, caster-only
+        // impact. An initial refresh also becomes "on" but isn't a new hit.
+        if (stage==="Impact" && !missile && !equipped && !info.channel && info.speed===0 &&
+            list(targets?.[spell]).every(s=>s?.a===1 && s.b===0) &&
+            kits.every(e=>e.start!=="Impact" || e.target==="Caster" && e.end==="One-Shot"))
+          eligible=events.filter(e=>e.raw.type==="applybuff");
         eligible=eligible.filter(self);
       }
       if (!eligible.length) continue;

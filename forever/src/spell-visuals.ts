@@ -34,6 +34,7 @@ type Options = {
 };
 type Rule = {
   yaw?:number;
+  selfImpact?:boolean;
   ground?: "source"|"target"|"point";
   event: Row; part?:number; model?: Model; reason?: string; file?: number; record?: number; multiples?: boolean;
   beam?: BeamStyle; motion?:number; index?:number; ranged?:boolean;
@@ -80,6 +81,15 @@ function socket(catalog:Row,p:Row,event:Row) {
   if (a.SrcType===0 && a.SrcValType===1 && [19,34].includes(a.SrcVal)) return a.SrcVal;
 }
 
+// A caster-only impact has no target kit to mirror. The successful self
+// application is its witness. Reject competing destinations, including
+// non-self SpellEffect selectors when the optional motion table is present.
+function selfBuffImpact(info:Row, visual:Row, events:Row[], selectors:Row[]) {
+  const impacts=events.filter(e=>e.start==="Impact");
+  return impacts.length>0 && impacts.every(e=>e.target==="Caster" && e.end==="One-Shot") &&
+    !visual.hasMissile && !info.channel && info.speed===0 && selectors.every(s=>s.a===1 && s.b===0);
+}
+
 // Select only the default unconditional visual. As in Benilla resolve_stages,
 // the ranged display can fill absent stages but never overwrite an authored one.
 function plan(catalog:Row, spell:number, weapon?:number, selectors:Row[]=[], local=false, related?:Row[]): Plan {
@@ -102,9 +112,10 @@ function plan(catalog:Row, spell:number, weapon?:number, selectors:Row[]=[], loc
     const present = new Set(events.map(stage));
     events.push(...array(fallback.events).filter(e=>!present.has(stage(e))));
   }
+  const selfImpact=row(own) && !row(fallback) && selfBuffImpact(info,own,events,selectors);
   function add(event:Row, rule:Omit<Rule,"event">) {
     const key = String(event.start), group = stages.get(key) ?? [];
-    group.push({event, ...rule});
+    group.push({event, ...rule, selfImpact:selfImpact && event.start==="Impact"});
     stages.set(key,group);
   }
   // SpellEffect.ImplicitTarget (SharedDefines.h). 62 explicitly projects
@@ -150,7 +161,7 @@ function plan(catalog:Row, spell:number, weapon?:number, selectors:Row[]=[], loc
         slot(timing.EndMinOffsetMs)&&timing.EndMinOffsetMs===timing.EndMaxOffsetMs&&
         Object.keys(timing).every(k=>k==="EndMinOffsetMs"||k==="EndMaxOffsetMs");
       if ((e.target==="Area" && !planted) || e.target==="Missile Destination") fail("no world destination");
-      else if (e.start==="Impact" && e.target==="Caster") fail("caster impact mirror");
+      else if (e.start==="Impact" && e.target==="Caster" && !selfImpact) fail("caster impact mirror");
       else if (e.start==="Channel Start" && e.target!=="Caster" &&
         events.some(a=>a.start===e.start && a.target==="Caster")) fail("channel uses caster kit");
       else if (!planted && !["Caster","Target","Target (Not Caster)"].includes(String(e.target))) fail("unknown target");
@@ -338,6 +349,7 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
     }
     if (recipe.reason) { decision?.(spell,e.type,recipe.reason,undefined,t); continue; }
     const {info,stages}=recipe;
+    const selfApplication=e.type==="applybuff" && !!source && source===target;
     const pair = [spell,source?.id,source?.instance,target?.id,target?.instance].join(":");
     const primary=begin && !target && positive(info.castMs) && stages.get("Precast Start")?.some(r=>r.targetPrecast)
       ? precastTarget(events,index,info.castMs,actor,pull) : undefined;
@@ -346,6 +358,9 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
       const held:(Visual|Beam)[]=[];
       for (const rule of stages.get(stage) ?? []) {
         const {event,model}=rule;
+        // A buff and a direct hit may coexist. Each witnesses only its
+        // own impact, even when both were logged on the same actor.
+        if (!area && stage==="Impact" && !!rule.selfImpact!==selfApplication) continue;
         if ((event.target==="Area")!==!!area) continue;
         // Target rows are emitted once for each logged victim below.
         if(!hit&&!target&&stage==="Cast"&&frontal.has(spell)&&
@@ -496,6 +511,7 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
       } else {
         for (const v of prev ?? []) v.end=Math.min(v.end,t);
         const list=play("Aura Start");
+        if (selfApplication) play("Impact");
         if (list.length) auras.set(auraKey,list);
       }
     }
