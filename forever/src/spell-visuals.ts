@@ -1,6 +1,7 @@
 import {barrowEffects} from "./barrow-effects.ts";
 import { battalion, type Roll } from "./battalion.ts";
 import type { readPull } from "./log.ts";
+import { barrowReleases } from "./barrow-flights.ts";
 import { hyjalGround, type Landing } from "./hyjal-ground.ts";
 import { rangedVisuals } from "./cues.ts";
 import { effectRange, type ScaleRange } from "./effect-scale.ts";
@@ -279,6 +280,7 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
     group.add(to);
     hits.set(key,group);
   }
+  const releases=barrowReleases(pull,events,spells,targets);
   const {rolls,attacks,impacts}=battalion(pull,events);
   // The damage row has no visual. Its launch belongs to the spell that
   // triggers it at the destination (SpellEffect 32).
@@ -304,8 +306,9 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
     const release=e.type==="cast", begin=e.type==="begincast";
     if (begin) { end(casts,source,t); end(channels,source,t); }
     if (release) end(casts,source,t,spell,true);
-    const weapon=source && weapons.get(source.id), key=spell+":"+(weapon ?? 0);
-    const recipe=plans.get(key) ?? plan(spells,spell,weapon,array(targets[spell]),hyjal.handles(spell),
+    const intercept=releases?.get(e);
+    const weapon=source && weapons.get(source.id), key=spell+":"+(weapon ?? 0)+(intercept?":intercept":"");
+    const recipe=plans.get(key) ?? plan(spells,spell,weapon,array(targets[spell]),!!intercept||hyjal.handles(spell),
       spell===1258753 ? array(targets[1258772]) : undefined);
     plans.set(key,recipe);
     const triggerKey=(child:number)=>[source?.id,source?.instance,child].join(":");
@@ -414,6 +417,7 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
         play(stage,point?.until ?? until,undefined,{primary,point});
       }
     }
+    if(intercept)play("Cast",until,undefined,{point:intercept});
     for (const point of hyjal.landings.get(e) ?? []) groundAt(undefined,point);
     if (e.type==="ground" || e.type.endsWith("stack")) continue;
     if (begin) {
