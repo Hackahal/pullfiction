@@ -5,7 +5,7 @@ type Actor = { id:number; instance:number };
 export type FlightTime = { start:number; end:number; from?:Actor; estimated?:"launch"|"arrival" };
 type Event = {
   spell:number; source:Actor; target?:Actor; speed:number; t:number;
-  kind:"cast"|"result"|"aura"; emit:(flight:FlightTime)=>void;
+  kind:"cast"|"result"|"aura"; aimed?:boolean; emit:(flight:FlightTime)=>void;
 };
 type Launch = Event & { used:Set<Actor>; hops?:ChainHops };
 
@@ -58,6 +58,45 @@ export function projectiles(pull:ReturnType<typeof readPull>, targets:Record<str
     events.push(event);
     groups.set(k,events);
   }
+  // DEST_TARGET_ENEMY followed by UNIT_DEST_AREA_ENEMY has one primary.
+  // Only a named release and its own damage result can time the flight.
+  // A later cast closes the window, even if it names a different unit.
+  function resolveAimed(events:Event[],missing:(spell:number,reason:string)=>void) {
+    const pending=new Map<Actor,Event>();
+    for (let i=0;i<events.length;i++) {
+      const cast=events[i], {source,target,t,spell}=cast;
+      if (cast.kind!=="cast") continue;
+      let hit:Event|undefined, ambiguous=false;
+      for (let j=i+1;j<events.length;j++) {
+        const e=events[j];
+        if (e.kind==="cast" || e.t-t>horizon) break;
+        if (e.kind!=="result" || e.target!==target) continue;
+        if (hit && hit.t!==e.t) ambiguous=true;
+        hit=e;
+      }
+      if (!target || !hit || ambiguous || hit.t<=t) {
+        missing(spell,"no unique primary result");
+        if (target) pending.set(target,cast);
+        continue;
+      }
+      const end=hit.t;
+      // Reuse the direct-shot batching allowance. Horizontal distance
+      // understates flight from an airborne caster. Never invent a clock.
+      const plausible=(release:Event)=>{
+        const dt=end-release.t, ms=travel(release,target,release.t,end);
+        return ms!==undefined && dt<=horizon && dt<=ms+Math.max(1500,ms) && dt>=ms-Math.max(750,ms*.75);
+      };
+      const prior=pending.get(target);
+      pending.delete(target);
+      if (!plausible(cast) || prior && plausible(prior) ||
+          units.get(key(source))?.deaths?.some(d=>d.start<=t && t<d.end) ||
+          units.get(key(target))?.deaths?.some(d=>d.start<end && t<d.end)) {
+        missing(spell,"unconfirmed primary destination");
+        continue;
+      }
+      hit.emit({start:t,end});
+    }
+  }
   function resolve(missing:(spell:number,reason:string)=>void) {
     for (const events of groups.values()) {
       // SpellEffect implicit targets are distinct from the victims of
@@ -68,7 +107,8 @@ export function projectiles(pull:ReturnType<typeof readPull>, targets:Record<str
       const area=primary?.a===22 && (primary.b===7 || primary.b===15);
       const chain=Number.isSafeInteger(primary?.chain) && primary.chain>1 ? primary.chain : 1;
       if (primary?.a===16 || primary?.b===16 || primary?.a===86) {
-        missing(spell,"no world destination");
+        if (events.some(e=>e.aimed)) resolveAimed(events,missing);
+        else missing(spell,"no world destination");
         continue;
       }
       const launches:Launch[]=[], direct=new Map<Actor,number[]>();
