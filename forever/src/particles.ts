@@ -180,8 +180,9 @@ function definitions(bytes: Uint8Array, clock: Clock, slot: number) {
     const head = byte(p + 44), rows = h(p + 48), columns = h(p + 50);
     // ChooseRandomTexture fills a missing head track. Test the raw count
     // before curve() makes an empty track indistinguishable from keyed zero.
-    // Leave combined layers, refraction and RandFlipbookStart alone.
-    const randomCells = (modern & 0x10000) && !(modern & 0x300000) && keys.length === 1 &&
+    // Ordinary combined sprites scroll their other layers in quad UVs,
+    // independent of the primary cell. Keep TXAC on its existing path.
+    const randomCells = (modern & 0x10000) && !(modern & 0x300000) && !txac &&
       head !== 1 && !u(t + 8) && rows * columns > 1 ? rows * columns : 0;
     result.push({
       curveOffset:0,
