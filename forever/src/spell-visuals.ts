@@ -16,6 +16,7 @@ type Flight = Actor & { attachment:number; speed:number; estimated?:FlightTime["
   motion?:number; index?:number; ranged?:boolean };
 export type Visual = Actor & Model & {
   start: number; end: number; spell: number; animation?: number; missile?: Flight; plantedAt?:number;
+  clampToFeet?:boolean;
   travel?:{from:{x:number;y:number};to:{x:number;y:number};start:number;end:number;arc:boolean};
   roll?:Roll;
   orb?:{x:number;y:number;shadow:boolean;estimated:true};
@@ -60,8 +61,13 @@ const motionBuild="c92e92629e8cc3b3e5c28db0b6429cc4";
 function socket(catalog:Row,p:Row,event:Row) {
   if (p.attachment!==-1 || !row(catalog.source) || catalog.source.buildKey!==motionBuild) return;
   const windup=event.start==="Precast Start"&&event.target==="Caster"&&p.positioner===3841;
-  if (!windup && (event.start!=="Aura Start" || event.target!=="Target" ||
-      ![113,4253].includes(Number(p.positioner)))) return;
+  const aura=event.start==="Aura Start" && event.target==="Target" && [113,4253].includes(Number(p.positioner));
+  // On caster kits the positioner's source is unambiguous, even when
+  // the cast has no unit target. Keep area and impact placement separate.
+  const casterBase=p.positioner===113 && event.target==="Caster" &&
+    (event.start==="Precast Start" && event.end==="Precast End" ||
+     event.start==="Cast" && event.end==="One-Shot");
+  if (!windup && !aura && !casterBase) return;
   const tables=(catalog.referenceDefinitions as Record<string,any>)?.tables;
   const root=tables?.Positioner?.rows?.[Number(p.positioner)];
   const state=tables?.PositionerState?.rows?.[root?.FirstStateID];
@@ -75,6 +81,7 @@ function socket(catalog:Row,p:Row,event:Row) {
       !a.CurveID&&!a.ParamA&&!a.ParamB)return a.SrcVal;
   if ([a,b,c].some((v,i)=>!v || v.CurveID || v.ParamA || v.ParamB || v.EntryType!==i ||
       v.Style!==[0,4,1][i] || v.DstType!==-1)) return;
+  if (casterBase && (a.SrcVal!==19 || b.SrcType!==-1 || c.SrcType!==-1)) return;
   if (a.SrcType===0 && a.SrcValType===1 && [19,34].includes(a.SrcVal)) return a.SrcVal;
 }
 
@@ -177,6 +184,7 @@ function plan(catalog:Row, spell:number, weapon?:number, selectors:Row[]=[], loc
           yaw:starfall?Math.PI:undefined,
           model:{kit:e.kit,fileDataID:file,attachment:planted?-1:joint??p.attachment,scale:p.scale,loop:e.end!=="One-Shot" && !growth,
             ...(fx.alpha!==1 && {alpha:fx.alpha}), ...(clock && {clock}),
+            ...(joint===19 && e.target==="Caster" && {clampToFeet:true}),
             ...(joint!==undefined&&{positioned:true}),...(p.offset.some(Boolean)&&{offset:p.offset}), ...(p.rotation.some(Boolean)&&{rotation:p.rotation}),
             ...(scaleRange && {scaleRange})},
           birth:clock?.clip ?? (slot(a.start)?a.start:0),
