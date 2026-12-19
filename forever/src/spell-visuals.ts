@@ -166,17 +166,23 @@ function plan(catalog:Row, spell:number, weapon?:number, selectors:Row[]=[], loc
       const planted=e.target==="Area" && !!ground && (aimed ? e.start==="Travel End" && instant :
         (zone || instant) && (local || !positive(info.speed)));
       const timing=row(e.authored)?e.authored:undefined;
-      const fixedEnd=timing&&e.start==="Precast Start"&&e.end==="Precast End"&&
-        slot(timing.EndMinOffsetMs)&&timing.EndMinOffsetMs===timing.EndMaxOffsetMs&&
+      const endMs=timing?.EndMinOffsetMs;
+      const fixedEnd=timing && slot(endMs) && endMs===timing.EndMaxOffsetMs &&
         Object.keys(timing).every(k=>k==="EndMinOffsetMs"||k==="EndMaxOffsetMs");
+      const precastEnd=e.start==="Precast Start" && e.end==="Precast End";
+      // Both edges refer to the same logged release. Only a fixed, positive
+      // caster window has a known end independent of the spell's aura.
+      const castEnd=e.start==="Cast" && e.end==="Cast" && e.target==="Caster" &&
+        fixedEnd && slot(e.delay) && endMs>e.delay;
       if ((e.target==="Area" && !planted) || e.target==="Missile Destination") fail("no world destination");
       else if (e.start==="Impact" && e.target==="Caster" && !selfImpact) fail("caster impact mirror");
       else if (e.start==="Channel Start" && e.target!=="Caster" &&
         events.some(a=>a.start===e.start && a.target==="Caster")) fail("channel uses caster kit");
       else if (!planted && !["Caster","Target","Target (Not Caster)"].includes(String(e.target))) fail("unknown target");
-      else if (!slot(e.delay) || e.delay!==e.maxDelay || timing && Object.keys(timing).length && !fixedEnd ||
+      else if (!slot(e.delay) || e.delay!==e.maxDelay ||
+          timing && Object.keys(timing).length && !castEnd && !(precastEnd && fixedEnd) ||
           !(planted || e.end==="One-Shot" || e.end==="Aura End" && e.start==="Aura Start" ||
-            e.end==="Precast End" && e.start==="Precast Start" ||
+            precastEnd || castEnd ||
             e.end==="Channel End" && e.start==="Channel Start")) fail("unsupported timing");
       else if (!(slot(p.attachment) || p.attachment===-1) || p.positioner!==0 && !star && joint===undefined || !vector(p.offset) || !vector(p.rotation)) fail("placement");
       else if (typeof p.delay!=="number" || p.delay<0 || !Number.isFinite(p.delay) ||
@@ -414,10 +420,15 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
         }
         const lifetime=!model.loop && model.clock && model.clock.speed>0 ? (span-model.clock.startMs)/model.clock.speed : span;
         const v:Visual={...owner,...model,spell:splash?ability:spell,start,end:model.loop?Math.min(stop,pull.duration):Math.min(start+lifetime,pull.duration)};
-        if(stage==="Precast Start"&&model.loop&&row(event.authored)&&slot(event.authored.EndMinOffsetMs)){
+        if(model.loop && row(event.authored) && slot(event.authored.EndMinOffsetMs)){
           const offset=event.authored.EndMinOffsetMs;
-          endOffsets.set(v,offset);
-          v.end=Math.min(stop+offset,pull.duration);
+          if (stage==="Cast") {
+            v.end=Math.min(t+offset,pull.duration);
+            if (start>=v.end) { report("outside cast window"); continue; }
+          } else if (stage==="Precast Start") {
+            endOffsets.set(v,offset);
+            v.end=Math.min(stop+offset,pull.duration);
+          }
         }
         if (rule.yaw && area?.point) {
           const hash=Math.imul(Math.round(area.point.x*100),73856093)^Math.imul(Math.round(area.point.y*100),19349663)^Math.imul(t,83492791);
