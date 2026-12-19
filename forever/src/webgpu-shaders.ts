@@ -132,6 +132,7 @@ export function program(m:T.ShaderMaterial){
         rgb*=saturate(u.ambient.xyz+u.diffuse.xyz*((4./17.)*(.375+mu*(2.+1.875*mu))));
       }`:""}
       rgb+=shine;alpha*=u.a.w;
+      ${d.OP===21&&d.BLEND===7?"rgb*=u.b.z*u.b.y;":""}
       ${fade(d)}`;
   }else if(d.MATERIAL!==undefined){
     inputs+=" normal3 uv2"+(d.BAKED?" bake4":"")+(d.LOCAL_LIGHTS?" roomLight3":"")+(d.LAYERED?" layerUV2 mask4":"");
