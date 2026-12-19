@@ -1,5 +1,6 @@
 import {barrowEffects} from "./barrow-effects.ts";
 import { arrowEffect } from "./arrow.ts";
+import { summonReturns } from "./summon-returns.ts";
 import { battalion, type Roll } from "./battalion.ts";
 import { precastTarget } from "./precast-target.ts";
 import type { readPull } from "./log.ts";
@@ -420,11 +421,13 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
   // The damage row has no visual. Its launch belongs to the spell that
   // triggers it at the destination (SpellEffect 32).
   const chaotic=array(targets[1291026]).some(r=>r.effect===32&&r.trigger===1294592);
+  const returns=summonReturns(pull,events,spells,targets);
   const hyjal=hyjalGround(pull,events,spells,targets,options.height);
   for (const [index,e] of [...events,...hyjal.triggered].entries()) {
     if (e.type==="summon" || e.type==="despawn" || e.tick || e.type.endsWith("stack") && !hyjal.landings.has(e)) continue;
     const t=e.timestamp-pull.startTime;
-    const source=actor(e.sourceID,e.sourceInstance), target=actor(e.targetID,e.targetInstance);
+    const returned=returns.get(e), source=actor(e.sourceID,e.sourceInstance);
+    const target=returned ? actor(returned.id,returned.instance) : actor(e.targetID,e.targetInstance);
     if (e.type==="interrupt" || e.type==="death" || e.type==="instakill") {
       if (e.isFeign) continue;
       const extra=e.type==="interrupt" ? e.extraAbilityGameID ?? (row(e.extraAbility)?e.extraAbility.guid:undefined) : undefined;
@@ -472,7 +475,7 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
     const until = positive(info.durationMs) ? Math.min(t+info.durationMs,pull.duration) : pull.duration;
     function play(stage:string, stop=until, flight?:FlightTime, area?:{primary?:Actor;point?:Landing},hit?:Actor) {
       const held:(Visual|Beam)[]=[];
-      let at=t;
+      let at=stage==="Impact" && returned ? returned.end : t;
       if (stage==="Teleport") {
         const track=source && pull.players.get(source.id);
         const arrival=track && teleportArrival(track,t);
@@ -603,7 +606,10 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
       if (stages.has("Missile")) {
         if (!source || source===target) decision?.(spell,"Missile","no unit destination",undefined,t);
         else if (!positive(info.speed)) decision?.(spell,"Missile","instant spell",undefined,t);
-        else flights.add({kind:"cast",spell,source,target,speed:info.speed,t,aimed,
+        else if (returned) {
+          play("Missile",returned.end,{start:t,end:returned.end});
+          play("Impact");
+        } else flights.add({kind:"cast",spell,source,target,speed:info.speed,t,aimed,
           emit:flight=>play("Missile",flight.end,flight)});
       }
     } else {
