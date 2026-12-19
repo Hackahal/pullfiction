@@ -95,12 +95,34 @@ async function transitions(){
   if(button("review").getAttribute("aria-pressed")!=="true")throw Error("Review unavailable");
   await done({complete:true});
 }
+async function checkTour(){
+  // The reel and its poster exist even when the render worker fails.
+  // Check that each worker has presented a non-blank frame.
+  const chapters=document.querySelectorAll(".reelChapters button");
+  const sample=new OffscreenCanvas(16,9).getContext("2d",{willReadFrequently:true});
+  sample.globalCompositeOperation="copy";
+  function hasFrame(boss){
+    const canvas=document.querySelector('.cinema.live canvas.front[data-boss="'+boss+'"]');
+    if(!canvas||!canvas.width||!canvas.height)return false;
+    sample.drawImage(canvas,0,0,16,9);
+    const pixels=new Uint32Array(sample.getImageData(0,0,16,9).data.buffer);
+    return pixels.some(pixel=>pixel!==pixels[0]);
+  }
+  for(const [chapter,boss] of [[0,3337],[3,251084],[5,3349]]){
+    if(chapter)chapters[chapter].click();
+    const deadline=performance.now()+30000;
+    while(!hasFrame(boss)){
+      if(performance.now()>deadline)throw Error("No live homepage frame for "+boss);
+      await new Promise(r=>setTimeout(r,100));
+    }
+  }
+}
 const poll=setInterval(()=>{
   if(document.querySelector("main .launch .reel")&&sessionStorage.getItem("editorUrl")){
     clearInterval(poll);
     const url=sessionStorage.getItem("editorUrl");
     sessionStorage.removeItem("editorUrl");
-    done({home:true}).then(()=>location.replace(url));
+    checkTour().then(()=>done({home:true})).then(()=>location.replace(url)).catch(e=>done({error:e.message}));
     return;
   }
   const failed=document.querySelector("#status.failed");

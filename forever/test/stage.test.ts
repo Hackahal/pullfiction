@@ -5,6 +5,8 @@ import type { Floor } from "../src/ground.ts";
 import { readResource, type PackIndex } from "../src/static-pack.ts";
 import { liquid, liquidResources, updateLiquid } from "../src/liquid.ts";
 import { stageGround, stageSelector, terrainChunks, worldGeometry } from "../src/stage.ts";
+import { tourArena } from "../src/home-worker.ts";
+import { worldModel } from "./world-model.ts";
 
 function chunk(name: string, ...parts: Buffer[]) {
   const header = Buffer.alloc(8);
@@ -39,6 +41,36 @@ function wdt(...tiles: number[]) {
   for (const index of tiles) main.writeUInt32LE(1,index*8);
   return chunk("MAIN",main);
 }
+
+test("the homepage tour keeps dense ground cover with a compact set of models", () => {
+  const header = Buffer.alloc(128), layers = Buffer.alloc(32);
+  // On tile (0,0), only the extra vegetation picks reach the fourth square.
+  header[64] = 1 << 6;
+  layers.writeUInt32LE(77,12);
+  layers.writeUInt32LE(78,28);
+  const land = Buffer.concat([chunk("MTEX",Buffer.from("__classic/3.blp\0")),
+    chunk("MCNK",header,chunk("MCVT",Buffer.alloc(580)),chunk("MCLY",layers))]);
+  const world = worldGeometry(key=>key.endsWith(".wdt") ? wdt(0) : land,9);
+  const effect = (file:number) => ({density:1,slots:Array(4).fill({file,weight:1,scale:[1,1],yaw:[0,0]})});
+  world.clutter = {77:effect(5),78:effect(6)};
+  const info = {world,emitters:[],blocks:[]};
+  const pixel = Buffer.alloc(1176);
+  pixel.write("BLP2"); pixel[4]=pixel[12]=pixel[16]=1; pixel[8]=3;
+  pixel.writeUInt32LE(1172,20); pixel.writeUInt32LE(4,84);
+  const files = new Map([
+    [world.terrain[0].key,land], ["catalog:lighting",Buffer.from('{"lights":[]}')],
+    ["read:id:3",pixel], ["model:id:5",worldModel()]
+  ]);
+  const plants = () => tourArena(info,files,true).stage.getObjectByName("Ground clutter")!.children;
+  const compact = plants();
+  assert.equal(compact.length,1);
+  assert(compact[0] instanceof T.SkinnedMesh);
+  assert.equal(compact[0].geometry.getAttribute("placement").count,47);
+  files.set("model:id:6",worldModel());
+  assert.equal(plants().length,2);
+  files.delete("model:id:5");
+  assert.throws(plants,/Missing tour resource model:id:5/);
+});
 
 test("the world includes unvisited tiles, shared buildings and props in the base and selected sets", () => {
   const adt = tile(terrain(1,1)), item = Buffer.alloc(36);
