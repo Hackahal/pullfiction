@@ -2,6 +2,7 @@ import { chunks, type TerrainChunk, type Tile, type WorldDoodad } from "./stage.
 
 type Slot = {file:number; weight:number; scale:[number,number]; yaw:[number,number]};
 export type GroundEffects = Record<number,{density:number;slots:(Slot|null)[]}>;
+export const basePatches=16;
 
 // Same noise table and two-pass scatter as benilla-formats/ground_effects.rs.
 // Keep one stream per world chunk so placement is independent of camera and seek.
@@ -74,7 +75,7 @@ export function scatter(tile:Pick<Tile,"column"|"row">, cell:TerrainChunk, ids:n
     return (1+(n>>>31 ? f : -f))/2;
   };
   const sample=([lo,hi]:[number,number])=>lo+(hi-lo)*unit();
-  const picks=Array.from({length:16},()=> (next()&7) | ((next()&7)<<3));
+  const picks=Array.from({length:basePatches},()=> (next()&7) | ((next()&7)<<3));
   if(dense){
     // Keep the original stream intact. Sample half a chunk of additional
     // patches without replacement, before applying the same terrain masks.

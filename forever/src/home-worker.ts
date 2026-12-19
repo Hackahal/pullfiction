@@ -1,5 +1,10 @@
 import * as T from "three";
-import {arena,type WorldData} from "./arena.ts";
+import {arena,landscapeStage,type WorldData} from "./arena.ts";
+import {atmosphere} from "./atmosphere.ts";
+import {basePatches} from "./clutter.ts";
+import {environmentKey,readEnvironment} from "./environment.ts";
+import {defaults,setGraphics} from "./graphics.ts";
+import {modelKey} from "./model-assets.ts";
 import {textureLoader} from "./texture.ts";
 import {combatStage,displayPasses} from "./game-graphics.ts";
 import type {Raid} from "./raid.ts";
@@ -11,6 +16,40 @@ import {tourFiles,type SparseRanges} from "./tour-scenes.ts";
 
 type Manifest={ranges?:SparseRanges;scene:Scene;info:WorldData;start:number;engagements:Raid["engagements"]};
 
+// Older tours predate the map lighting export. Load just the lighting
+// tables through the verified game cache while the compact scene downloads.
+async function tourLighting({world}:WorldData){
+  if(world.environment||typeof STATIC_FOREVER==="undefined"||!STATIC_FOREVER)return;
+  const signal=AbortSignal.timeout(5000);
+  async function optional(key:string){
+    try{
+      const response=await fetch("/asset/"+encodeURIComponent(key),{signal});
+      if(response.ok)return new Uint8Array(await response.arrayBuffer());
+    }catch{ /* The embedded lighting still works offline. */ }
+  }
+  const [catalog,fogs,lights]=await Promise.all([
+    optional("catalog:lighting"),
+    world.terrain.length?optional(environmentKey(world,"fogs")):undefined,
+    world.terrain.length?optional(environmentKey(world,"lgt")):undefined
+  ]);
+  world.environment=readEnvironment(fogs,lights);
+  return catalog;
+}
+
+export function tourArena(info:WorldData,files:Map<string,Uint8Array>,msaa:boolean){
+  const read=(key:string)=>{
+    const data=files.get(key);
+    if(!data)throw Error("Missing tour resource "+key);
+    return data;
+  };
+  const textures=textureLoader(read,{});
+  const land=landscapeStage(info,read,textures);
+  // Extra patches can select models absent from a 16-patch export. Filter
+  // after scattering to preserve the seeded positions of every other plant.
+  land.plants=land.plants.filter(p=>(p.patch??0)<basePatches||files.has(modelKey(p)));
+  return arena(info,read,textures,msaa,false,undefined,land);
+}
+
 async function load(canvas:OffscreenCanvas,boss:number){
   const renderer=new T.WebGLRenderer({canvas,antialias:true});
   if(!renderer.extensions.has("WEBGL_compressed_texture_s3tc"))throw Error("S3TC textures unavailable");
@@ -18,16 +57,14 @@ async function load(canvas:OffscreenCanvas,boss:number){
   const response=await fetch(url+".json?v=7");
   if(!response.ok)throw Error("Tour scene unavailable");
   const {scene,info,start,engagements,ranges}:Manifest=await response.json();
-  const assets=await fetch(url+".bin?v=7");
+  const [assets,catalog]=await Promise.all([fetch(url+".bin?v=7"),tourLighting(info)]);
   if(!assets.ok)throw Error("Tour resources unavailable");
-  const bytes=new Uint8Array(await assets.arrayBuffer());
-  const files=tourFiles(bytes,info.blocks[0],ranges);
-  const read=(key:string)=>{
-    const data=files.get(key);
-    if(!data)throw Error("Missing tour resource "+key);
-    return data;
-  };
-  const world=arena(info,read,textureLoader(read,{}),!!renderer.getContext().getContextAttributes()?.antialias);
+  const files=tourFiles(new Uint8Array(await assets.arrayBuffer()),info.blocks[0],ranges);
+  if(catalog)files.set("catalog:lighting",catalog);
+  // The lair roof shadows the entire dragon in both shots. Use the Light
+  // world-shadow setting here, leaving character shadows at full strength.
+  setGraphics(boss===251084?{...defaults,shadows:50}:defaults);
+  const world=tourArena(info,files,!!renderer.getContext().getContextAttributes()?.antialias);
   const passes=displayPasses(renderer);
   const camera=new T.PerspectiveCamera(42,16/9,.12,240);
   camera.up.set(0,0,1);
@@ -42,6 +79,7 @@ async function load(canvas:OffscreenCanvas,boss:number){
     boss===3349?curve([[-10,1,2],[-10,2,2],[-16,0,1],[-18,1,1],[-25,3,1]]):curve([[-8,4,4.1],[4,1,4.3],[1,4,2.4],[5,3,1],[17,11,0]]);
   const aim=new T.Vector3();
   const {cast,shadows}=game;
+  let first=true;
   return ({q,x,y,width,time:t}:FlightInput)=>{
     if(width!==canvas.width)renderer.setDrawingBufferSize(width,Math.round(width*9/16),1);
     rail.getPoint(q,camera.position);
@@ -57,6 +95,7 @@ async function load(canvas:OffscreenCanvas,boss:number){
     const rows=game.frameAt(t);
     game.terrainView(rows,t);
     game.begin(0);
+    atmosphere.begin(true,scene.origin,scene.floor.vertices[0]?.[2]);
     cast.begin();
     for(const {unit,pose} of rows){
       if(pose.kind==="unknown")continue;
@@ -71,6 +110,15 @@ async function load(canvas:OffscreenCanvas,boss:number){
       if(h&&pose.kind!=="unknown")world.blockers.add(pose,h);
     }
     world.update(start+t,camera);
+    atmosphere.pack(camera,world.lamps,aim,t);
+    if(first){
+      // Queue the opening pose's shaders together before the first draw
+      // waits on individual programs. Match the AO pass's output format.
+      renderer.setRenderTarget(passes.ao.color);
+      try{renderer.compile(game.scene,camera);}
+      finally{renderer.setRenderTarget(null);}
+      first=false;
+    }
     game.submit(()=>passes.ao.draw(game.scene,camera));
     passes.transitions.draw(world.blockers.layer.group,camera,passes.ao.sceneDepth);
     // Project the plan with the very same matrix that rendered this frame,
