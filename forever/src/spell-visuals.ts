@@ -272,6 +272,12 @@ function plan(catalog:Row, spell:number, weapon?:number, selectors:Row[]=[], loc
         if ([a.start,a.loop,a.end].some(v=>v!=null && !slot(v))) { fail("animation"); continue; }
         const targetPrecast=e.start==="Precast Start" && e.end==="Precast End" &&
           (e.target==="Target" || e.target==="Target (Not Caster)") && slot(p.attachment);
+        // Zero start on a reverse segment means the end of the sequence
+        // for planted caster releases. Socket and impact semantics are unverified.
+        if (oneShot && clock && clock.speed<0 && (e.start!=="Cast" || e.target!=="Caster" ||
+            p.attachment!==-1 || p.positioner!==0 || p.flags!==0)) {
+          fail("unsupported attachment animation kit"); continue;
+        }
         // classic_spells.py has already multiplied the attachment by the effect scale.
         const scaleRange:ScaleRange|undefined=joint!==undefined ? [p.scale,p.scale] : planted ? undefined :
           effectRange(flags,e.start==="Impact",p.scale,row(fx.authored)?fx.authored:undefined,p.attachment===-1?undefined:fx.scale);
@@ -527,6 +533,14 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
         }
         const lifetime=!model.loop && model.clock && model.clock.speed>0 ? (span-model.clock.startMs)/model.clock.speed : span;
         const v:Visual={...owner,...model,spell:splash?ability:spell,start,end:model.loop?Math.min(stop,pull.duration):Math.min(start+lifetime,pull.duration)};
+        if (!model.loop && model.clock && model.clock.speed<0) {
+          // A file default cannot locate the end of this specific clip.
+          // Sampling at span wraps to frame zero, so start on the last
+          // integer millisecond even when the pull truncates the effect.
+          if (defaults && !id(duration?.(model.fileDataID,rule.birth))) { report("missing clip"); continue; }
+          v.clock={...model.clock,startMs:span-1};
+          v.end=Math.min(start+span/Math.abs(model.clock.speed),pull.duration);
+        }
         if(model.loop && row(event.authored) && slot(event.authored.EndMinOffsetMs)){
           const offset=event.authored.EndMinOffsetMs;
           if (stage==="Cast") {

@@ -6,9 +6,10 @@ export const effectTime = (clock: EffectClock | undefined, elapsed: number) =>
   clock ? Math.max(0, clock.startMs + elapsed * clock.speed) : elapsed;
 
 // attachmentClock has already verified the single whole-body segment.
-// A forward one-shot starting at zero ends after clip duration / speed.
+// A signed rate sets direction. The caller checks placement before
+// resolving a reverse one-shot against the selected clip's end.
 export function simpleOneShotClock(clock: EffectClock) {
-  return clock.flags===0 && clock.startMs===0 && clock.speed>0;
+  return clock.flags===0 && clock.startMs===0 && clock.speed!==0;
 }
 
 type Row = Record<string, unknown>;
