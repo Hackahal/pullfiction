@@ -1,9 +1,9 @@
 import {barrowEffects} from "./barrow-effects.ts";
 import { arrowEffect } from "./arrow.ts";
 import { battalion, type Roll } from "./battalion.ts";
-import { precastTarget } from "./precast-target.ts";
 import { targetBase } from "./target-base.ts";
 import { releaseScale, targetReleases } from "./target-release.ts";
+import { precastTarget } from "./precast-target.ts";
 import type { readPull } from "./log.ts";
 import { barrowReleases } from "./barrow-flights.ts";
 import { hyjalGround, type Landing } from "./hyjal-ground.ts";
@@ -409,10 +409,10 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
     typeof e.type==="string" && /^(begincast|cast|summon|interrupt|despawn|death|instakill|damage|heal|(apply|refresh|remove)(de)?buff|applydebuffstack|removedebuffstack)$/.test(e.type))
     .sort((a,b)=>a.timestamp-b.timestamp);
   const bursts=totemBursts(pull,events,spells,targets);
-  const witnessedEnd=targetReleases(pull,events);
   // A frontal can log a targetless cast and several simultaneous hits.
   // Match by instance and exact batch, including hits ordered before release.
   const frontal=new Set([1322304]); // Crystal Breaker
+  const witnessedEnd=targetReleases(pull,events);
   const hits=new Map<string,Set<Actor>>();
   const batch=(u:Actor,spell:number,time:number)=>[u.id,u.instance,spell,time].join(":");
   for(const e of events){
