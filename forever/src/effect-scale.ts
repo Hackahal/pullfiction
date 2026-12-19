@@ -32,15 +32,21 @@ export function variedScale(v:{id:number;instance:number;spell:number;kit:number
 
 // https://github.com/wowdev/WoWDBDefs/blob/master/meta/flags/SpellVisualKitFlags.dbdf
 const ABSOLUTE_SCALE=0x20000, UNLIMITED_IMPACT=0x8000000;
-export function effectRange(flags:number, impact:boolean, scale:number, fields?:Record<string,unknown>, socketEffectScale?:number):ScaleRange|undefined {
+export function effectRange(flags:number, impact:boolean, scale:number, fields?:Record<string,unknown>, socketEffectScale?:number, casterBaseBurst=false):ScaleRange|undefined {
   let min=bound(fields?.MinAllowedScale,0);
-  const max=bound(fields?.MaxAllowedScale,Number.MAX_VALUE);
+  let max=bound(fields?.MaxAllowedScale,Number.MAX_VALUE);
   if (min>max) return;
   // When the effect itself fits its range but a socket row shrinks it
   // below the minimum, protect against further shrinkage by the host.
   // Stop at the authored product so the floor never enlarges that row.
   if (socketEffectScale!==undefined && min<=socketEffectScale && socketEffectScale<=max &&
-      min<max && !(flags & ABSOLUTE_SCALE)) min=Math.min(min,scale);
+      min<max && !(flags & ABSOLUTE_SCALE)) {
+    min=Math.min(min,scale);
+    // Direct bursts at the caster's feet can author several distinct
+    // sizes above the effect limit. Keep those sizes without letting
+    // a large form or scaled bone enlarge them further.
+    if (casterBaseBurst) max=Math.max(max,scale);
+  }
   // Limit the inherited enlargement. Preserve a kit authored larger than
   // the normal impact size, and respect tighter per-effect limits.
   const upper=impact && !(flags & UNLIMITED_IMPACT) ? Math.max(min,Math.min(max,1.5*scale)) : max;
