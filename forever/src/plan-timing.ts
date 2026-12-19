@@ -14,7 +14,7 @@ export type Trigger=
   |{kind:"cast"|"channel"|"interrupt"|"dispel"|"buff"|"debuff"|"release";subject:Subject;spell:number;stacks?:number;duration?:number;untilDispel?:true};
 export type Condition={trigger:Trigger;title:string};
 export type Rule=Condition&{until?:Condition;occurrence?:number;everyOther?:true|"even";lead?:number;tail?:number;phase?:string};
-export type Window={castStart?:number;waveStart?:number;target?:number;instance?:number;start:number;end:number;actor?:number;open?:boolean;note?:string;release?:number;interrupted?:true;clippedEnd?:true;exclusiveEnd?:true};
+export type Window={occurrence?:number;triggerAt?:number;castStart?:number;waveStart?:number;target?:number;instance?:number;start:number;end:number;actor?:number;open?:boolean;note?:string;release?:number;interrupted?:true;clippedEnd?:true;exclusiveEnd?:true};
 export type Evidence={scene:Pick<Scene,"units"|"duration"|"fight">&Partial<Pick<Scene,"visuals">>;raid:Raid;stats:HudData};
 
 export function planKey(map:number,chapter:Pick<Chapter,"encounterID">){
@@ -188,7 +188,7 @@ function statsReleases(stats:HudData,spell:number){
     .sort((a,b)=>a[0]-b[0]);
 }
 
-export function resolveTiming(rule:Rule,e:Evidence):{windows:Window[];reason?:string;skipped?:number}{
+export function resolveTiming(rule:Rule,e:Evidence,numberEvents=false):{windows:Window[];reason?:string;skipped?:number}{
   const {duration}=e.scene,t=rule.trigger;
   if(t.kind==="clips")return {windows:[]};
   const missing=(reason:string)=>({windows:[] as Window[],reason});
@@ -196,6 +196,9 @@ export function resolveTiming(rule:Rule,e:Evidence):{windows:Window[];reason?:st
   const source=outcome==="dispel"&&"spell" in t?{...t,untilDispel:true as const}:t;
   const first=observations(source,e,!!rule.until),spans=first.windows;
   if(!spans.length)return missing(first.reason??("untilDispel" in source&&source.untilDispel?"No full dispel after the requested stacks":"No matching event on this pull"));
+  // Number the original observations, before an unconfirmed cast or a
+  // clipped interval can drop out of the visible events.
+  if(numberEvents)spans.forEach((span,i)=>span.occurrence=i+1);
   const chosen=rule.everyOther?spans.filter((_,i)=>i%2===(rule.everyOther==="even"?1:0)):rule.occurrence?spans.slice(rule.occurrence-1,rule.occurrence):spans;
   if(!chosen.length)return missing("Occurrence "+rule.occurrence+" was not observed");
   const until=rule.until;
@@ -252,14 +255,19 @@ export function resolveTiming(rule:Rule,e:Evidence):{windows:Window[];reason?:st
   }
   // A guide can start before the cast, even before time zero. Keep the
   // logged timestamp for matching the exact interrupt after clipping.
-  const windows=matches.map(w=>({...w,...(w.interrupted&&rule.lead?{castStart:w.start}:{}),start:Math.max(0,w.start-(rule.lead??0)),
+  const windows=matches.map(w=>({...w,
+    // Preserve the actual event when a pre-warning extends before the pull.
+    ...(w.start<(rule.lead??0)?{triggerAt:w.start}:{}),...(w.interrupted&&rule.lead?{castStart:w.start}:{}),start:Math.max(0,w.start-(rule.lead??0)),
     ...((w.end+(rule.tail??0))>duration?{clippedEnd:true as const}:{}),
     end:Math.min(duration,w.end+(rule.tail??0))})).filter(w=>w.start<w.end);
   return windows.length?{windows,...(skipped?{skipped}:{})}:missing("Outside this pull");
 }
 
+export function windowContains(w:Window,ms:number,duration:number){
+  return w.start<=ms&&(ms<w.end||ms===duration&&w.end===duration&&(!w.exclusiveEnd||!!w.clippedEnd));
+}
 export function activeWindow(windows:Window[],ms:number,duration:number){
-  return windows.some(w=>w.start<=ms&&(ms<w.end||ms===duration&&w.end===duration&&(!w.exclusiveEnd||w.clippedEnd)));
+  return windows.some(w=>windowContains(w,ms,duration));
 }
 
 // Dragging one occurrence adjusts a portable offset for the whole layer.

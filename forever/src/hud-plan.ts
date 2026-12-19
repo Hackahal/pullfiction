@@ -7,7 +7,10 @@ import {sessionFor} from "./plan-session.ts";
 import {guideReplay} from "./guide-replay.ts";
 import {keepRun} from "./run-url.ts";
 import {guideKey,guideSource,guideURL,bossGuide,guideMaps,readGuide} from "./hyjal-guide.ts";
-import {studioTools,planBadge} from "./hud-studio.ts";
+import {layerPanel} from "./hud-layer-panel.ts";
+import {layerPresence,layerTransfer,suggestedLayerName,eventTime} from "./plan-layers.ts";
+import {node,action} from "./hud-evidence-list.ts";
+import {studioTools,planBadge,glyph} from "./hud-studio.ts";
 import {planInputStats} from "./plan-input-stats.ts";
 import {dimension,footprint,markerArea,orientCone} from "./plan-footprints.ts";
 import {groupSelection,animationFrame,animatedMark,placementRule,type Prop} from "./plan-studio.ts";
@@ -15,21 +18,23 @@ import { Vector3, type Camera } from "three";
 import { actorGround, stageGround } from "./stage.ts";
 import type { Scene } from "./scene.ts";
 import type { Raid } from "./raid.ts";
-import { timecode } from "./hud-track.ts";
+import { timecode,stamp as shortTime } from "./hud-track.ts";
 import type { Interval } from "./hud-raid.ts";
 
 import {activeWindow,planKey,resolveTiming,trimRule,type Rule,type Window} from "./plan-timing.ts";
 import {newLayer,priorLayers,readStrategy,setLayerTiming,type Layer,type Mark,type Point,type Strategy} from "./plan-document.ts";
-import {timingEditor,timingLabel} from "./hud-timing.ts";
+import {timingEditor,timingLabel,ruleLabel} from "./hud-timing.ts";
 import {layerLinks} from "./hud-layer-links.ts";
 import {canFollow,linkEnd,offsetText,setFollowing,eventName} from "./plan-link.ts";
-import {commitPhase,discardUnused,linkPhase,type Phase} from "./plan-phases.ts";
+import {commitPhase,discardUnused,linkPhase,portablePhase,type Phase} from "./plan-phases.ts";
 import {classes,type HudData} from "./hud-data.ts";
 import {capturePositions,formationMarks,beginMove,slotMarks,formationSummary,formationClips,spacingSummary,freeSlots} from "./plan-formation.ts";
 import {formationTool} from "./hud-formation.ts";
 import {dragGuides} from "./hud-alignment.ts";
 import {clipContains,copyMarks,screenStep} from "./plan-selection.ts";
 import {marquee} from "./hud-marquee.ts";
+import {planEvents} from "./hud-plan-events.ts";
+import {aimAtEvent,type EventAim,type FightEvent} from "./plan-events.ts";
 import {planProjection} from "./plan-projection.ts";
 import {inkRenderer} from "./hud-ink.ts";
 import {drawingTool} from "./hud-drawing.ts";
@@ -102,9 +107,9 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
   const applied=()=>routing?"mine":session?.get(sessionKey,!!source,covered());
   let demo=applied()==="guide"||launchGuide;
   let key=demo?guideKey(encounter):personalKey;
-  const tools=root.querySelector<HTMLElement>(".planTools")!,lanes=root.querySelector<HTMLElement>(".layers")!;
+  const tools=root.querySelector<HTMLElement>(".planTools")!;
   tools.innerHTML=`
-    <button class="routeMode" title="Plan a route across pulls on this map" aria-pressed="false">Route</button><button class="restoreLayers" hidden>Show all layers</button><button class="add">＋ Layer</button>
+    <button class="routeMode" title="Plan a route across pulls on this map" aria-pressed="false">Route</button><button class="add" hidden>＋ Layer</button>
     <button class="objects" title="Find and select drawings, actors and markers">Objects</button>
     <button class="pick" aria-pressed="false" title="Drag a box to select · Ctrl-click adds or removes · Esc exits">Select</button><button class="pickMenu" aria-label="Selection actions">▾</button>
     <button class="place">＋ Position</button>
@@ -117,7 +122,7 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
     <input maxlength="72" aria-label="Instruction" placeholder="Add an instruction" hidden>
     <button class="privateNote" aria-label="Private notes for selection" hidden>${bubble}</button>
     <button class="followMark" hidden>Follow ▾</button><button class="assign" hidden>Assign</button>
-    <button class="transformPicked" hidden>Transform</button><button class="duplicatePicked" hidden>Duplicate</button><button class="remove" hidden>Delete</button>
+    <button class="movePicked" hidden>Move to…</button><button class="transformPicked" hidden>Transform</button><button class="duplicatePicked" hidden>Duplicate</button><button class="remove" hidden>Delete</button>
     <span class="push"></span><small></small>
     <button class="undo" title="Undo (Ctrl Z)">Undo</button><button class="redo" title="Redo (Ctrl Shift Z)">Redo</button>
     <button class="files" title="Save or open a plan">Plan file ▾</button>`;
@@ -125,44 +130,98 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
   properties.className="markProperties";
   const button=(name:string)=>tools.querySelector<HTMLButtonElement>("."+name)??properties.querySelector<HTMLButtonElement>("."+name)!;
   const radius=tools.querySelector("select")!;
-  const layerBar=document.createElement("div");
-  layerBar.className="layerContext";
-  layerBar.innerHTML=`<label><span></span><select aria-label="Active layer"></select></label>
-    <button class="when" aria-label="Edit active layer timing"></button>`;
+  const layerBar=node("div","layerContext"),destination=node("button","editLayer");
+  const layerName=node("span","activeName"),layerNumber=node("b","layerIndex");
+  const when=node("button","when");
+  destination.append(layerNumber,node("span","editingLabel","Editing"),layerName);
+  destination.onclick=()=>eventAim?events.open():inspector.reveal(true);
+  layerBar.append(destination,when);
   button("add").before(layerBar);
-  const currentLayer=layerBar.querySelector("select")!,layerName=layerBar.querySelector("span")!,when=layerBar.querySelector("button")!;
-  const layerControl=(selector:string)=>lanes.children[active]?.querySelector<HTMLButtonElement>(selector);
-  when.onclick=()=>layerControl(".timing")?.click();
-  currentLayer.onchange=()=>{
-    currentLayer.blur();
-    const index=currentLayer.selectedIndex;
-    if(index<0||active===index)return;
-    active=index;
-    if((!drawing.creating&&!placing)||layers[active].locked||!layers[active].visible)edit();
-    else {
-      Array.from(lanes.children).forEach((row,i)=>{
-        if(!row.classList.contains("layerRow"))return;
-        row.classList.toggle("active",i===active);
-        (row as HTMLElement).hidden=isolated&&i!==active;
-      });
-      syncLayer();placementHint();refresh();
+  function chooseLayer(index:number){
+    if(!layers[index])return;
+    const wasAiming=!!eventAim;
+    eventAim=undefined;
+    if(index!==active||picked.size||wasAiming){
+      active=index;
+      if((!drawing.creating&&!placing)||layers[active].locked||!layers[active].visible)edit();
+      else {
+        updateTracks();
+        syncLayer();placementHint();refresh();
+      }
     }
-    layerControl(".timing")?.scrollIntoView({block:"nearest"});
-  };
+    inspector.reveal();revealTrack();
+  }
+  function updateTracks(){
+    if(room)return;
+    Array.from(lanes.children).forEach((el,i)=>{
+      if(el.classList.contains("recordedTargets")||el===previewLane)return;
+      el.classList.toggle("active",i===active&&!eventAim);
+      (el as HTMLElement).hidden=isolated&&i!==active;
+    });
+  }
+  function revealTrack(){
+    if(!room)lanes.children[active]?.querySelector(".layerHead")?.scrollIntoView({block:"nearest",inline:"nearest"});
+  }
+  const previewLane=node("div","layerRow draftLayer");
+  let displayedAim:EventAim|undefined;
+  function showDestination(){
+    if(room||displayedAim===eventAim&&(!eventAim||previewLane.isConnected))return;
+    displayedAim=eventAim;
+    previewLane.remove();
+    lanes.classList.toggle("draftFirst",!!eventAim&&blankPlan());
+    if(!eventAim)return;
+    const {layer}=eventAim;
+    const head=node("div","layerHead"),title=node("div","railTitle"),meta=node("div","layerTitle");
+    const dot=node("span","layerIndex","+");
+    const open=action(layer.name,()=>events.open(),"trackName");
+    const lane=node("div","lane"),track=node("div","clips");
+    meta.append(open,node("span","timing","Draw to add"));title.append(dot,meta);
+    lane.append(track);head.append(title,lane);previewLane.replaceChildren(head);
+    lanes.insertBefore(previewLane,lanes.querySelector(".recordedTargets"));
+    drawTiming(track,layer,eventAim.windows,true);
+    previewLane.scrollIntoView({block:"nearest",inline:"nearest"});
+  }
   function syncLayer(){
-    const layer=layers[active];
+    const layer=eventAim?.layer??layers[active];
     if(!layer||tools.hidden)return;
-    currentLayer.selectedIndex=active;
-    const state=layer.locked?"Locked":!layer.visible?"Hidden":"";
+    historyLayer=active;
     layerName.textContent=layer.name;
-    currentLayer.title=layer.name+" · "+(state||"Change active layer");
-    layerBar.classList.toggle("unavailable",!!state);
-    const source=layerControl(".timing");
-    if(source){
-      when.replaceChildren(...Array.from(source.childNodes,n=>n.cloneNode(true)));
-      when.title=source.title;when.disabled=source.disabled;
-      if(state)when.textContent=state;
+    layerNumber.textContent=eventAim?"+":String(active+1);
+    layerBar.querySelector(".editingLabel")!.textContent=eventAim?"Draw on":"Editing";
+    destination.dataset.tip=eventAim?"Draw on "+layer.name+" · Show fight events":"Editing layer "+(active+1)+" · "+layer.name+" · Show layers";
+    destination.setAttribute("aria-label",destination.dataset.tip);
+    inspector.sync();studio?.destination();syncTiming();showDestination();
+  }
+  function syncTiming(){
+    if(eventAim){
+      const {event,all}=eventAim;
+      layerBar.classList.remove("unavailable","preview");
+      const label=event.at===undefined?event.rule.trigger.kind==="always"?"Always":"Every occurrence":all?"All "+event.count:"◆ "+shortTime(event.at);
+      if(when.textContent!==label)when.replaceChildren(glyph("clock"),node("span","",label));
+      when.setAttribute("aria-label",when.dataset.tip=event.at===undefined?"Show fight events":"Jump to "+event.rule.title+" at "+timecode(event.at));
+      when.onclick=()=>{events.open();if(event.at!==undefined)jumpTo(event.at);};
+      return;
     }
+    const layer=layers[active];
+    const preview=draft?.layer===layer?draft:undefined;
+    const rule=preview?.rule??layer.rule,t=rule.trigger;
+    const state=layerPresence(preview?{...layer,rule}:layer,preview?.windows??resolved.get(layer)??[],now,duration,!!room,true,isolated);
+    layerBar.classList.toggle("preview",!!preview);
+    const label=!layer.visible?"Hidden · Show":layer.locked?"Locked · Unlock":preview?"Preview · "+ruleLabel(rule):
+      state.at!==undefined?"Jump "+shortTime(state.at):state.kind==="missing"?"No match":
+      t.kind==="fixed"?shortTime(t.start)+" – "+shortTime(t.end):t.kind==="clips"?"Per item":
+      t.kind==="always"?routing?"Whole recording":"Always":ruleLabel(layer.rule);
+    if(when.textContent!==label)when.replaceChildren(glyph(t.kind==="always"||t.kind==="fixed"||t.kind==="clips"?"clock":"link"),node("span","",label));
+    layerBar.classList.toggle("unavailable",!!layer.locked||!layer.visible||state.kind==="missing");
+    when.dataset.tip=!layer.visible?"Show "+layer.name:layer.locked?"Unlock "+layer.name:
+      state.at!==undefined?"Jump to "+ruleLabel(rule)+" · "+timecode(state.at):"Edit timing · "+layer.name;
+    when.setAttribute("aria-label",when.dataset.tip);
+    when.onclick=()=>{
+      if(!layer.visible)toggleVisibility(active);
+      else if(layer.locked)toggleLock(active);
+      else if(state.at!==undefined)jumpTo(state.at);
+      else openTiming(active);
+    };
   }
   const dragTip=document.createElement("div");
   dragTip.className="dragDistance";dragTip.hidden=true;root.append(dragTip);
@@ -209,11 +268,13 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
     const span=range();return span&&route.fromPull(span);
   },"recording");
   const clipRange=(t:number):Interval=>range()??[Math.max(0,Math.round(t)-5000),Math.min(duration,Math.round(t)+5000)];
+  let eventAim:EventAim|undefined;
   let planName=chapter.title,phases:Phase[]=[];
   let phaseListener:((items:Phase[],saved:boolean)=>void)|undefined;
   let previousPhases="";
   let metadata:Partial<Strategy>={};
   function useDoc(doc:Strategy){
+    eventAim=undefined;
     const {layers:rows,steps:pages,phases:links,...rest}=doc;
     layers=rows;steps=pages??[];phases=links??[];planName=doc.name;metadata=rest;
   }
@@ -239,15 +300,109 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
         start:Math.max(0,m.t-5000),end:Math.min(duration,m.t+5000),note:m.note,point:m.point}))}]));
     }
   }catch{readOnly=true;status.textContent="Draft unreadable · original protected";}
-  const pos=new Vector3(),undo:string[]=[],redo:string[]=[];
+  type HistoryEntry={doc:string;layer:number};
+  const pos=new Vector3(),undo:HistoryEntry[]=[],redo:HistoryEntry[]=[];
   let active=0,selected:Mark|undefined,placing=false,now=0,cam:Camera|undefined;
   let boxMode=false,picked=new Set<Mark>(),clipboard:Mark[]=[];
   let isolated=false,scrollBeforeSolo=0;
   const snapshot=()=>JSON.stringify(documentValue());
-  let previous=snapshot();
+  let previous=snapshot(),historyLayer=active;
   const resolved=new Map<Layer,Window[]>();
   const projection=planProjection();
   const expandedLayers=new WeakSet<Layer>(),objectRows=new Map<Mark,ObjectRow>();
+  function cancelAim(){
+    if(!eventAim)return;
+    eventAim=undefined;edit();
+  }
+  function chooseEvent(event:FightEvent,layer?:Layer,all=false,template?:Rule){
+    timing.close();exact.close();links.close();inspector.clearToast();
+    if(isolated){isolated=false;lanes.classList.remove("isolated");}
+    if(layer){active=layers.indexOf(layer);events.remember(event,layer);eventAim=undefined;}
+    else eventAim=aimAtEvent(event,all,template,room?undefined:evidence);
+    edit();
+    if(event.at!==undefined){
+      if(timeline&&timeline.length>100000)timeline.focus(event.at,60000);
+      jumpTo(event.at);
+    }
+    if(layer)revealTrack();
+    refresh();
+  }
+  function blankPlan(){
+    const first=layers[0];
+    return layers.length===1&&!steps.length&&!first.marks.length&&first.visible&&!first.locked&&
+      first.name==="Positions"&&first.rule.trigger.kind==="always";
+  }
+  function placeOnEvent(){
+    if(!eventAim)return;
+    const {layer,event}=eventAim;
+    events.remember(event,layer);eventAim=undefined;
+    if(blankPlan())layers[0]=layer;
+    else {active=layers.length;layers.push(layer);}
+  }
+  const events=planEvents(root,signal,{
+    catalog:room?.options,e:evidence,now:()=>now,layers:()=>layers,phases:()=>phases,resolved,
+    active:()=>layers[active],aim:()=>eventAim,route:()=>routing,choose:chooseEvent,
+    whole(){
+      const layer=layers.find(l=>l.rule.trigger.kind==="always"&&l.visible&&!l.locked);
+      const rule=newLayer("").rule;
+      chooseEvent({rule,group:"",source:"always",key:"always",count:0},layer);
+    },
+    open(){inspector.view("events");},
+    inspect(layer){chooseLayer(layers.indexOf(layer));inspector.reveal(true);},
+    cancel:cancelAim,seek:jumpTo,start(key){inspector.clearArena();studio?.use(key);}
+  });
+  const inspector=layerPanel(root,signal,{
+    events,cancelAim,aiming:()=>!!eventAim,
+    repaint(){
+      studio?.destination();
+      if(!eventAim)revealTrack();
+      refresh();
+    },
+    canFollowTime:()=>!placing&&!drawing.creating&&!pending&&!builder.visible()&&!draft&&
+      !root.matches(".movingDrawing,.retiming,.boxing,.drawing")&&
+      !document.activeElement?.matches("input,textarea,select,[contenteditable=true]"),
+    filterTrack(i,hidden){lanes.children[i]?.classList.toggle("outsideNow",hidden);},
+    room:!!room,duration,now:()=>now,range,layers:()=>layers,active:()=>active,solo:()=>isolated,
+    route:()=>routing,picked:()=>picked,resolved,linkedSteps:l=>steps.filter(s=>s.layers.includes(layers.indexOf(l))).length,
+    activate:chooseLayer,select:selectObject,
+    add:(name,move,span)=>addTimedLayer(span,name,move),
+    rename(i,name){layers[i].name=name;save();render();notes.rename();},
+    duplicate(i){
+      const copy=structuredClone(layers[i]);
+      for(const m of copy.marks)delete m.privateNotes;
+      delete copy.locked;
+      copy.name=copy.name.slice(0,28)+" · Copy";
+      const before=layers.slice();
+      active=i+1;layers.splice(active,0,copy);selected=undefined;
+      remapSteps(steps,before,layers);save();render();revealTrack();
+    },
+    remove:i=>changeOrder(i),reorder:changeOrder,
+    visibility:toggleVisibility,lock:toggleLock,isolate:solo,transfer:moveItems,
+    timing:openTiming,seek:jumpTo,fixed:fixedTime,
+    always(i){
+      if(layers[i].rule.trigger.kind==="always")return;
+      applyLink(layers[i],newLayer("").rule,false);
+      inspector.say(layers[i].name+" · Always",true);
+    },
+    advanced(i){advancedTiming(i,true);},
+    link(i){
+      chooseLayer(i);
+      if(room){advancedTiming(i);timing.findEvent();}
+      else links.pick(layers[i]);
+    },
+    transform(i){
+      const layer=layers[i];
+      if(layer.marks.some(held)){fixedHint();return;}
+      active=i;timing.close();edit(layer.marks[0]);builder.open(layer.marks);
+    },
+    checks(i){active=i;timing.close();edit();review.bulk(layers[i]);},
+    notes:(l,m)=>notes.detail(l,m),badge,tool(key){inspector.clearArena();studio?.use(key);},
+    undo(){restore(undo,redo);inspector.focusAfter(active);}
+  });
+  const lanes=room?inspector.list:root.querySelector<HTMLElement>(".layers")!;
+  inspector.panel.hidden=tools.hidden;
+  inspector.saveStatus.replaceWith(status);status.className="planStatus";status.setAttribute("role","status");
+  button("movePicked").onclick=()=>inspector.moveSelection(button("movePicked"));
   const notifyConflicts=conflictNotice(root,signal,(layer,mark)=>{
     active=layers.indexOf(layer);expandedLayers.add(layer);selected=mark;picked.clear();render();
     objectRows.get(mark)?.row.scrollIntoView({block:"center"});
@@ -347,7 +502,7 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
     readOnly=cached?.readOnly??false;
     undo.splice(0,undo.length,...cached?.undo??[]);redo.splice(0,redo.length,...cached?.redo??[]);
     active=cached?.active??0;selected=undefined;picked.clear();isolated=false;
-    previous=snapshot();status.textContent=cached?.status??(guide?"Guide copy":"Your plan");
+    previous=snapshot();historyLayer=active;inspector.close();status.textContent=cached?.status??(guide?"Guide copy":"Your plan");
   }
   const routeButton=button("routeMode");
   routeButton.hidden=!route;
@@ -456,7 +611,7 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
     toolChanged(kind,rectangle,primitive){studio?.drawing(kind,rectangle,primitive);},
     begin(){
       if(!canPlace())return false;
-      timing.close();edit();placing=false;button("place").setAttribute("aria-pressed","false");
+      timing.close();inspector.clearArena();edit();placing=false;button("place").setAttribute("aria-pressed","false");
       hint.textContent="";return true;
     },
     create(mark){placeMark(mark,now);},
@@ -745,7 +900,7 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
   type Instance={el:HTMLButtonElement;path:ReturnType<typeof ink.path>;display?:Mark};
   type Item=Instance&{mark:Mark;clip:HTMLButtonElement;group:Mark[];layer:Layer;copies?:Instance[]};
   const items:Item[]=[];
-  const cover=Array.from(root.querySelectorAll<HTMLElement>(".bar,.units,.subjects,.planTools,.drawingTool,.transport,.group,.map,.meter,.investigation,.planNotes,.liveCall"));
+  const cover=Array.from(root.querySelectorAll<HTMLElement>(".bar,.units,.subjects,.planTools,.drawingTool,.layerPanel,.transport,.group,.map,.meter,.investigation,.planNotes,.liveCall"));
   let tactical:Stage["tactical"]|undefined;
   const obstacles:Box[]=[];
   let hasLabels=false,changedBounds=true;
@@ -753,7 +908,16 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
     changedBounds=true;
     if(hasLabels)projection.invalidate();
   };
-  const panelSizes=new ResizeObserver(invalidateBounds);
+  const panelSizes=new ResizeObserver(entries=>{
+    // On compact screens the controls wrap. Keep the next tool immediately
+    // below the last row, including when a drawing's style options expand.
+    for(const entry of entries){
+      const size=entry.borderBoxSize[0]?.blockSize??(entry.target as HTMLElement).offsetHeight;
+      if(entry.target===tools&&size)root.style.setProperty("--control-height",size+"px");
+      if(entry.target.classList.contains("drawingTool"))root.style.setProperty("--drawing-height",size?size+8+"px":"0px");
+    }
+    invalidateBounds();
+  });
   for(const panel of cover)panelSizes.observe(panel);
   window.addEventListener("pointerup",invalidateBounds,{signal});
   window.addEventListener("resize",invalidateBounds,{signal});
@@ -837,27 +1001,48 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
       for(const {path,el} of allInstances(item))if(!el.hidden&&path.hit(e.clientX,e.clientY,inside))return {item,el};
     }
   }
-  let hovered:HTMLElement|undefined,hoverFrame=0,hoverEvent:PointerEvent|undefined;
+  let hovered:Layer|undefined,hoverFrame=0,hoverEvent:PointerEvent|undefined;
+  function lightLayer(layer:Layer|undefined,ink=false){
+    root.classList.toggle("overInk",ink);
+    if(hovered===layer)return;
+    for(const l of [hovered,layer]){
+      if(!l)continue;
+      const i=layers.indexOf(l),on=l===layer;
+      lanes.children[i]?.classList.toggle("inkHover",on);
+      inspector.hover(i,on);
+      for(const item of items)if(item.layer===l){
+        for(const v of allInstances(item))v.el.classList.toggle("inkHover",on);
+      }
+    }
+    hovered=layer;events.trace(layer);
+    if(!signal.aborted&&!tools.hidden&&!shown)paintPlan();
+  }
   function clearHover(){
     if(hoverFrame)cancelAnimationFrame(hoverFrame);
     hoverFrame=0;hoverEvent=undefined;
-    if(!hovered)return;
-    hovered.classList.remove("inkHover");hovered=undefined;root.classList.remove("overInk");
+    lightLayer(undefined);
+  }
+  function owner(target:EventTarget|null){
+    const row=target instanceof Element?target.closest<HTMLElement>("[data-layer]"):null;
+    return row?layers[Number(row.dataset.layer)-1]:undefined;
   }
   window.addEventListener("pointermove",e=>{
-    if(e.buttons||tools.hidden||boxMode||!overArena(e)){clearHover();return;}
+    if(e.buttons||tools.hidden||shown||boxMode||e.pointerType==="touch"){clearHover();return;}
     hoverEvent=e;
     if(hoverFrame)return;
     hoverFrame=requestAnimationFrame(()=>{
       hoverFrame=0;
-      const hit=hoverEvent&&pickInk(hoverEvent);
+      if(!hoverEvent)return;
+      const hit=overArena(hoverEvent)?pickInk(hoverEvent):undefined;
+      lightLayer(hit?.item.layer??owner(hoverEvent.target),!!hit);
       hoverEvent=undefined;
-      const row=hit?lanes.children[layers.indexOf(hit.item.layer)] as HTMLElement:undefined;
-      if(row===hovered)return;
-      clearHover();
-      if(row){hovered=row;row.classList.add("inkHover");root.classList.add("overInk");}
     });
   },{signal,passive:true});
+  root.addEventListener("focusin",e=>{
+    if(!tools.hidden&&!shown&&e.target instanceof Element&&e.target.matches(":focus-visible"))lightLayer(owner(e.target));
+  },{signal});
+  root.addEventListener("pointerleave",clearHover,{signal});
+  window.addEventListener("blur",clearHover,{signal});
   signal.addEventListener("abort",clearHover,{once:true});
   // Keep the entire stroke in preview until release so Escape and undo
   // restore every touched object, including linked copies, together.
@@ -946,10 +1131,11 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
   function save(history=true){
     const value=snapshot();
     if(history && previous!==value){
-      undo.push(previous);if(undo.length>80)undo.shift();
+      inspector.clearToast();
+      undo.push({doc:previous,layer:historyLayer});if(undo.length>80)undo.shift();
       redo.length=0;
     }
-    previous=value;
+    previous=value;historyLayer=active;
     presenter?.changed();
     syncPhases();
     buttons();
@@ -962,15 +1148,15 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
     }
     catch{status.textContent="Session only · storage unavailable";return false;}
   }
-  function restore(from:string[],to:string[]){
+  function restore(from:HistoryEntry[],to:HistoryEntry[]){
     const value=from.pop();
     if(!value)return;
-    const doc:Strategy=JSON.parse(value);
+    const doc:Strategy=JSON.parse(value.doc);
     doc.layers.forEach((layer,i)=>{
       if(layers[i]?.name===layer.name&&expandedLayers.has(layers[i]))expandedLayers.add(layer);
     });
-    to.push(previous);useDoc(doc);active=Math.min(active,layers.length-1);
-    selected=undefined;isolated=false;save(false);render();
+    to.push({doc:previous,layer:active});useDoc(doc);active=Math.min(value.layer,layers.length-1);
+    inspector.close();selected=undefined;isolated=false;save(false);render();inspector.reveal();revealTrack();
   }
   button("undo").onclick=()=>restore(undo,redo);
   button("redo").onclick=()=>restore(redo,undo);
@@ -981,20 +1167,88 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
     }
   },{signal});
   function solo(index:number){
+    eventAim=undefined;
     if(!isolated)scrollBeforeSolo=lanes.scrollTop;
-    isolated=!isolated;
+    isolated=!(isolated&&active===index);
     active=index;
-    selected=layers[active].marks.find(m=>m===selected)??layers[active].marks[0];
+    if(selected&&!layers[active].marks.includes(selected))selected=undefined;
     render();
     if(!isolated)lanes.scrollTop=scrollBeforeSolo;
+    else revealTrack();
   }
-  button("restoreLayers").onclick=()=>solo(active);
+  function toggleVisibility(i:number){
+    const layer=layers[i];
+    layer.visible=!layer.visible;
+    if(!layer.visible&&active===i){selected=undefined;isolated=false;}
+    save();render();
+  }
+  function toggleLock(i:number){
+    const layer=layers[i];
+    layer.locked=!layer.locked;
+    if(layer.locked&&selected&&layer.marks.includes(selected))selected=undefined;
+    save();render();
+  }
+  function changeOrder(from:number,to?:number){
+    if(layers[from].locked||layers.length===1)return;
+    const before=layers.slice(),[layer]=layers.splice(from,1);
+    if(to===undefined){active=Math.min(from,layers.length-1);isolated=false;}
+    else {active=to;layers.splice(to,0,layer);}
+    remapSteps(steps,before,layers);
+    selected=undefined;save();render();revealTrack();
+  }
+  function selectObject(layer:Layer,mark:Mark,multi:boolean){
+    if(!layer.visible||layer.locked)return;
+    if(multi&&!items.find(o=>o.mark===mark)?.el.hidden){toggleMark(mark);return;}
+    active=layers.indexOf(layer);edit(mark);
+    if(room)return;
+    if(layer.rule.trigger.kind==="clips"){
+      if(!clipContains(mark,now,duration))seek(Math.min(duration,(mark.start+mark.end)/2));
+    }else{
+      const state=layerPresence(layer,resolved.get(layer)??[],now,duration,false,true,isolated);
+      if(state.at!==undefined)seek(state.at);
+      if(state.kind==="missing")notice("Selected · No matching event in this pull");
+    }
+  }
+  function moveItems(layer:Layer,marks:Set<Mark>,commit:boolean){
+    const move=layerTransfer(layers,marks,layer,room?undefined:clipRange(now));
+    if(!move.move){if(commit)notice(move.error!,true);return move.error;}
+    if(!commit)return;
+    move.move();active=layers.indexOf(layer);selected=[...marks].at(-1);
+    save();render();choose([...marks],false);revealTrack();
+    const state=layerPresence(layer,resolved.get(layer)??[],now,duration,!!room,true,isolated);
+    if(state.at!==undefined)seek(state.at);
+    inspector.say("Moved to "+layer.name,true);
+  }
+  function openTiming(i:number){
+    const layer=layers[i];
+    if(!routing&&layer.rule.trigger.kind==="always"){
+      chooseLayer(i);inspector.revealTiming();return;
+    }
+    if(!room&&!routing){
+      if(layer.rule.trigger.kind==="fixed"){fixedTime(i);return;}
+      if(portablePhase(layer.rule)){chooseLayer(i);links.edit(layer);return;}
+    }
+    advancedTiming(i);
+  }
+  function advancedTiming(i:number,adjust=false){
+    const track=room?inspector.list:lanes.children[i].querySelector<HTMLElement>(".clips")!;
+    editTiming(track,layers[i],layers[i].rule,adjust);
+  }
+  function fixedTime(i:number,origin:HTMLElement=when){
+    const layer=layers[i],t=layer.rule.trigger;
+    if(room||layer.locked)return;
+    if(routing){openTiming(i);return;}
+    chooseLayer(i);links.close();timing.close();
+    exact.open(origin.getBoundingClientRect(),layer.name+" · Time range",t.kind==="fixed"?[t.start,t.end]:clipRange(now),
+      ([start,end])=>applyLink(layer,{title:"Time range",trigger:{kind:"fixed",start,end}}));
+  }
   function edit(mark?:Mark,marks:Mark[]=mark?[mark]:[],box=false,place=false){
+    if(mark||marks.length)eventAim=undefined;
     if(!inline.hidden)inline.blur();
     closeSelectionMenu();
     builder.close();
     review.close();
-    const locked=!!layers[active].locked;
+    const locked=!eventAim&&(!!layers[active].locked||!layers[active].visible);
     if(locked){mark=undefined;marks=[];place=false;}
     for(const action of ["place","arrow","moreDraw","marks"])button(action).disabled=locked;
     boxMode=box;
@@ -1002,9 +1256,6 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
     picked=new Set(marks);
     const multi=picked.size>1;
     follow.edit(!multi?mark:undefined,layers[active]);
-    const attach=button("followMark");
-    if(!attach.hidden&&(mark?.anchor||mark?.replay||canFollow(layers[active].rule)))input.before(attach);
-    else if(attach.parentElement!==properties)properties.prepend(attach);
     const editable=!tools.hidden&&layers[active].visible;
     const sharedStyle=editable&&(multi||mark&&(held(mark)||!toolOf(mark)&&!mark.token));
     drawing.focus(editable&&!sharedStyle?mark:undefined,sharedStyle?marks:[]);
@@ -1033,27 +1284,25 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
     objects.selection();
     notes.select(multi?undefined:mark);
     hint.hidden=!!mark;
-    hint.textContent=boxMode?"Drag to select · Ctrl-click to add or remove":!place?"Drag to select · Shift-click to add or remove":layers[active].visible?"Click the ground to mark a position":"Show the layer to place a position";
-    if(locked&&!boxMode)hint.textContent="Layer locked";
+    hint.textContent=boxMode?"Drag to select · Ctrl-click to add or remove":!place?"Drag to select · Shift-click to add or remove":eventAim||layers[active].visible?"Click the ground to mark a position":"Show the layer to place a position";
+    if(!place&&!boxMode&&(eventAim||!layers[active].marks.length))hint.textContent="Choose a tool to start drawing";
+    if(locked&&!boxMode)hint.textContent=layers[active].visible?"Layer locked":"Layer hidden";
     input.hidden=button("assign").hidden=!mark||multi;
-    button("remove").hidden=!mark;
+    button("movePicked").hidden=button("remove").hidden=!mark;
     if(mark?.anchor?.kind==="density")button("assign").hidden=true;
     button("assign").textContent=mark?.assignment?"Assigned":"Assign";
     button("assign").title=mark?.assignment?assignee(mark.assignment):"Assign a player, slot or group";
     input.value=mark?.note??"";
     button("place").setAttribute("aria-pressed",String(placing));
-    for(const {clip,group,mark:m,el} of items){
+    for(const {clip,group,mark:m,el,layer} of items){
       if(group[0]===m)clip.classList.toggle("selected",group.some(part=>picked.has(part)));
       el.classList.toggle("pickedMark",picked.has(m)&&!tools.hidden);
+      el.classList.toggle("ownerActive",layer===layers[active]&&!eventAim);
       objectRows.get(m)?.row.classList.toggle("chosen",picked.has(m));
     }
-    Array.from(lanes.children).forEach((el,i)=>{
-      if(el.classList.contains("recordedTargets"))return;
-      el.classList.toggle("active",i===active);
-      (el as HTMLElement).hidden=isolated&&i!==active;
-    });
-    syncLayer();
-    if(mark&&!tools.hidden&&!shown&&lanes.clientHeight){
+    updateTracks();syncLayer();
+    if(mark&&!tools.hidden&&!shown)inspector.reveal();
+    if(!room&&mark&&!tools.hidden&&!shown&&lanes.clientHeight){
       // Reveal the row that owns a canvas selection without moving the page
       // or collapsing a layer the user was inspecting.
       const row=objectRows.get(mark)?.row??lanes.children[active]?.firstElementChild;
@@ -1158,14 +1407,15 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
       selected=undefined;save();render();return;
     }
     if(!cam)return;
-    const dest=layers[active],paste=action==="paste";
+    const paste=action==="paste",dest=paste&&eventAim?eventAim.layer:layers[active];
     if(paste&&(!clipboard.length||!canPlace()))return;
     const a=cam.matrixWorld.elements;
     const offset=screenStep(a[0],a[1],1.5,-1.5);
     if(!offset)return;
-    const copies=copyMarks(layers,paste?clipboard.map(mark=>({mark,layer:dest})):sources,
+    const copies=copyMarks(paste&&eventAim?[...layers,dest]:layers,paste?clipboard.map(mark=>({mark,layer:dest})):sources,
       floor,paste?[0,0]:offset,paste?{layer:dest,span:clipRange(now)}:undefined);
     if(!copies){notice("No room on this layer or unsupported terrain",true);return;}
+    if(paste)placeOnEvent();
     selected=copies.at(-1);picked=new Set(copies);
     active=layers.findIndex(l=>l.marks.includes(selected!));
     save();render();
@@ -1180,8 +1430,11 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
   window.addEventListener("keyup",e=>{if(e.key===nudgeKey)nudgeKey="";},{signal});
   window.addEventListener("keydown",e=>{
     if(tools.hidden||builder.visible()||root.matches(".clean,.movingDrawing,.drawing,.boxing,.retiming")||
-       (e.target as Element)?.closest?.("input,select,textarea,[contenteditable=true],.moveGrip,[role=slider],.drawingGrips"))return;
+       (e.target as Element)?.closest?.("input,select,textarea,[contenteditable=true],.moveGrip,[role=slider],.drawingGrips,.layerPick,.planPopover,.linkPanel"))return;
     const mod=e.ctrlKey||e.metaKey;
+    if(e.key==="Escape"&&eventAim&&!placing&&!drawing.creating){
+      e.preventDefault();e.stopImmediatePropagation();cancelAim();return;
+    }
     const shortcuts:Record<string,Command>={KeyA:"all",KeyC:"copy",KeyD:"duplicate",KeyV:"paste"};
     const action=mod?shortcuts[e.code]:(e.key==="Delete"||e.key==="Backspace")?"remove":e.key==="Escape"&&(picked.size||boxMode||placing||!selectionMenu.hidden)?"clear":undefined;
     if(action){
@@ -1237,9 +1490,11 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
     if(!cam || tools.hidden&&!overlay)return;
     if(overlay&&!shown)showCall();
     const live=overlay?calls.at(now):undefined;
+    if(!tools.hidden&&!shown&&!frozen)inspector.onFrame();
     const interval=projection.interval(now);
     if(interval!==conflictInterval){
       conflictInterval=interval;
+      if(!tools.hidden&&!shown&&!frozen){inspector.updateTime();syncTiming();}
       const result=positionConflicts({layers:frozen?.layers??layers,bindings:review.bindings(),players:stats.actors,
         resolved,time:now,duration,standalone:room||still?layers[active]:undefined,solo:isolated?layers[active]:undefined,
         teaching:shown,draft:shown?undefined:draft});
@@ -1250,6 +1505,7 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
       }
       overridden=result.overridden;notifyConflicts(result.conflicts,overlay);
     }
+    const numbers=!tools.hidden&&!shown&&inspector.atTime;
     const forming=!shown&&builder.visible();
     if(forming)builder.draw(cam);
     const editing=shown?undefined:drawing.editing();
@@ -1438,7 +1694,7 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
       const hidden=!show||Math.abs(pos.z)>1;
       if(el.hidden!==hidden)el.hidden=hidden;
       el.classList.toggle("erasePreview",erasing.has(original));
-      if(show&&toolOf(mark))path.draw(mark,group,erasing.has(original)?.18:frame?.fade,!shown&&!overlay&&picked.has(original),density);
+      if(show&&toolOf(mark))path.draw(mark,group,erasing.has(original)?.18:frame?.fade,!shown&&!overlay&&(picked.has(original)||layer===hovered),density);
       else path.hide();
       if(hidden)return;
       if(mark.creature&&camera!==tactical?.camera){
@@ -1454,9 +1710,11 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
       const dot=!!mark.token&&el.classList.contains("slotDot");
       if(dot)occupied.push({x,y,w:25,h:25});
       if(overlay&&dot)slots.push({id:el.dataset.short!,x,y});
-      else if(!mark.token&&!el.classList.contains("noCaption")){
-        const {w,h}=sizes.get(el)??{w:86,h:30};
-        captions.push({el,x,y,w,h,color:paintColor(mark)});
+      else if(!mark.token&&(numbers||!el.classList.contains("noCaption"))){
+        const badgeOnly=el.classList.contains("noCaption");
+        const {w,h}=badgeOnly?{w:23,h:18}:sizes.get(el)??{w:86,h:30};
+        const pad=numbers&&!badgeOnly?12:0;
+        captions.push({el,x,y,w:w+pad,h:h+pad,color:paintColor(mark)});
       }else if(!overlay||mark.token){
         el.style.transform="translate3d("+x.toFixed(1)+"px,"+y.toFixed(1)+"px,0) translate(-50%,-100%)";
         if(mark.token&&!dot)tokenPoints.push({el,x,y});
@@ -1484,9 +1742,11 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
     for(const slot of slots)ink.slot(slot.id,slot.x,slot.y);
     if(!shown&&drawing.active())drawing.draw(cam,editingVisible);
   }
+  let timeline:Parameters<ReturnType<typeof layerLinks>["bind"]>[0]|undefined;
+  function jumpTo(at:number){timeline?.reveal(at);seek(at);}
   const links=layerLinks(root,lanes,evidence,signal,{
-    layers:()=>layers,phases:()=>phases,now:()=>now,seek,tracks,readOnly:()=>routing||readOnly||!!frozen,
-    prepare(){timing.close();exact.close();},
+    layers:()=>layers,phases:()=>phases,now:()=>now,seek:jumpTo,tracks,readOnly:()=>routing||readOnly||!!frozen,
+    prepare(layer){timing.close();exact.close();inspector.clearToast();if(eventAim||layers[active]!==layer)chooseLayer(layers.indexOf(layer));},
     preview(layer,rule,windows,follow){
       const track=lanes.children[layers.indexOf(layer)]?.querySelector<HTMLElement>(".clips");
       if(track)previewTiming(track,layer,windows,rule,follow);
@@ -1504,16 +1764,27 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
   });
   function applyLink(layer:Layer,rule:Rule,follow?:boolean){
     if(readOnly||layer.locked||!layers.includes(layer))return;
-    active=layers.indexOf(layer);
+    eventAim=undefined;active=layers.indexOf(layer);
     if(selected&&!layer.marks.includes(selected))selected=undefined;
     setLayerTiming(layer,rule,clipRange(now));
     if(follow!==undefined)setFollowing(layer,follow);
-    save();render();
+    save();render();inspector.reveal();revealTrack();
   }
   function previewTiming(track:HTMLElement,layer:Layer,spans?:Window[],rule=layer.rule,follow?:boolean){
     if(room)return;
     draft=spans?{layer,windows:spans,rule,follow}:undefined;
-    track.closest(".layerRow")!.classList.toggle("timingPreview",!!spans);
+    inspector.preview(draft);
+    const row=track.closest(".layerRow")!;
+    row.classList.toggle("timingPreview",!!spans);
+    if(!routing){
+      const label=row.querySelector<HTMLButtonElement>(".timing")!;
+      const shownRule=spans?rule:layer.rule;
+      timingLabel(label,shownRule,stats);
+      const t=shownRule.trigger;
+      if(t.kind==="fixed")label.textContent=shortTime(t.start)+" – "+shortTime(t.end);
+      if(spans)label.prepend("Preview · ");
+    }
+    syncTiming();
     drawTiming(track,layer,spans??resolved.get(layer)??[],!!spans,rule);
     refresh();
   }
@@ -1531,6 +1802,7 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
     if(layer.locked){notice("Unlock "+layer.name+" to edit timing",true);return;}
     active=layers.indexOf(layer);
     edit(selected&&layer.marks.includes(selected)?selected:undefined);
+    inspector.reveal();revealTrack();
     if(routing&&route&&routeTime){
       if(suggestion){notice("Switch off Route to link a pull event");return;}
       routeTime.open(track.closest(".layerRow")!.querySelector(".timing")!.getBoundingClientRect(),
@@ -1610,19 +1882,17 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
     },{...opts,capture:true});
     signal.addEventListener("abort",()=>events.abort(),opts);
   }
-  function stepLabel(layer:Layer,index:number){
-    return (index+1)+" · "+(formationSummary(layer)??(layer.marks.length===0?"Empty layer":layer.marks.map(m=>m.note||(m.assignment?assignee(m.assignment):drawingName(m))).join(" · ")));
-  }
   function updateLabel(layer:Layer,index:number){
     const row=lanes.children[index];
-    if(room)row.querySelector(".stepLabel")!.textContent=stepLabel(layer,index);
+    inspector.refreshItem(layer);
+    if(room)return;
     else if(layer.rule.trigger.kind==="clips"){
       for(const item of items)if(item.layer===layer&&item.group[0]===item.mark)setClip(item.clip,item.group);
     }else drawTiming(row.querySelector<HTMLElement>(".clips")!,layer,resolved.get(layer)??[]);
   }
   function drawTiming(track:HTMLElement,layer:Layer,spans:Window[],preview=false,rule=layer.rule){
     if(room)return;
-    for(const node of track.querySelectorAll(".ruleSpan"))node.remove();
+    for(const node of track.querySelectorAll(".ruleSpan,.eventPin"))node.remove();
     track.classList.toggle("linked",preview||layer.rule.trigger.kind!=="clips");
     const summary=preview?undefined:formationSummary(layer);
     if(routing&&route){
@@ -1644,7 +1914,7 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
       }
       const mark=layer.marks[0];
       const label=document.createElement("span");
-      label.textContent=preview?"Preview":summary??(layer.marks.length>1?layer.name+" · "+layer.marks.length:mark&&toolOf(mark)?drawingName(mark):mark?.note||layer.name);
+      label.textContent=preview?"Preview":!mark?"Empty layer":summary??(layer.marks.length>1?layer.name+" · "+layer.marks.length:mark&&toolOf(mark)?drawingName(mark):mark?.note||layer.name);
       if(count>1){
         label.textContent=count+" intervals";
         const total=document.createElement("b");total.textContent="×"+count;segment.append(total);
@@ -1665,13 +1935,29 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
       }
       segment.dataset.clipStart=String(w.start);segment.dataset.clipEnd=String(w.end);
       segment.onclick=()=>{
+        if(preview){jumpTo(w.start);return;}
         if(count>1&&!layer.locked&&!preview){editTiming(track,layer,layer.rule);return;}
-        active=layers.indexOf(layer);edit(layer.marks.length===1?mark:undefined);
-        if(now<w.start||now>=w.end){
-          if(routing)editTiming(track,layer,rule);else seek(w.start);
-        }
+        eventAim=undefined;active=layers.indexOf(layer);edit(layer.marks.length===1?mark:undefined);
+        if(routing){if(now<w.start||now>=w.end)editTiming(track,layer,rule);}
+        else if(rule.trigger.kind!=="always")jumpTo(w.start);
       };
       track.append(segment);
+    }
+    if(!routing&&portablePhase(rule)){
+      const pins=new Set<number>();
+      for(const span of spans){
+        const at=eventTime(rule,span);
+        if(pins.has(at)||at<0||at>duration)continue;
+        pins.add(at);
+        const pin=action("",()=>{
+          if(!preview)chooseLayer(layers.indexOf(layer));
+          jumpTo(at);
+        },"eventPin");
+        pin.style.left=pct(at);
+        pin.title="Jump to "+ruleLabel(rule)+" · "+timecode(at);
+        pin.setAttribute("aria-label",pin.title);
+        track.append(pin);
+      }
     }
   }
   function setTimes(rect:DOMRect,layer:Layer,group:Mark[]){
@@ -1794,160 +2080,68 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
     }
   }
   function render(){
+    hovered=undefined;root.classList.remove("overInk");
     links.close();exact.close();routeTime?.close();timing.close();resolved.clear();
     animated=(frozen?.layers??layers).some(l=>l.marks.some(m=>m.motion||m.groundSpell));
     if(layers.length<2)isolated=false;
-    button("restoreLayers").hidden=!isolated;
+    inspector.panel.hidden=tools.hidden||!!frozen;
     lanes.classList.toggle("isolated",isolated);
     const scroll=lanes.scrollTop;
     measureLabels.disconnect();
     for(const item of items)for(const {el} of allInstances(item))el.remove();
     items.length=0;lanes.replaceChildren();objectRows.clear();
-    currentLayer.replaceChildren(...layers.map((l,i)=>new Option((i+1)+" · "+l.name,String(i))));
     (frozen?.layers??layers).forEach((layer,i)=>{
-      const row=document.createElement("div");
-      row.innerHTML=`<div class="railTitle"><button class="eye" title="Toggle visibility"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12Q12 -3 22 12 12 27 2 12ZM9 12a3 3 0 106 0 3 3 0 10-6 0"/></svg></button>
-        <div class="layerTitle"><input aria-label="Layer name" maxlength="35"><button class="timing"></button></div>
-        <label title="Layer actions">•••<select aria-label="Layer actions"><option value="">Layer actions</option><option value="up">Move up</option><option value="down">Move down</option><option value="delete">Delete layer</option></select></label>
-        </div><div class="lane"><div class="clips"></div></div>`;
-      row.className="layerRow";
-      const head=document.createElement("div");head.className="layerHead";
-      head.append(...row.children);row.append(head);
-      lanes.append(row);
-      const track=row.querySelector<HTMLElement>(".clips")!,name=row.querySelector("input")!,menu=row.querySelector("select")!;
-      const eye=row.querySelector("button")!;
-      row.classList.toggle("locked",!!layer.locked);
-      name.readOnly=true;
-      name.value=layer.name;
-      name.title=layer.locked?layer.name+" · Locked":"Select layer · Double-click to rename";
-      const chooseLayer=()=>{active=i;edit();};
-      name.onmousedown=e=>{if(!e.button&&name.readOnly)e.preventDefault();};
-      name.onclick=()=>{if(name.readOnly)chooseLayer();};
-      name.ondblclick=()=>{if(!layer.locked){name.readOnly=false;name.focus();name.select();}};
-      name.onblur=()=>name.readOnly=true;
-      name.onchange=()=>{
-        layer.name=name.value=name.value.trim()||layer.name;
-        currentLayer.options[i].text=(i+1)+" · "+layer.name;syncLayer();
-        if(!isolated)eye.setAttribute("aria-label","Toggle "+layer.name);
-        save();updateLabel(layer,i);notes.rename();objects.rebuild();
-      };
-      name.onkeydown=e=>{
-        if(e.key==="Escape"){name.value=layer.name;name.blur();}
-        else if(e.key==="Enter"||e.key==="F2"){
-          if(name.readOnly){chooseLayer();if(!layer.locked){name.readOnly=false;name.select();}}
-          else name.blur();
-        }
-      };
-      const timingButton=row.querySelector<HTMLButtonElement>(".timing")!;
       const {windows,reason}=room?{windows:[],reason:undefined}:
         routing&&route?{windows:route.windows(layer.rule),reason:undefined}:resolveTiming(layer.rule,evidence);
       resolved.set(layer,windows);
-      timingLabel(timingButton,layer.rule,stats);
-      if(routing&&route){
-        const [start,end]=route.span(layer.rule);
-        timingButton.textContent=layer.rule.trigger.kind==="always"?"Whole recording":"Recording time";
-        timingButton.title=timecode(start)+" – "+timecode(end);
-      }
-      timingButton.disabled=!!layer.locked;
-      timingButton.title+=" · "+(reason??"Change timing");
-      if(reason)timingButton.classList.add("unresolved");
-      drawTiming(track,layer,windows);
-      if(room){
-        const step=document.createElement("button");step.className="stepLabel";
-        step.textContent=stepLabel(layer,i);
-        step.onclick=()=>{active=i;edit(layer.marks.length===1?layer.marks[0]:undefined);};track.append(step);
-      }
-      if(reason){
-        const empty=document.createElement("span");empty.className="noMatch";empty.textContent=reason;
-        row.querySelector(".lane")!.append(empty);
-      }
-      timingButton.onclick=()=>editTiming(track,layer,layer.rule);
-      if(!room&&!frozen&&!routing){
-        const link=document.createElement("button");link.className="linkButton";
-        link.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7 0l4-4a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-4 4a5 5 0 0 0 7 7l2-2"/></svg>';
-        menu.parentElement!.before(link);
-        links.mount(layer,link,timingButton,windows);
-      }
-      eye.title=isolated?"Restore layer stack":"Toggle visibility · Alt-click to isolate";
-      eye.setAttribute("aria-label",isolated?"Restore layer stack":"Toggle "+layer.name);
-      eye.setAttribute("aria-pressed",String(layer.visible));
-      row.classList.toggle("muted",!layer.visible);
-      eye.onclick=e=>{
-        if(isolated||e.altKey&&layer.visible&&layers.length>1){solo(i);return;}
-        layer.visible=!layer.visible;save();render();
-      };
-      menu.options[1].disabled=!i||!!layer.locked;menu.options[2].disabled=i===layers.length-1||!!layer.locked;menu.options[3].disabled=layers.length===1||!!layer.locked;
-      if(layers.length>1&&layer.visible)menu.add(new Option(isolated?"Show all layers":"Isolate layer","solo"),1);
-      if(layer.marks.length){
-        const transform=new Option("Transform layer…","transform");
-        transform.disabled=!layer.visible||!!layer.locked;
-        menu.add(transform,1);
-        const duplicate=new Option("Duplicate layer","duplicate");
-        duplicate.disabled=layers.length>=256;menu.add(duplicate,2);
-        if(!layer.locked&&destinations(layer).length>1)menu.add(new Option("Position checks…","checks"),2);
-        const group=document.createElement("optgroup");group.label="Select drawing";
-        group.disabled=!!layer.locked;
-        layer.marks.forEach((m,j)=>group.append(new Option((j+1)+" · "+(m.note||(!m.assignment?drawingName(m):""))+(m.assignment?" "+assignee(m.assignment):""),"pick/"+j)));
-        menu.append(group);
-      }
-      const toggleLock=()=>{
-        layer.locked=!layer.locked;
-        if(layer.locked&&picked.size&&layer.marks.some(m=>picked.has(m)))selected=undefined;
-        save();render();
-      };
-      menu.add(new Option(layer.locked?"Unlock layer":"Lock layer","lock"),1);
-      if(layer.locked){
-        const unlock=document.createElement("button");
-        unlock.className="unlockLayer";unlock.title="Unlock "+layer.name;unlock.setAttribute("aria-label",unlock.title);
-        unlock.innerHTML='<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="7" width="10" height="8" rx="1"/><path d="M5 7V4a3 3 0 0 1 6 0v3M8 10v2"/></svg>';
-        unlock.onclick=toggleLock;eye.after(unlock);
-      }
-      menu.onchange=()=>{
-        if(!menu.value)return;
-        if(menu.value==="lock"){toggleLock();return;}
-        if(menu.value==="solo"){menu.value="";solo(i);return;}
-        if(menu.value==="checks"){
-          menu.value="";active=i;timing.close();edit();review.bulk(layer);return;
+      let track:HTMLElement|undefined;
+      const row=node("div","layerRow");
+      row.dataset.layer=String(i+1);
+      if(!room){
+        const head=node("div","layerHead"),title=node("div","railTitle"),meta=node("div","layerTitle");
+        const choose=action(layer.name,()=>chooseLayer(i),"trackName");
+        choose.title=layer.name+" · Select layer";choose.setAttribute("aria-label","Select layer "+(i+1)+" · "+layer.name);
+        const timingButton=action("",()=>openTiming(i),"timing");
+        timingLabel(timingButton,layer.rule,stats);
+        const t=layer.rule.trigger;
+        if(t.kind==="fixed")timingButton.textContent=shortTime(t.start)+" – "+shortTime(t.end);
+        if(routing&&route){
+          const [start,end]=route.span(layer.rule);
+          timingButton.textContent=t.kind==="always"?"Whole recording":"Recording time";
+          timingButton.title=timecode(start)+" – "+timecode(end);
         }
-        if(menu.value==="transform"){
-          if(layer.marks.some(held)){menu.value="";fixedHint();return;}
-          menu.value="";active=i;timing.close();edit(layer.marks[0]);builder.open(layer.marks);return;
+        timingButton.disabled=!!layer.locked;
+        timingButton.title+=" · "+(reason??"Change timing");
+        if(reason)timingButton.classList.add("unresolved");
+        const index=action(String(i+1),()=>chooseLayer(i),"layerIndex");
+        index.setAttribute("aria-label","Edit "+layer.name);
+        meta.append(choose,timingButton);
+        title.append(index,meta);
+        const lane=node("div","lane");
+        track=node("div","clips");lane.append(track);head.append(title,lane);row.append(head);
+        lanes.append(row);
+        row.classList.toggle("locked",!!layer.locked);
+        row.classList.toggle("muted",!layer.visible);
+        row.classList.toggle("emptyLayer",!layer.marks.length);
+        if(!frozen&&!routing){
+          const link=node("button","linkButton");link.append(glyph("link"));title.append(link);
+          links.mount(layer,link,timingButton,windows);
         }
-        if(menu.value==="duplicate"){
-          const copy=structuredClone(layer);
-          for(const m of copy.marks)delete m.privateNotes;
-          delete copy.locked;
-          copy.name=layer.name.slice(0,28)+" · Copy";
-          const before=layers.slice();
-          active=i+1;layers.splice(active,0,copy);selected=copy.marks[0];
-          remapSteps(steps,before,layers);
-          save();render();
-          const field=lanes.children[active].querySelector("input")!;
-          field.scrollIntoView({block:"nearest"});field.readOnly=false;field.focus();field.select();return;
-        }
-        if(menu.value.startsWith("pick/")){
-          const m=layer.marks[Number(menu.value.slice(5))];menu.value="";active=i;edit(m);
-          if(!room&&layer.rule.trigger.kind==="clips")seek(Math.min(duration,(m.start+m.end)/2));
-          else if(windows.length&&!activeWindow(windows,now,duration))seek(windows[0].start);
-          return;
-        }
-        const before=layers.slice();
-        layers.splice(i,1);
-        if(menu.value!=="delete"){active=menu.value==="up"?i-1:i+1;layers.splice(active,0,layer);}
-        else {active=Math.min(i,layers.length-1);isolated=false;}
-        remapSteps(steps,before,layers);
-        selected=undefined;save();render();
-      };
-      track.onclick=e=>{
-        if(e.target!==track)return;
-        active=i;edit();seek(Math.round(duration*e.offsetX/track.clientWidth));
-      };
+        drawTiming(track,layer,windows);
+        if(reason)lane.append(node("span","noMatch",reason));
+        track.onclick=e=>{
+          if(e.target!==track)return;
+          chooseLayer(i);seek(Math.round(duration*e.offsetX/track!.clientWidth));
+        };
+      }
       const groups=formationClips(layer),clips=new Map<Mark,HTMLButtonElement>();
       for(const mark of layer.marks){
         const group=groups.get(mark)??[mark];
         const el=document.createElement("button"),clip=clips.get(group[0])??document.createElement("button");
         const path=ink.path();
         root.append(el);items.push({mark,el,clip,group,layer,path});
+        el.dataset.layer=String(i+1);
+        el.setAttribute("aria-description","Layer "+(i+1)+" · "+layer.name);
         el.className="flag";markLabel(el,mark);el.hidden=true;el.tabIndex=tools.hidden?-1:0;el.style.zIndex=String(Math.min(12,(frozen?.layers??layers).length-i));
         if(layer.locked){el.tabIndex=-1;el.classList.add("fixedMark");el.title=layer.name+" · Locked";}
         if(!mark.token)measureLabels.observe(el);
@@ -2052,12 +2246,12 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
           },{...opts,capture:true});
           signal.addEventListener("abort",cancel,opts);
         };
-        if(mark!==group[0])continue;
+        if(!track||mark!==group[0])continue;
         clips.set(mark,clip);track.append(clip);
         if(!room&&layer.rule.trigger.kind==="clips")bindClip(clip,layer,group);
         else {clip.className="clip";setClip(clip,group);}
       }
-      disclose(row,layer,i,windows,clips);
+      if(track)disclose(row,layer,i,windows,clips);
     });
     if(!routing)targets?.mount(lanes,isolated,layers,(layer,skipped)=>{
       if(layer.marks.length){
@@ -2066,6 +2260,8 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
       }
       if(skipped.length)status.textContent="No unique anchor or position for "+[...new Set(skipped)].join(", ");
     },clip=>{seek(clip.start);ops?.select(clip.id);});
+    if(!inspector.panel.hidden)inspector.render();
+    else events.close();
     lanes.scrollTop=scroll;
     hasLabels=items.some(i=>i.mark.anchor||!i.mark.token);
     changedBounds=true;
@@ -2078,17 +2274,20 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
     objects.rebuild();
     buttons();
   }
-  function addTimedLayer(span?:Interval){
+  function addTimedLayer(span?:Interval,name=suggestedLayerName(layers),move=false){
+    eventAim=undefined;
     if(readOnly||layers.length>=256){notice(readOnly?"This plan is read only":"Layer limit reached",true);return;}
-    const layer=newLayer("Layer "+(layers.length+1));
-    if(span)layer.rule=routing&&route?route.rule(route.fromPull(span)):{title:"Selected time",trigger:{kind:"fixed",start:span[0],end:span[1]}};
-    active=layers.length;layers.push(layer);
-    selected=undefined;save();render();
-    // Recorded raid markers follow the editable layers.
-    const name=lanes.children[active].querySelector<HTMLInputElement>(".layerTitle input")!;
-    name.readOnly=false;name.focus();name.select();
+    const layer=newLayer(name);
+    if(span)layer.rule=routing&&route?route.rule(route.fromPull(span)):{title:"Time range",trigger:{kind:"fixed",start:span[0],end:span[1]}};
+    layers.push(layer);
+    if(move){
+      const error=moveItems(layer,new Set(picked),true);
+      if(error)layers.pop();
+      return;
+    }
+    active=layers.length-1;selected=undefined;save();render();inspector.reveal();revealTrack();
   }
-  button("add").onclick=()=>addTimedLayer();
+  button("add").onclick=()=>inspector.addLayer(button("add"));
   button("place").onclick=()=>edit(undefined,[],false,true);
   radius.onchange=()=>{if(selected){
     selected.radius=Number(radius.value);
@@ -2105,12 +2304,9 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
     setClip(item.clip,item.group);
     const object=objectRows.get(selected);
     object?.label();if(object?.clip)setClip(object.clip,[selected]);
-    const index=item.layer.marks.indexOf(selected);
-    const option=lanes.children[active].querySelector<HTMLOptionElement>('option[value="pick/'+index+'"]');
-    if(option)option.textContent=(index+1)+" · "+(selected.note||(!selected.assignment?drawingName(selected):""))+(selected.assignment?" "+assignee(selected.assignment):"");
-    if(item.layer.marks[0]===selected)drawTiming(item.clip.parentElement!,item.layer,resolved.get(item.layer)??[]);
+    if(!room&&item.layer.marks[0]===selected)drawTiming(item.clip.parentElement!,item.layer,resolved.get(item.layer)??[]);
   };
-  input.onchange=()=>{save();notes.rename();objects.rebuild();if(room)updateLabel(layers[active],active);};
+  input.onchange=()=>{save();notes.rename();objects.rebuild();inspector.refreshItem(layers[active]);};
   let noteBefore="";
   input.onfocus=()=>{noteBefore=input.value;};
   input.onkeydown=e=>{
@@ -2119,22 +2315,26 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
     if(e.key==="Enter"||e.key==="Escape")input.blur();
   };
   function canPlace(){
+    if(eventAim){
+      if(readOnly||layers.length>=256){notice(readOnly?"This plan is read only":"Layer limit reached",true);return false;}
+      return true;
+    }
     if(layers[active].locked){notice("Unlock "+layers[active].name+" before placing",true);return false;}
     if(!layers[active].visible){notice("Show "+layers[active].name+" before placing",true);return false;}
     if(room&&layers[active].rule.trigger.kind==="clips"){
-      lanes.children[active].querySelector<HTMLButtonElement>(".timing")!.click();return false;
+      openTiming(active);return false;
     }
     return true;
   }
   function placeMark(mark:Mark,t:number,keepPlayhead=false){
     if(!canPlace())return;
+    const targeted=!!eventAim;
+    placeOnEvent();
     const [start,end]=clipRange(t);
-    if(!routing&&range()&&!layers[active].marks.length&&layers[active].rule.trigger.kind==="always"){
-      layers[active].rule={title:"Fixed clips",trigger:{kind:"clips"}};
-    }
     selected=layers[active].rule.trigger.kind==="clips"?{...mark,start,end}:{...mark,start:0,end:0};
     if(layers[active].followAffected&&canFollow(layers[active].rule)&&!selected.anchor&&selected.token===undefined)selected.anchor={kind:"affected"};
     layers[active].marks.push(selected);save();render();
+    if(targeted)revealTrack();
     const matches=resolved.get(layers[active])??[];
     if(keepPlayhead){
       const visible=layers[active].rule.trigger.kind==="clips"?clipContains(selected,t,duration):activeWindow(matches,t,duration);
@@ -2155,15 +2355,15 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
   function placementHint(){
     if(!pending)return;
     const {parts,suggestion}=pending;
-    const linking=studio?.autoLink&&suggestion;
-    hint.textContent="Place "+(parts[0].note||"selection")+" · "+(linking?"New linked layer":layers[active].name);
+    const linking=!eventAim&&studio?.autoLink&&suggestion;
+    hint.textContent="Place "+(parts[0].note||"selection")+" · "+(linking?"New linked layer":eventAim?.layer.name??layers[active].name);
   }
   function placeAsset(point:Point,t:number){
     const asset=pending;
     if(!asset||!canPlace())return;
     const {parts,suggestion}=asset;
-    const rule=routing?undefined:placementRule(suggestion,studio?.autoLink);
-    const dest=rule?newLayer((parts[0].groundSpell?"FX · ":"").concat(rule.title).slice(0,35)):layers[active];
+    const rule=routing||eventAim?undefined:placementRule(suggestion,studio?.autoLink);
+    const dest=rule?newLayer((parts[0].groundSpell?"FX · ":"").concat(rule.title).slice(0,35)):eventAim?.layer??layers[active];
     if(readOnly||rule&&layers.length>=256||dest.marks.length+parts.length>2000){
       notice("Cannot add more objects to this plan",true);return;
     }
@@ -2194,6 +2394,7 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
         [m.start,m.end]=dest.rule.trigger.kind==="clips"?span:[0,0];m.group=group;
         if(dest.followAffected&&canFollow(dest.rule)&&!m.token)m.anchor={kind:"affected"};
       }
+      placeOnEvent();
       dest.marks.push(...marks);selected=marks[0];save();render();choose(marks);
     }
     if(rule)lanes.children[active]?.scrollIntoView({block:"nearest"});
@@ -2205,10 +2406,11 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
     start:drawing.start,drawColor:drawing.color,
     change(){const marks=[...picked];save();render();choose(marks);requestScene();},
     redraw:requestScene,message:notice,effectsChanged(){refresh();requestScene();},
-    placementChanged:placementHint,
+    placementChanged:placementHint,destination:()=>eventAim?.layer.name??layers[active].name,
+    choosingEvent:()=>!!eventAim||events.targeting(),
     place(parts,suggestion,drop){
       if(!canPlace()||!parts.length)return;
-      edit(undefined,[],false,true);pending={parts,suggestion};
+      inspector.clearArena();edit(undefined,[],false,true);pending={parts,suggestion};
       radius.value=String(parts[0].radius??0);
       if(radius.selectedIndex<0)radius.add(new Option(String(parts[0].radius)+" yd",String(parts[0].radius),false,true));
       radius.hidden=!!parts[0].token||!!parts[0].shape||!!parts[0].to||parts.length>1||!!(parts[0].spell&&footprint(parts[0].spell,scene.version)?.angle);
@@ -2233,7 +2435,9 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
   return {
     initial,props,get hand(){return !!studio?.hand;},
     get cameraAllowed(){return !drawing.dragging&&!root.matches(".movingDrawing,.boxing,.retiming");},
-    suggest,addTimedLayer,bindLinks:links.bind,
+    suggest,addTimedLayer,bindLinks(...args:Parameters<typeof links.bind>){
+      timeline=args[0];links.bind(...args);events.bind(timeline);
+    },
     observePhases(listener:(items:Phase[],saved:boolean)=>void){
       phaseListener=listener;syncPhases();
     },
@@ -2330,14 +2534,8 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
       if(!overlay)setOverlay(true);
       else canCompare();
     },
-    step(delta:number){
-      let next=active+delta;
-      while(isolated&&layers[next]&&!layers[next].visible)next+=delta;
-      if(!layers[next])return;
-      active=next;edit();
-      lanes.children[active]?.scrollIntoView({block:"nearest"});
-    },
     enable(on:boolean){
+      eventAim=undefined;
       studio?.reset();props.length=0;links.close();
       targets?.restore();
       notes.close();
@@ -2349,7 +2547,8 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
       follow.close();missing.hidden=true;
       exact.close();routeTime?.close();timing.close();closeSelectionMenu();palette.hidden=files.hidden=formation.hidden=true;
       if(!on){drawing.reset();objects.close();notifyConflicts([]);boxMode=false;root.classList.remove("boxMode");canvas.classList.remove("boxMode");}
-      tools.hidden=lanes.hidden=!on;
+      tools.hidden=lanes.hidden=inspector.panel.hidden=!on;
+      if(!on)inspector.close();
       card.hidden=choices.hidden=true;
       overlay=false;root.classList.remove("comparePlanOn");compare.textContent="Show plan";compare.setAttribute("aria-pressed","false");
       canCompare();
@@ -2362,7 +2561,7 @@ export function planLayer(root:HTMLElement,canvas:HTMLCanvasElement,scene:Scene,
     place(e:PointerEvent,camera:Camera,t:number,name?:string){
       if(shown||studio?.hand)return true;
       if(builder.visible()||drawing.creating)return true;
-      if(!placing || !layers[active].visible){
+      if(!placing || !eventAim&&!layers[active].visible){
         if(!tools.hidden&&picked.size)edit();
         return false;
       }

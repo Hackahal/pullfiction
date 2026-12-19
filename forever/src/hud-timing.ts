@@ -11,7 +11,7 @@ type Choice={rule:Rule;spell?:number;group:string};
 export const markerRule=(icon:number):Rule=>({title:markerName(icon),trigger:{kind:"marker",icon}});
 export type PlanAction=(actor:number,spell:number,kind:import("./plan-timing.ts").SpellCondition)=>HTMLButtonElement|undefined;
 type Destination={names:string[];index:number;change:(index:number,rule:Rule)=>void};
-export function timingOptions(e:Evidence,tracks:Channel[]){
+export function timingOptions(e:Evidence,tracks:Channel[],encounterOnly=false){
   const c=e.stats.combat,choices=new Map<string,Choice>();
   function add(trigger:Trigger,title:string,group:string,spell?:number){
     const key=JSON.stringify(trigger);
@@ -64,6 +64,17 @@ export function timingOptions(e:Evidence,tracks:Channel[]){
   for(const m of e.stats.worldMarkers??[])if(m.placed&&markerNames[m.icon-1]){
     const rule=markerRule(m.icon);
     add(rule.trigger,rule.title,"World markers");
+  }
+  if(encounterOnly){
+    // Include effects applied to raiders by a boss or add. Player actions
+    // and personal cooldowns remain available through advanced timing.
+    const hostiles=new Set([...e.stats.bosses,...e.stats.enemies??[]].map(b=>b.id));
+    const debuffs=new Set<number>();
+    for(const actor of e.stats.actors)for(const aura of c.units[actor.id]?.auras??[]){
+      if(aura.harmful&&hostiles.has(aura.source))debuffs.add(aura.spell);
+    }
+    for(const spell of debuffs)add({kind:"debuff",subject:{kind:"raid"},spell},c.spells[spell]?.name??"Spell "+spell,"Raid debuffs",spell);
+    return [...choices.values()];
   }
   add({kind:"death",subject:{kind:"raid"}},"Any player dies","Raid");
   for(const a of e.stats.actors)spells(a.id,{kind:"raid"},"Raid");
@@ -381,7 +392,7 @@ export function timingEditor(root:HTMLElement,e:Evidence,seek:(t:number)=>void,s
   get("another").onclick=get("event").onclick=()=>find();
   get("returnRule").onclick=()=>render(advanced);
   get("changeEnd").onclick=get("pickEnd").onclick=()=>find(true);
-  return {close,open(current:Rule,tracks:Channel[],save:(r:Rule,change?:PhaseEdit)=>void,show:(spans?:Window[])=>void,adjust=false,destination?:Destination,library?:Library){
+  return {close,findEvent(){find();search.focus({preventScroll:true});},open(current:Rule,tracks:Channel[],save:(r:Rule,change?:PhaseEdit)=>void,show:(spans?:Window[])=>void,adjust=false,destination?:Destination,library?:Library){
     close();commit=save;preview=show;book=library;draft=undefined;
     const choices=catalog?[...catalog.filter(c=>c.rule.trigger.kind!=="marker"),
       ...markerNames.map((_,i)=>({rule:markerRule(i+1),group:"World markers"}))]:timingOptions(e,tracks);

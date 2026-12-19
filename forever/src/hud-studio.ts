@@ -14,7 +14,7 @@ type StudioOps={
   now:()=>number;selection:()=>Mark[];select:(box:boolean)=>void;group:()=>void;
   change:()=>void;start:(kind:Drawing,rectangle?:boolean,primitive?:Shape["primitive"])=>void;drawColor:(color:string)=>void;
   place:(parts:Partial<Mark>[],suggestion?:Rule,drop?:PointerEvent)=>void;
-  placementChanged:()=>void;
+  placementChanged:()=>void;destination:()=>string;choosingEvent:()=>boolean;
   message:(text:string)=>void;redraw:()=>void;effectsChanged:()=>void;room?:number[];
 };
 const paths={
@@ -48,7 +48,7 @@ const controls={
   menu:"M4 6h16M4 12h16M4 18h16M9 4v4m6 2v4m-6 2v4",
 };
 type Tool=keyof typeof paths;
-function glyph(key:Tool|keyof typeof controls){
+export function glyph(key:Tool|keyof typeof controls){
   const icon=document.createElementNS("http://www.w3.org/2000/svg","svg");
   icon.setAttribute("viewBox","0 0 24 24");icon.setAttribute("aria-hidden","true");
   icon.innerHTML='<path d="'+(key in paths?paths[key as Tool]:controls[key as keyof typeof controls])+'"/>';return icon;
@@ -99,7 +99,14 @@ export function studioTools(root:HTMLElement,tools:HTMLElement,e:Evidence&{scene
     tool=key;title.textContent=names[key];
     root.classList.toggle("studioPan",key==="hand");
     root.classList.toggle("studioErase",key==="eraser");
-    for(const [k,b] of buttons)b.setAttribute("aria-pressed",String(k===key));
+    for(const [k,b] of buttons){
+      const on=k===key||!!b.dataset.variants?.split(" ").includes(key);
+      b.setAttribute("aria-pressed",String(on));
+      if(b.dataset.variants){
+        b.firstElementChild!.replaceWith(glyph(on?key:k as Tool));
+        b.querySelector("span")!.textContent=on?names[key]:b.dataset.label!;
+      }
+    }
   }
   function use(key:Tool){
     fly.hidden=true;
@@ -107,6 +114,7 @@ export function studioTools(root:HTMLElement,tools:HTMLElement,e:Evidence&{scene
       if(!library.hidden&&tab===key){library.hidden=true;return;}
       library.hidden=false;search.value="";browse(key);library.dispatchEvent(new Event("revealTool"));return;
     }
+    library.hidden=true;
     if(key==="objects"){old("objects").click();return;}
     if(key==="position"||key==="text"){
       o.place([{note:key==="text"?"Instruction":"Stack here",radius:0}]);
@@ -117,40 +125,51 @@ export function studioTools(root:HTMLElement,tools:HTMLElement,e:Evidence&{scene
       return;}
     activate(key);o.redraw();
   }
-  function add(id:Tool,letter="",options?:Tool[]){
+  type ToolKey=[Tool,string?,string?];
+  function add([id,letter,digit]:ToolKey,label=names[id],variants?:ToolKey[]){
     const pick=()=>use(id);
-    let held=false,timer=0;
-    const b=action("",()=>{if(!held)pick();held=false;});
-    buttons.set(id,b);b.append(glyph(id));rail.append(b);
-    const digit=({select:"1",rect:"2",diamond:"3",ellipse:"4",arrow:"5",route:"6",freehand:"7",text:"8",eraser:"0"} as Partial<Record<Tool,string>>)[id];
+    const b=action("",()=>{if(variants)open();else pick();},"railTool");
+    b.append(glyph(id),node("span","",label));
+    buttons.set(id,b);rail.append(b);
     const keys=[letter,digit].filter(Boolean);
-    b.dataset.tip=[names[id]+(keys.length?"  ·  "+keys.join(" / "):""),help[id],options?"Right-click for related tools":""].filter(Boolean).join("\n");
-    b.setAttribute("aria-label",names[id]);
-    if(letter)shortcuts.set("Key"+letter,pick);
-    if(digit)shortcuts.set("Digit"+digit,pick);
+    b.dataset.tip=[label+(keys.length?"  ·  "+keys.join(" / "):""),help[id],variants?.map(([k])=>names[k]).join(" · ")].filter(Boolean).join("\n");
+    b.setAttribute("aria-label",label);
     if(keys.length)b.setAttribute("aria-keyshortcuts",keys.join(" "));
-    if(!options)return;
+    function shortcut([tool,letter,digit]:ToolKey){
+      if(letter)shortcuts.set("Key"+letter,()=>use(tool));
+      if(digit)shortcuts.set("Digit"+digit,()=>use(tool));
+    }
+    shortcut([id,letter,digit]);
+    if(!variants)return;
+    for(const key of variants)shortcut(key);
+    b.dataset.label=label;
+    b.dataset.variants=variants.map(([k])=>k).join(" ");
     b.classList.add("hasVariants");b.setAttribute("aria-haspopup","true");
     function open(){
       fly.replaceChildren();fly.hidden=false;
-      for(const option of options!){
-        const el=action(names[option],()=>use(option));el.prepend(glyph(option));fly.append(el);
+      for(const [option,letter,digit] of variants!){
+        const el=action(names[option],()=>{use(option);b.focus({preventScroll:true});});
+        el.prepend(glyph(option));el.append(node("kbd","",letter??digit??""));fly.append(el);
       }
       const r=b.getBoundingClientRect();
-      fly.style.left=(r.right+fly.offsetWidth+10<innerWidth?r.right+8:r.left-fly.offsetWidth-8)+"px";
+      fly.style.left=Math.max(6,Math.min(innerWidth-fly.offsetWidth-6,r.right+8))+"px";
       fly.style.top=Math.max(6,Math.min(innerHeight-fly.offsetHeight-6,r.top))+"px";
+      fly.querySelector("button")?.focus({preventScroll:true});
     }
     b.oncontextmenu=ev=>{ev.preventDefault();open();};
-    b.onpointerdown=ev=>{if(!ev.button){held=false;timer=window.setTimeout(()=>{held=true;open();},360);}};
-    b.onpointerup=b.onpointercancel=b.onpointerleave=()=>clearTimeout(timer);
-    signal.addEventListener("abort",()=>clearTimeout(timer),{once:true});
   }
-  add("select","V");add("box","M");add("hand","H");rail.append(node("hr"));
+  add(["select","V","1"]);add(["hand","H"]);rail.append(node("hr"));
   // Keep WASD available to the camera even before flight starts.
-  add("rect","R");add("diamond");add("ellipse","O",["ellipse","ring","cone","rect","area"]);
-  add("arrow","",["arrow","route"]);add("route","L");add("freehand","P");add("text","T");add("eraser","E");rail.append(node("hr"));
-  add("position");add("ring");add("cone");add("area");
-  add("markers");add("players");add("encounter");add("saved");add("objects");
+  add(["position"]);add(["arrow",undefined,"5"]);
+  add(["ring"],"Shapes",[["ring"],["cone"],["rect","R","2"],["ellipse","O","4"],["diamond",undefined,"3"],["area"],["route","L","6"]]);
+  add(["freehand","P","7"]);add(["text","T","8"]);add(["eraser","E","0"]);rail.append(node("hr"));
+  add(["markers"]);add(["players"]);add(["encounter"],"Mechanics");add(["saved"],"Saved");
+  shortcuts.set("KeyM",()=>use("box"));
+  const select=buttons.get("select")!;
+  const box=action("",()=>use("box"),"selectBox");
+  symbol(box,"box","Marquee","Marquee · M\nDrag to select several objects");
+  buttons.set("box",box);
+  const primary=node("div","selectionTools");select.before(primary);primary.append(select,box);
   const swatches=node("div","studioColors"),fg=node("input"),bg=node("input");
   for(const [input,name,color] of [[fg,"Foreground","#87e8da"],[bg,"Background","#ff8379"]] as const){
     input.type="color";input.title=name+" color";input.setAttribute("aria-label",input.title);input.value=color;swatches.append(input);
@@ -184,7 +203,9 @@ export function studioTools(root:HTMLElement,tools:HTMLElement,e:Evidence&{scene
   const destination=node("span","studioDestination");
   const timingHints:(()=>void)[]=[];
   function showPlacement(){
-    destination.textContent=auto.checked?"New linked layer":"Active layer";
+    auto.disabled=o.choosingEvent();
+    destination.textContent=auto.checked&&!auto.disabled&&tab==="encounter"?"New linked layer":"To "+o.destination();
+    destination.title=destination.textContent;
     for(const update of timingHints)update();
   }
   const storage="forever.studio.assets.v1";
@@ -251,9 +272,9 @@ export function studioTools(root:HTMLElement,tools:HTMLElement,e:Evidence&{scene
         if(a.rule&&!o.room){
           const tag=node("em");tag.append(glyph("link"));b.append(tag);
           timingHints.push(()=>{
-            tag.hidden=!auto.checked;
-            b.setAttribute("aria-label",[...details,auto.checked?"New linked layer":"Active layer"].join(" · "));
-            b.dataset.tip=[...details,...(auto.checked?["New linked layer",a.preview]:["Active layer · Link later from the timeline"])].join("\n");
+            tag.hidden=!auto.checked||auto.disabled;
+            b.setAttribute("aria-label",[...details,auto.checked&&!auto.disabled?"New linked layer":"Active layer"].join(" · "));
+            b.dataset.tip=[...details,...(auto.checked&&!auto.disabled?["New linked layer",a.preview]:["Active layer · Link later from the timeline"])].join("\n");
           });
         }else{
           b.setAttribute("aria-label",[...details,"Active layer"].join(" · "));
@@ -308,6 +329,7 @@ export function studioTools(root:HTMLElement,tools:HTMLElement,e:Evidence&{scene
       }catch{o.message("Saved assets could not be read");}
       foot.append(store);
     }
+    if(!foot.contains(destination)){foot.append(destination);showPlacement();}
     if(!count)list.append(node("small","studioEmpty",q?"No matches":tab==="saved"?"Select objects on the canvas to save them here.":"No assets available for this encounter."));
     list.scrollTop=0;
   }
@@ -350,7 +372,7 @@ export function studioTools(root:HTMLElement,tools:HTMLElement,e:Evidence&{scene
     }else if(fn)fn();else return;
     ev.stopImmediatePropagation();ev.preventDefault();
   },{signal,capture:true});
-  return {selection,resumeErase(){activate("eraser");},drawing(kind?:Drawing,rectangle=false,primitive?:Shape["primitive"]){activate(primitive??(rectangle?"rect":kind??"select"));},
+  return {selection,use,destination:showPlacement,resumeErase(){activate("eraser");},drawing(kind?:Drawing,rectangle=false,primitive?:Shape["primitive"]){activate(primitive??(rectangle?"rect":kind??"select"));},
     reset(){auto.checked=false;library.hidden=fly.hidden=true;activate("select");},
-    get autoLink(){return !o.room&&auto.checked;},get effects(){return effects;},get hand(){return tool==="hand";},get erasing(){return tool==="eraser";}};
+    get autoLink(){return !o.room&&auto.checked&&!auto.disabled;},get effects(){return effects;},get hand(){return tool==="hand";},get erasing(){return tool==="eraser";}};
 }

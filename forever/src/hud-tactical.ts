@@ -132,10 +132,10 @@ export function tacticalView(root:HTMLElement,scene:Scene,stats:HudData,colors:M
     const hit=nearest(e.clientX,e.clientY);
     if(hit?.id)actions.follow(hit.id);
   };
-  const lower=root.querySelector<HTMLElement>(".transport")!;
-  let lowerHeight=150;
+  const lower=root.querySelector<HTMLElement>(".transport");
+  let lowerHeight=lower?150:24;
   const resize=new ResizeObserver(([entry])=>{lowerHeight=entry.contentRect.height+24;if(!surface.hidden)refresh();});
-  resize.observe(lower);
+  if(lower)resize.observe(lower);
   function fitRaid(rows:Rows,width:number,height:number){
     const positions=rows.flatMap(({unit,pose})=>pose.kind!=="unknown"&&(unit.type==="Player"||unit.role==="Boss")
       &&pose.deadSince===undefined&&!hidden.has(unit.id+":"+unit.instance)?[pose]:[]);

@@ -22,10 +22,7 @@ export function planRoomHud(canvas:HTMLCanvasElement,scene:Scene,room:PlanArena,
     </div>
     <div class="settings smoke" hidden><button class="layout">Reset layout</button></div>
     <div class="planTools smoke"></div>
-    <div class="transport smoke">
-      <div class="head"><b>Plan layers</b><span class="push"></span><button class="before" aria-label="Previous layer">‹</button><button class="after" aria-label="Next layer">›</button></div>
-      <div class="layers"></div>
-    </div>`;
+`;
   document.body.append(root);document.body.classList.add("replay-ui");
   iconTooltips(root,signal);
   const find=(s:string)=>root.querySelector<HTMLElement>("."+s)!;
@@ -60,8 +57,6 @@ export function planRoomHud(canvas:HTMLCanvasElement,scene:Scene,room:PlanArena,
   const back=Number(query.get("return"));
   find("attach").hidden=!Number.isSafeInteger(back)||back<=0;
   find("attach").onclick=()=>location.assign(keepRun("/?fight="+back+"&ms="+(Number(query.get("ms"))||0)+(guide?"&guide="+room.encounter+"&reviewFight="+back+"&workspace=plan":"")));
-  find("before").onclick=()=>plan.step(-1);
-  find("after").onclick=()=>plan.step(1);
   let startX=0,startY=0;
   canvas.addEventListener("pointerdown",e=>{startX=e.clientX;startY=e.clientY;},{signal});
   canvas.addEventListener("pointerup",e=>{
