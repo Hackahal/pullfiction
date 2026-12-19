@@ -11,7 +11,7 @@ import { modelKey } from "./model-assets.ts";
 import type { Textures } from "./texture.ts";
 import type { Visual } from "./spell-visuals.ts";
 import { attachmentScale } from "./effect-scale.ts";
-import { effectTime } from "./effect-clock.ts";
+import { attachmentWeight, effectTime } from "./effect-clock.ts";
 import { beams } from "./beams.ts";
 import {groundKits,kitLifetime,previewElapsed} from "./plan-studio.ts";
 import { areaFlight, missilePath, rollingPath, rollingAnimation, orbPath, type Path } from "./projectile-path.ts";
@@ -55,7 +55,7 @@ type Skin = ReturnType<typeof readSkin>;
 type Rig = ReturnType<Skin["spawn"]>;
 type Emitter = ReturnType<typeof readParticles>;
 type Ribbon = ReturnType<typeof readRibbons>;
-type Socket = {group:T.Group; rig:Rig; skeleton?:T.Skeleton; cloud?:ReturnType<Emitter["spawn"]>; trail?:ReturnType<typeof trailFor>;
+type Socket = {opacity?:{value:number}[]; group:T.Group; rig:Rig; skeleton?:T.Skeleton; cloud?:ReturnType<Emitter["spawn"]>; trail?:ReturnType<typeof trailFor>;
   conform?:(matrix:T.Matrix4)=>void};
 type Placement = (key:string,slot:number,t:number,out:T.Matrix4,ground?:boolean)=>boolean;
 type Entry = { visual: Visual; stop:number; seed:number;
@@ -141,8 +141,10 @@ export function spells(scene:T.Scene, data:Scene, read:Reader, textures:Textures
     const world=visual.orb || visual.roll || visual.missile || visual.plantedAt!==undefined;
     const schedule=world ? missiles : attached.get(key) ?? new Map<number,Entry[]>();
     if (!world) attached.set(key,schedule);
-    const stop=visual.end+Math.max(emitters.get(visual.fileDataID)?.tailMs ?? 0,
+    const tail=Math.max(emitters.get(visual.fileDataID)?.tailMs ?? 0,
       ribbons.get(visual.fileDataID)?.tailMs ?? 0);
+    // A fully blended-out attachment has no visible particle tail.
+    const stop=visual.clock?.blend ? Math.min(visual.end+tail,visual.start+visual.clock.blend.duration) : visual.end+tail;
     const entry={visual,stop,seed:Math.imul(visual.start+index+1, 0x9e3779b1)};
     for(let second=Math.floor(visual.start/1000);second*1000<stop;second++) {
       const row=schedule.get(second) ?? [];
@@ -292,6 +294,7 @@ export function spells(scene:T.Scene, data:Scene, read:Reader, textures:Textures
       const ribbon=ribbons.get(id);
       const trail=ribbon && trailFor(ribbon,textures,placementAt,part,observe);
       const group=new EffectGroup();
+      const opacity:Socket["opacity"]=part.clock?.blend ? [] : undefined;
       if (rig) group.add(rig.mesh);
       if (cloud) group.add(cloud.mesh);
       if (trail) group.add(trail.mesh);
@@ -300,6 +303,8 @@ export function spells(scene:T.Scene, data:Scene, read:Reader, textures:Textures
       // the live world matrix without recomposing every sprite and strip.
       group.traverse(node=>{
         if(node===group)return;
+        if (opacity && node!==rig?.mesh && node instanceof T.Mesh && node.material.uniforms?.effectAlpha)
+          opacity.push(node.material.uniforms.effectAlpha);
         node.matrixAutoUpdate=false;
         node.matrixWorldAutoUpdate=false;
         node.matrixWorld=group.matrixWorld;
@@ -313,7 +318,7 @@ export function spells(scene:T.Scene, data:Scene, read:Reader, textures:Textures
       });
       group.matrixAutoUpdate=false;
       const conform=ground && rig ? bindGround(rig.mesh.geometry,rig.mesh.material) : undefined;
-      item={group,rig,skeleton:rig?.mesh.skeleton,cloud,trail,conform};
+      item={group,rig,opacity,skeleton:rig?.mesh.skeleton,cloud,trail,conform};
       parent.add(group);
       slots.push(item);
     }
@@ -322,6 +327,13 @@ export function spells(scene:T.Scene, data:Scene, read:Reader, textures:Textures
     group.userData.kit=part.kit;
     used.push(item);
     const elapsed=t-part.start;
+    // The main draw also consumes worker-produced sprites. Update before the
+    // stream fast path, using absolute age so pooled slots survive seeks.
+    if (part.clock?.blend && item.opacity) {
+      const weight=attachmentWeight(part.clock.blend,elapsed);
+      rig?.setVisibility(weight);
+      for (const uniform of item.opacity) uniform.value=(part.alpha ?? 1)*weight;
+    }
     const factor=attachmentScale(part,transform.elements,parent.scale.x);
     rig?.billboard?.(transform,camera,factor);
     group.matrix.copy(transform).scale(scale.setScalar(factor));
