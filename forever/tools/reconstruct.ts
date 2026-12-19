@@ -243,8 +243,9 @@ function prepare(chapter:Chapter, report:Record<string,unknown>) {
   report.stationarySummons=stationarySummons(raw.events,pull,appearances,cues,spells,duration);
   const channels:NonNullable<Scene["beams"]>=[];
   const test=strict ? spellAudit(spells.spells,focus) : undefined;
-  const intervals = readVisuals(raw,pull,spells,duration,{items,beams:channels,motion:extras.motion,
-    height:pull.units.some(u=>u.entry===250079) ? stageGround(floor) : undefined,
+  let ground:ReturnType<typeof stageGround>|undefined;
+  const intervals = readVisuals(raw,pull,spells,duration,{items,creatures,beams:channels,motion:extras.motion,
+    height:(x,y)=>(ground??=stageGround(floor))(x,y),
     decision:test?.decision,trace:test?.trace});
   const hosts = new Set(appearances.filter(a=>a.base || a.forms.length).map(a=>a.id+":"+a.instance));
   const beams=channels.filter(b=>{
@@ -253,8 +254,17 @@ function prepare(chapter:Chapter, report:Record<string,unknown>) {
     textures.add(b.texture);
     return true;
   });
-  const bound = intervals.filter(v=>v.ground || hosts.has(v.id+":"+v.instance));
   const effectMeshes = new Set<number>(), emitters = new Set<number>(), trails = new Set<number>();
+  const bound = intervals.filter(v=>{
+    if (!v.ground && !hosts.has(v.id+":"+v.instance)) return false;
+    // A single mesh may have several creature skins in this chapter.
+    // Validate each variant before admitting it to the shared mesh set.
+    if (v.creatureTextures) {
+      if (!bind({fileDataID:v.fileDataID,textures:v.creatureTextures},true)) return false;
+      effectMeshes.add(v.fileDataID);
+    }
+    return true;
+  });
   for (const fileDataID of new Set(bound.map(v=>v.fileDataID))) {
     const key=modelKey({fileDataID});
     if (bind({fileDataID},true)) effectMeshes.add(fileDataID);

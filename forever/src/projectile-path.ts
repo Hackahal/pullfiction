@@ -100,15 +100,20 @@ export function missilePath(v:Visual,place:Place,homing:boolean,strict=false,
     destination.length=1;
   }
   const targetAt=(at:number)=>m.point ? undefined : endpoint(m.id+":"+m.instance,destination,at);
-  const from=endpoint(source,launch,v.start);
+  function floorPoint({x,y}:{x:number;y:number}) {
+    const height=world?.height(x,y);
+    if (!world || height===undefined) return;
+    const [ox,oy,oz]=world.origin;
+    return new Vector3(x-ox,y-oy,height-oz);
+  }
+  // An observed ground launch is independent of casting sockets. Several
+  // casts at one XY can disagree on facing without changing that origin.
+  const from=m.point && m.origin ? floorPoint(m.origin) : endpoint(source,launch,v.start);
   let to:Vector3|undefined;
   if (m.point) {
     // Sample exactly the same floor as the planted impact. No unit socket
     // or intervening victim pose participates in a fixed destination.
-    const {x,y}=m.point, height=world?.height(x,y);
-    if (!world || height===undefined) return null;
-    const [ox,oy,oz]=world.origin;
-    to=new Vector3(x-ox,y-oy,height-oz);
+    to=floorPoint(m.point);
   } else to=targetAt(v.end);
   if (!from || !to || from.distanceToSquared(to)<1e-8) return null;
   const length=from.distanceTo(to), span=v.end-v.start;
