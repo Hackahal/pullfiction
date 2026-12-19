@@ -1,7 +1,7 @@
-"""Produce a local, additive spell pack from a check-spells.ts report.
+"""Produce a local, additive spell pack from one or more check-spells.ts reports.
 
 python -B tools/spell-supplement.py --install WOW --library CASCLIB --wow-definitions WOW_TXT \
-    --pack BASE --audit AUDIT.json --output FRESH_DIRECTORY
+    --pack BASE --audit AUDIT.json [--audit OTHER.json ...] --output FRESH_DIRECTORY
 
 Conversion preserves shader IDs and TXAC. Drawing either still requires the
 corresponding renderer capability. No local client files or base pack are edited.
@@ -250,21 +250,40 @@ def ground_effects(store, base, read):
     return dict(effects=effects, missing=sorted(used.difference(textures))), files
 
 
-def main():
+def missing_models(audits, base):
+    ids = set()
+    for path in audits:
+        report = json.loads(path.read_bytes())
+        if report["summary"]["build"] != base["build"]["version"]:
+            raise ValueError(f"Audit must match the base pack build: {path}")
+        for key, entry in report["files"].items():
+            if entry["status"] != "missing":
+                continue
+            file = int(key)
+            if not 0 < file < 0xffffffff or f"model:id:{file}" in base["files"]:
+                raise ValueError(f"Expected missing FileDataIDs from check-spells.ts: {path}")
+            ids.add(file)
+    return sorted(ids)
+
+
+def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    for key in ("install", "library", "wow-definitions", "pack", "audit", "output"):
+    for key in ("install", "library", "wow-definitions", "pack", "output"):
         parser.add_argument("--"+key, type=Path, required=True)
-    args = parser.parse_args()
+    parser.add_argument("--audit", type=Path, action="append", required=True,
+                        help="Base pack check-spells.ts report (repeat for additional reports)")
+    return parser.parse_args(argv)
+
+
+def main():
+    args = parse_args()
     base = json.loads((args.pack/"manifest.json").read_bytes())
-    report = json.loads(args.audit.read_bytes())
     assets = runpy.run_path(str(SCRIPTS / "classic-assets.py"))
     build = assets["client_build"](args.install, "wowf")
     if (base["schema"] != 1 or base["status"] != "ready" or base["build"] != build or
-            base["revision"] != revision(base) or report["summary"]["build"] != build["version"]):
-        raise ValueError("Install, base pack and audit must match")
-    ids = sorted(int(k) for k, v in report["files"].items() if v["status"] == "missing")
-    if any(not 0 < k < 0xffffffff or f"model:id:{k}" in base["files"] for k in ids):
-        raise ValueError("Expected missing FileDataIDs from check-spells.ts")
+            base["revision"] != revision(base)):
+        raise ValueError("Install and base pack must match")
+    ids = missing_models(args.audit, base)
     if args.output.exists() or args.output.resolve().is_relative_to(args.pack.resolve()):
         raise ValueError("Choose a fresh output directory outside the base pack")
 

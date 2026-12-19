@@ -117,6 +117,16 @@ python -B tools/npc-details.py @client --pack $pack --extra 161568 --output "$de
 
 Generate these catalogs in fresh output paths. The supplement includes spell and scenery models, projectile and beam textures, material corrections and the client shadow texture. The build and parent revision must match the installed pack.
 
+To cover multiple combat reports, run `check-spells.ts` for each one against the same base pack, without `--supplement`. Include the original audit as well as the new ones. For example, with `$barrowLog` pointing to a second report, replace the single-audit build above with the following commands.
+
+```powershell
+node tools/check-spells.ts --pack $pack --log $barrowLog --motion $motion --output "$dev/spell-proof/barrow-base.json"
+python -B tools/spell-supplement.py @client --pack $pack --audit "$dev/spell-proof/flight-base.json" `
+  --audit "$dev/spell-proof/barrow-base.json" --output $extra
+```
+
+Each `--audit` must match the pack's client version. The builder converts each missing model once. Use a fresh `$extra` directory and import the affected chapters again with the rebuilt supplement. Existing chapter resources stay unchanged.
+
 The plan area generator writes `private/plan-areas.json` for the local browser bundle. Regenerate it after installing a different client build or receiving hotfixes, then refresh the editor. Only matching builds supply new marker dimensions. The index combines fixed spell radii, cone angles, supported trigger shapes and reviewed impact references. Unsupported shapes, unknown trigger sizes and ambiguous selectors remain manually sized. A marker shows the horizontal extent at its planned location. It does not predict which units will be hit or enforce line of sight. Teal striped effects and dashed outlines belong to the plan. The sparkle button toggles the previews independently of recorded effects.
 
 The supplement also reads GroundEffectTexture and GroundEffectDoodad. Ground clutter uses deterministic 8×8 placement masks and weighted model variants. MPTX supplies the high bits of layer indices for mixed terrain. The viewer skips holes and suppressed cells. The world report lists unresolved effect IDs. For older packs the generator verifies legacy nibble expansion against the installed split ADTs before restoring full-size masks. Terrain layers share an absolute weight budget of 255 per texel.
