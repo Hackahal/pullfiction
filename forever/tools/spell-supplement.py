@@ -132,11 +132,62 @@ def tint_correction(data, source):
         return dict(before=digest(data), after=digest(out), rows=changed), bytes(out)
 
 
-def base_corrections(read, base, chunks, store, material_txac, spell_models, tints):
+def particle_correction(data, md):
+    """Certify missing scalar defaults against this build's original MD21.
+
+    Store only emitter and channel indices. Reapplying the correction copies
+    the existing first key, never a supplied float or arbitrary byte offset.
+    """
+    sequences = cc.table(md, 0x1c, 64)
+    slots = len(sequences)
+    count, base = cc.read(md, '<II', 0x128)
+    clips = cc.table(data, 0x1c, 68)
+    old_count, records = cc.read(data, '<II', 0x13c)
+    if (count != old_count or slots != len(clips) or
+            any(seq[:4] != clip[:4] or cc.read(seq, '<I', 4)[0] !=
+                cc.read(clip, '<I', 8)[0] - cc.read(clip, '<I', 4)[0]
+                for seq, clip in zip(sequences, clips))):
+        raise ValueError('Particle layout differs from installed game')
+    out = bytearray(data)
+    tracks = []
+    for i in range(count):
+        emitter = base + 492*i
+        constants = cc.particle_constants(md, emitter, sequences)
+        for offset, (value,) in constants.items():
+            if offset == 132 and cc.read(md, '<I', emitter+4)[0] & 0x800000:
+                _, _, z = struct.unpack('<bbh', struct.pack('<I', value))
+                value = cc.vertical_gravity(z)
+            default = 1 if offset == 152 else 0
+            if value == default:
+                continue
+            bind = struct.pack('<f', default)
+            first = struct.pack('<f', value)
+            channel = cc.PARTICLE_SCALARS.index(offset)
+            at = records + 504*i + 52 + 28*channel
+            mode, clock, nr, ranges, nt, times, nv, keys = cc.read(data, '<Hh6I', at)
+            if ((mode, clock, nr, nt, nv) != (0, -1, slots, slots, slots) or
+                    keys < 0x14c or keys + 4*slots > records or
+                    cc.span(data, keys, 4) != first or
+                    any(cc.read(data, '<II', ranges+8*j) != (j, j) or
+                        cc.read(data, '<I', times+4*j) != cc.read(clip, '<I', 4)
+                        for j, clip in enumerate(clips))):
+                raise ValueError('Particle track differs from installed game')
+            rest = cc.span(data, keys+4, 4*(slots-1))
+            if rest == first*(slots-1):
+                continue
+            if rest != bind*(slots-1):
+                raise ValueError('Unexpected particle defaults')
+            out[keys+4:keys+4*slots] = first*(slots-1)
+            tracks.append((i, channel))
+    if tracks:
+        return dict(before=digest(data), after=digest(out), tracks=tracks)
+
+
+def base_corrections(read, base, chunks, store, material_txac, spell_models, tints, particles):
     """Compare old PFP6 emitter words with the matching installed MD21.
 
-    Only the original, shifted table is eligible. Record selectors and
-    before/after hashes, never replacement model files or client offsets.
+    Verify shifted TXAC tables and missing physics independently. Record
+    indices and hashes, never replacement model files or client offsets.
     """
     repairs = {}
     models = [(k, v) for k, v in base["files"].items() if k.startswith("model:id:")]
@@ -146,27 +197,33 @@ def base_corrections(read, base, chunks, store, material_txac, spell_models, tin
             tint = tint_correction(data, lambda: chunks(store.read_raw(key.removeprefix('model:')))['MD21'])
             if tint:
                 tints[key], data = tint
-        if data[-12:-8] != b'PFP6' or not cc.read(data, '<I', 0x84)[0]:
+        if data[-12:-8] != b'PFP6':
             continue
         start, n = cc.read(data, '<II', len(data)-8)
-        if not n:
+        material = cc.read(data, '<I', 0x84)[0]
+        check_particles = key in spell_models and cc.read(data, '<I', 0x1c)[0] > 1
+        if not n or not (material or check_particles):
             continue
         parts = chunks(store.read_raw(key.removeprefix("model:")))
         txac = parts.get("TXAC")
-        if not txac:
-            continue
-        materials, modes = cc.texture_combiners(parts["MD21"], txac)
-        if any(materials):
-            material_txac[key.removeprefix("model:id:")] = materials
-        old = tuple(cc.read(data, '<I', start+248*i+152)[0] for i in range(n))
-        if old == modes:
-            continue
-        if n != len(modes) or old != (materials+modes)[:n]:
-            raise ValueError("Unexpected base TXAC layout: " + key)
-        updated = bytearray(data)
-        for i, mode in enumerate(modes):
-            struct.pack_into('<I', updated, start+248*i+152, mode)
-        repairs[key] = dict(before=digest(data), after=digest(updated), modes=modes)
+        if material and txac:
+            materials, modes = cc.texture_combiners(parts["MD21"], txac)
+            if any(materials):
+                material_txac[key.removeprefix("model:id:")] = materials
+            old = tuple(cc.read(data, '<I', start+248*i+152)[0] for i in range(n))
+            if old != modes:
+                if n != len(modes) or old != (materials+modes)[:n]:
+                    raise ValueError("Unexpected base TXAC layout: " + key)
+                updated = bytearray(data)
+                for i, mode in enumerate(modes):
+                    struct.pack_into('<I', updated, start+248*i+152, mode)
+                repairs[key] = dict(before=digest(data), after=digest(updated), modes=modes)
+                data = updated
+        # Apply last so the input hashes of existing repairs stay valid.
+        if check_particles:
+            correction = particle_correction(data, parts['MD21'])
+            if correction:
+                particles[key] = correction
     return repairs
 
 
@@ -328,18 +385,20 @@ def main():
                 additions[key] = data
             elif base["files"][key]["sha256"] != textures[key]:
                 raise ValueError(f"Base texture differs from installed game: {n}")
-        tints = {}
+        tints, particles = {}, {}
         spell_models = {f"model:id:{e['fileDataID']}" for e in catalog["effects"].values() if e.get('assetFormat') == 'm2'}
-        repairs = base_corrections(read, base, assets["chunks"], store, material_txac, spell_models, tints)
+        repairs = base_corrections(read, base, assets["chunks"], store, material_txac, spell_models, tints, particles)
 
     writer = ChunkWriter(args.output, build)
     for key, data in sorted(additions.items()):
         writer.add(key, data)
     writer.finish(status="ready", kind="spell-supplement", parentRevision=base["revision"],
-                  textures=textures, materialTxac=material_txac, txacOrder="materials-first", txacRepairs=repairs, tintRepairs=tints)
+                  textures=textures, materialTxac=material_txac, txacOrder="materials-first", txacRepairs=repairs,
+                  tintRepairs=tints, particleRepairs=particles)
     audit(args.output)
     print(build["version"], len(ids), "models,", len(textures), "verified textures,",
-          len(additions)-len(ids), "new textures,", len(repairs), "base TXAC repairs,", writer.total, "bytes")
+          len(additions)-len(ids), "new textures,", len(repairs), "base TXAC repairs,",
+          len(particles), "base particle repairs,", writer.total, "bytes")
 
 
 if __name__ == "__main__":
