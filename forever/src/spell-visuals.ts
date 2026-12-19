@@ -536,7 +536,12 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
     if (v.end<=v.start) continue;
     const rule=rules.get(v)!;
     function append(part:Visual) {
-      options.trace?.(part,{stage:String(rule.event.start),kit:v.kit,part:rule.part,sharedAuraEnd:sharedEnds?.get(v)});
+      if (options.trace) {
+        const origin:Trace={stage:String(rule.event.start),kit:v.kit,part:rule.part};
+        const shared=sharedEnds?.get(v);
+        if (shared!==undefined) origin.sharedAuraEnd=shared;
+        options.trace(part,origin);
+      }
       result.push(part);
     }
     append(v);
