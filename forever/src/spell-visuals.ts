@@ -3,7 +3,7 @@ import { battalion, type Roll } from "./battalion.ts";
 import type { readPull } from "./log.ts";
 import { hyjalGround, type Landing } from "./hyjal-ground.ts";
 import { rangedVisuals } from "./cues.ts";
-import { effectRange, type ScaleRange } from "./effect-scale.ts";
+import { effectRange, scaleSpread, variedScale, type ScaleRange } from "./effect-scale.ts";
 import { beamStyle, type Beam, type BeamStyle } from "./beam-events.ts";
 import { projectiles, type FlightTime } from "./projectile-events.ts";
 import { attachmentClock, type EffectClock } from "./effect-clock.ts";
@@ -34,6 +34,7 @@ type Options = {
 type Rule = {
   yaw?:number;
   ground?: "source"|"target"|"point";
+  variation?: {spread:number; flags:number; fields?:Row};
   event: Row; part?:number; model?: Model; reason?: string; file?: number; record?: number; multiples?: boolean;
   beam?: BeamStyle; motion?:number; index?:number; ranged?:boolean;
   birth?: number; hold?: number; decay?: number; destination?: number; attachMs?: number;
@@ -135,6 +136,8 @@ function plan(catalog:Row, spell:number, weapon?:number, selectors:Row[]=[], loc
       const fx = lookup(catalog.effects,p.effect);
       const file = row(fx) && id(fx.fileDataID) ? fx.fileDataID : undefined;
       const fail = (reason:string) => add(e, {reason,file});
+      const spread=e.target!=="Area" && slot(p.attachment) && row(p.authored) && "ScaleVariation" in p.authored &&
+        positive(p.scale) && row(fx) && positive(fx.scale) ? scaleSpread(p.authored.ScaleVariation,p.scale,fx.scale) : undefined;
       const star=local && spell===1271357 && e.kit===265153 && p.positioner===113;
       const joint=socket(catalog,p,e);
       const starfall=local && spell===1294725 && e.kit===265071 && row(p.authored) && p.authored.YawVariation===1078530011;
@@ -159,7 +162,8 @@ function plan(catalog:Row, spell:number, weapon?:number, selectors:Row[]=[], loc
       else if (!(slot(p.attachment) || p.attachment===-1) || p.positioner!==0 && !star && joint===undefined || !vector(p.offset) || !vector(p.rotation)) fail("placement");
       else if (typeof p.delay!=="number" || p.delay<0 || !Number.isFinite(p.delay) ||
           p.flags!==0 && p.flags!==4 && !(p.flags===8 && (star || growth)) || row(p.authored) &&
-          Object.keys(p.authored).some(k=>!["StartAnimID","AnimID","EndAnimID","AnimKitID"].includes(k) && !(starfall && k==="YawVariation"))) fail("attachment options");
+          Object.keys(p.authored).some(k=>!["StartAnimID","AnimID","EndAnimID","AnimKitID"].includes(k) &&
+            !(starfall && k==="YawVariation") && !(spread && k==="ScaleVariation"))) fail("attachment options");
       else if (!row(fx) || fx.assetFormat!=="m2" || fx.type!==0 || !file ||
           fx.speed!==0 || !positive(fx.alpha) || fx.alpha>1 || !positive(fx.scale) || !positive(p.scale)) fail("unsupported effect");
       else {
@@ -175,6 +179,7 @@ function plan(catalog:Row, spell:number, weapon?:number, selectors:Row[]=[], loc
         // queue time (Benilla spell_fx). The event delay is already in ms.
         add(e,{part,ground:planted?ground:undefined,record:id(p.id)?p.id:undefined,multiples:!!(flags & 0x200000),attachMs:1000*p.delay,
           yaw:starfall?Math.PI:undefined,
+          variation:spread ? {spread,flags,fields:row(fx.authored)?fx.authored:undefined} : undefined,
           model:{kit:e.kit,fileDataID:file,attachment:planted?-1:joint??p.attachment,scale:p.scale,loop:e.end!=="One-Shot" && !growth,
             ...(fx.alpha!==1 && {alpha:fx.alpha}), ...(clock && {clock}),
             ...(joint!==undefined&&{positioned:true}),...(p.offset.some(Boolean)&&{offset:p.offset}), ...(p.rotation.some(Boolean)&&{rotation:p.rotation}),
@@ -525,6 +530,13 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
     function append(part:Visual) {
       options.trace?.(part,{stage:String(rule.event.start),kit:v.kit,part:rule.part});
       result.push(part);
+    }
+    // Keep deduplication on the authored row. Stand, Hold, Decay and all
+    // historical particle births must share the same scale and bounds.
+    if (rule.variation) {
+      const {spread,flags,fields}=rule.variation;
+      v.scale=variedScale(v,rule.record??rule.part!,spread);
+      v.scaleRange=effectRange(flags,rule.event.start==="Impact",v.scale,fields);
     }
     append(v);
     if (!v.loop || v.missile) continue;
