@@ -399,11 +399,11 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
     return ms;
   }
   const plans = new Map<string,Plan>();
-  const contacts=new Map<string,{start:number;kind:NonNullable<Rule["contact"]>}>();
   const endOffsets=new WeakMap<{end:number},number>();
   const casts = new Map<Actor,Pending>(), channels = new Map<Actor,Pending>();
   const auras = new Map<string,{start:number;end:number}[]>(), flights=projectiles(pull,targets);
   const debuffs=new Map<string,{direct:number[]; applications:Map<number,()=>void>}>();
+  const contacts=new Map<string,{start:number;kind:NonNullable<Rule["contact"]>}>();
   const output: Visual[] = [], rules = new WeakMap<Visual,Rule>();
   const beams: Beam[]=[];
   // Each periodic trigger belongs to the aura carrier. Keep instances separate
