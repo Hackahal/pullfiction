@@ -136,10 +136,24 @@ export function expectedSpells(raw:unknown,pull:Pull,spells:any,items:unknown,mo
             fx ? "missing model" : "missing effect"})});
       }
     }
+    // Count instantaneous Apply Aura witnesses separately. They do not
+    // establish casts, area centres, caster impacts or procedural effects.
+    const selectors=list(targets?.[spell]);
+    const debuffs:Evidence[]=[];
+    if (own && !equipped && !missile && info.speed===0 && !info.channel && selectors.length &&
+        selectors.every((s,i)=>s?.index===i && s.effect===6 && !s.areaTrigger)) {
+      const direct=events.filter(e=>e.action==="hit" || e.action==="miss");
+      for (const e of events) {
+        if (e.raw.type!=="applydebuff" || !e.at || !e.source || !e.target || self(e) ||
+            e.raw.stack!=null && e.raw.stack!==1 || misses.has(Number(e.raw.hitType))) continue;
+        if (!direct.some(r=>r.source===e.source && r.target===e.target && Math.abs(r.at-e.at)<=100))
+          debuffs.push(e);
+      }
+    }
     if (!kits.length && !missile) add("Spell",events,{kind:"event"});
     for (const event of kits) {
       const stage=event.start || "Unknown",kit=event.kit;
-      let eligible:Evidence[],problem:string|undefined;
+      let eligible:Evidence[],modelDebuffs:Evidence[]|undefined,problem:string|undefined;
       switch(stage) {
         case "Precast Start": eligible=events.filter(e=>e.action==="begincast"); break;
         case "Area Trigger Start": case "Cast": eligible=casts; break;
@@ -148,6 +162,9 @@ export function expectedSpells(raw:unknown,pull:Pull,spells:any,items:unknown,mo
         case "Impact":
           // A ground impact belongs to the cast, not to every splash victim.
           eligible=event.target==="Area" ? casts : hits;
+          if (debuffs.length && event.end==="One-Shot" &&
+              (event.target==="Target" || event.target==="Target (Not Caster)"))
+            modelDebuffs=debuffs;
           break;
         case "Aura Start": eligible=events.filter(e=>e.action==="on"); break;
         case "Aura End": eligible=events.filter(e=>e.action==="off"); break;
@@ -167,7 +184,7 @@ export function expectedSpells(raw:unknown,pull:Pull,spells:any,items:unknown,mo
           eligible=events.filter(e=>e.raw.type==="applybuff");
         eligible=eligible.filter(self);
       }
-      if (!eligible.length) continue;
+      if (!eligible.length && !modelDebuffs) continue;
       if (!["Caster","Target","Target (Not Caster)","Area","Missile Destination"].includes(event.target))
         problem ??= "unknown target";
       const recipe=spells.kits?.[kit];
@@ -180,12 +197,13 @@ export function expectedSpells(raw:unknown,pull:Pull,spells:any,items:unknown,mo
       const mirrored=stage==="Channel Start" && event.target==="Target" &&
         kits.some(e=>e.start===stage && e.target==="Caster");
       const models=mirrored ? [] : list(recipe.effects),procedures=list(recipe.proceduralEffects);
+      const modelSignals=modelDebuffs ? [...eligible,...modelDebuffs].sort((a,b)=>a.at-b.at) : eligible;
       for (const [part,m] of models.entries()) {
         const fx=spells.effects?.[m.effect];
         const file=fx?.fileDataID;
         const issue=problem ?? (!fx ? "missing effect" : !id(file) ? "missing model" :
           fx.assetFormat && fx.assetFormat!=="m2" ? "unsupported model format" : undefined);
-        add(stage,eligible,{kind:"model",kit,part,...(id(file) && {file}),...(issue && {issue})});
+        add(stage,modelSignals,{kind:"model",kit,part,...(id(file) && {file}),...(issue && {issue})});
       }
       for (const [part,p] of procedures.entries()) {
         // A chain with zero strands is a no-op in the client.

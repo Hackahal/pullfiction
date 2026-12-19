@@ -41,7 +41,7 @@ type Rule = {
   targetPrecast?:boolean; markHead?:number;
   birth?: number; hold?: number; decay?: number; destination?: number; attachMs?: number;
 };
-type Plan = { info: Row; stages: Map<string,Rule[]>; reason?: string };
+type Plan = { info: Row; stages: Map<string,Rule[]>; reason?: string; debuffImpact?: boolean };
 type Pending = { spell:number; target?:Actor; list:{end:number}[] };
 
 const row = (v: unknown): v is Row => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -232,7 +232,12 @@ function plan(catalog:Row, spell:number, weapon?:number, selectors:Row[]=[], loc
       }
     }
   }
-  return {info, stages};
+  // SpellEffect 6 (Apply Aura) can succeed without any direct damage or
+  // healing. Require the spell's own visual and contiguous aura-only rows.
+  const debuffImpact=row(own) && !row(fallback) && info.speed===0 && !info.channel &&
+    !stages.has("Missile") && stages.has("Impact") && selectors.length>0 &&
+    selectors.every((s,i)=>s.index===i && s.effect===6 && !s.areaTrigger);
+  return {info, stages, debuffImpact};
 }
 
 /** Pull-relative [start,end) in ms. Estimated flight clocks are explicitly
@@ -264,6 +269,7 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
   const endOffsets=new WeakMap<{end:number},number>();
   const casts = new Map<Actor,Pending>(), channels = new Map<Actor,Pending>();
   const auras = new Map<string,{start:number;end:number}[]>(), flights=projectiles(pull,targets);
+  const debuffs=new Map<string,{direct:number[]; applications:Map<number,()=>void>}>();
   const output: Visual[] = [], rules = new WeakMap<Visual,Rule>();
   const beams: Beam[]=[];
   // Each periodic trigger belongs to the aura carrier. Keep instances separate
@@ -482,7 +488,7 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
       const aura = e.type.endsWith("buff"), remove=e.type.startsWith("remove");
       if (!remove && target) {
         // Misses fly too, but never activate a successful impact kit.
-        const missed = e.type==="damage" && [0,7,8,10,13,14].includes(Number(e.hitType));
+        const missed = (e.type==="damage" || e.type==="applydebuff") && [0,7,8,10,13,14].includes(Number(e.hitType));
         if (missile && source && source!==target && positive(info.speed)) {
           flights.add({kind:aura?"aura":"result",spell,source,target,speed:info.speed,t,emit:flight=>{
             if(splash)play("Cast",flight.end,flight);
@@ -497,6 +503,15 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
         if (!missed && e.type==="damage" && spell===1302989 && pull.map===3052)
           play("Cast",until,undefined,undefined,target);
         if (!missed && !aura) play("Impact");
+        if (recipe.debuffImpact && source && source!==target) {
+          const group=debuffs.get(pair) ?? {direct:[],applications:new Map<number,()=>void>()};
+          if (!aura) group.direct.push(t);
+          // Pull-start rows can be snapshots. Refreshes and stack changes
+          // are state updates, never a new hit. Only play target models.
+          else if (t>0 && e.type==="applydebuff" && !missed && (e.stack==null || e.stack===1))
+            group.applications.set(t,()=>play("Impact",until,undefined,undefined,target));
+          debuffs.set(pair,group);
+        }
       }
       if (!aura || !target) continue;
       const auraKey=pair+":"+e.type.endsWith("debuff");
@@ -516,6 +531,10 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
       }
     }
   }
+  // As for missile arrivals, direct results (including misses) win in
+  // either log order within the same caster, spell and recipient batch.
+  for (const {direct,applications} of debuffs.values())
+    for (const [t,emit] of applications) if (!direct.some(at=>Math.abs(at-t)<=100)) emit();
   flights.resolve((spell,reason)=>decision?.(spell,"Missile",reason));
   for (const beam of beams) if (beam.end>beam.start) options.beams?.push(beam);
   // One state kit per owner even if the aura is held by multiple sources.
