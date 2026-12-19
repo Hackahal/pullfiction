@@ -215,7 +215,10 @@ export function spells(scene:T.Scene, data:Scene, read:Reader, textures:Textures
     }};
   }
   let packet:CombatFrame|undefined;
-  function begin(frameData?:CombatFrame) {
+  let playing=false;
+  const eye=new T.Quaternion();
+  function begin(frameData?:CombatFrame,advancing=false) {
+    playing=advancing;
     packet=frameData;
     for (const [item,state] of histories) if (state.frame!==frame) histories.delete(item);
     frame++;
@@ -268,6 +271,15 @@ export function spells(scene:T.Scene, data:Scene, read:Reader, textures:Textures
   function drawParts(parent:T.Object3D,entry:Entry,t:number,camera:T.Quaternion,path?:Path,planned=false,liveSocket=false,stream?:CombatFrame) {
     const part=entry.visual, id=part.fileDataID;
 
+    const clip=part.animation ?? 0;
+    const billboard=emitters.get(id)?.cameraDependent(clip);
+    // A speculative worker frame may use a different eye or never be
+    // displayed. Keep the entire mixed sprite batch and its birth history
+    // on the presentation side, preserving mesh order and packet alignment.
+    if(billboard){
+      if(stream?.writing)return false;
+      stream=undefined;
+    }
     if(stream?.writing&&!emitters.has(id)&&!ribbons.has(id))return false;
     // Keep material opacity and local animation time isolated across pooled
     // instances. One file can be used by several different visual kits.
@@ -375,8 +387,13 @@ export function spells(scene:T.Scene, data:Scene, read:Reader, textures:Textures
       histories.set(entry,history);
     }
     history.frame=frame;
-    const clip=part.animation ?? 0;
-    const space=cloud?.world(clip) ? particleSpace(group,part,path) : undefined;
+    const space=billboard || cloud?.world(clip) ? particleSpace(group,part,path) : undefined;
+    if(billboard && space){
+      // Attached calls receive the actor-relative camera. Birth matrices
+      // already include the actor's historical facing and the socket.
+      space.camera=path ? camera : eye.multiplyQuaternions(parent.quaternion,camera);
+      space.playing=playing;
+    }
     const emitting=cloud?.sample(elapsed,t,entry.seed,part.end-part.start,clip,history.particles ??= [],space,
       observe && (index=>observe(part,"particle",index)));
     const trailing=trail?.draw(group,part,t,history,path);
