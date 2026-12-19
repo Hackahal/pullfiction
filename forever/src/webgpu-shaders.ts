@@ -232,7 +232,13 @@ export function program(m:T.ShaderMaterial){
         t*=vec4f(${d.THREE_COLORS?"other.rgb*4.":"vec3f(2.)"},other.a*${d.ALPHA_SCALE});`:""}
       var rgb=t.rgb*i.b.rgb;var alpha=t.a*i.b.a;
       if(t.a<i.d.x||min(t.a,alpha)<${d.THRESHOLD}){discard;}
-      ${d.BLEND<2?"alpha=1.;":d.BLEND===3||d.BLEND===4?"rgb*=alpha;alpha=0.;":""}
+      ${d.MULTI&&d.BLEND===4?`
+        if(volume[0].w>0.){
+          let gain=${d.THREE_COLORS?"4.":"2."};
+          let linearRGB=pow(max(rgb/gain,vec3f(0.)),vec3f(2.2));
+          rgb=sqrt(linearRGB*gain*saturate(alpha));
+        }else{rgb*=alpha;}
+        alpha=0.;`:d.BLEND<2?"alpha=1.;":d.BLEND===3||d.BLEND===4?"rgb*=alpha;alpha=0.;":""}
       ${fade(d,true)}`;
   }else if(uniform.image){
     images=["image"];inputs+=" uv2";vert="o.a=vec4f(uv,0.,0.);";
