@@ -1,5 +1,6 @@
 import type { readPull } from "../src/log.ts";
 import { arrowEffect, usesArrows } from "../src/arrow.ts";
+import { expiryBursts } from "../src/expiry-bursts.ts";
 import { readRoster } from "../src/roster.ts";
 
 type Pull=ReturnType<typeof readPull>;
@@ -44,9 +45,11 @@ export function expectedSpells(raw:unknown,pull:Pull,spells:any,items:unknown,mo
   const events=list(raw.events).filter(e=>row(e) && Number.isSafeInteger(e.timestamp) &&
     e.timestamp>=pull.startTime && e.timestamp<pull.startTime+pull.duration &&
     (e.fight==null || e.fight===pull.id) && !e.fake && !e.isFake && !e.tick &&
-    typeof e.type==="string" && kinds.test(e.type))
+    typeof e.type==="string" && (kinds.test(e.type) || e.type==="applydebuffstack"))
     .sort((a,b)=>a.timestamp-b.timestamp);
+  const expiries=expiryBursts(pull,events,spells,targets ?? {});
   for (const e of events) {
+    if (e.type==="applydebuffstack") continue;
     const spell=e.abilityGameID ?? e.ability?.guid;
     if (!id(spell) || spell===1 || spell===6603) continue;
     const source=identity(e.sourceID,e.sourceInstance),target=identity(e.targetID,e.targetInstance);
@@ -180,7 +183,11 @@ export function expectedSpells(raw:unknown,pull:Pull,spells:any,items:unknown,mo
       }
       if (event.target==="Area" && ["Impact","Cast","Area Trigger Start","Travel End"].includes(stage))
         eligible=groundSignals;
-      if (event.target==="Target (Not Caster)") eligible=eligible.filter(e=>!self(e));
+      if (event.target==="Target (Not Caster)") eligible=eligible.filter(e=>{
+        if (stage!=="Impact" || e.source) return !self(e);
+        const removal=expiries.get(e.raw);
+        return removal && removal.targetID!==e.raw.targetID;
+      });
       if (event.target==="Caster" && (stage.startsWith("Aura") || stage==="Impact")) {
         if (stage==="Impact" && kits.some(e=>e.start===stage && e.target==="Target")) continue;
         if (kits.some(e=>e.start===stage && e.target==="Target" && e.kit===kit)) continue;
