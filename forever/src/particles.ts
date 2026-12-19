@@ -70,6 +70,20 @@ function definitions(bytes: Uint8Array, clock: Clock, slot: number) {
     };
     return { at, peak };
   }
+  // Older PFM1 packs expand a single inline MD21 key into the birth
+  // value followed by bind defaults. Restrict recovery to the exact
+  // expansion pattern, including each clip's own zero-time key.
+  function paddedScalar(p: number, fallback = 0) {
+    if (h(p) !== 0 || clock.signed(p + 2) !== -1 || u(p + 12) !== sequences.length) return;
+    const t = track(p, 4);
+    if (!t || f(t.values) === fallback) return;
+    const clips = u(0x20);
+    for (let j = 0; j < sequences.length; j++) {
+      if (u(t.ranges + 8*j) !== j || u(t.ranges + 8*j + 4) !== j ||
+          u(t.times + 4*j) !== u(clips + 68*j + 4) || (j && f(t.values + 4*j) !== fallback)) return;
+    }
+    return f(t.values);
+  }
   function curve(p: number, width: number, fallback = 0) {
     const n = u(p),
       stride = width * 4,
@@ -107,7 +121,16 @@ function definitions(bytes: Uint8Array, clock: Clock, slot: number) {
     const slots = modern & 0x10000000 ? [u(t + 80), u(t + 84), u(t + 88)] : [h(p + 22)];
     const keys = slots.map(texture).filter((key): key is string => !!key);
     if (keys.length !== slots.length) continue;
-    const life = channel(p + 192, 1),
+    // A full spherical sweep collapses to a ray when the hold loses
+    // longitude. Recover only the audited physical channels in this
+    // layout. Rate, enable and speed can have intentional zero keys.
+    const sphereHold = shape === 2 && slot === 1 && sequences[0].id === 0 &&
+      sequences[slot].id === 158 && paddedScalar(p + 136) === Math.fround(Math.PI);
+    function physical(offset: number, fallback = 0) {
+      const value = sphereHold ? paddedScalar(p + offset, fallback) : undefined;
+      return value === undefined ? channel(p + offset, fallback) : { at: () => value, peak: Math.max(0, value) };
+    }
+    const life = physical(192, 1),
       rate = channel(p + 220),
       enabled = channel(p + 476, 1, true);
     const maxLife = life.peak + f(t),
@@ -145,16 +168,16 @@ function definitions(bytes: Uint8Array, clock: Clock, slot: number) {
       columns: h(p + 50) || 1,
       zoom: [f(t + 92), f(t + 96)],
       speed: param(52),
-      speedVar: param(80),
-      latitude: param(108),
-      longitude: param(136),
-      length: param(248),
-      width: param(276),
-      z: u(t + 156) ? () => f(t + 148) : param(304),
+      speedVar: physical(80).at,
+      latitude: physical(108).at,
+      longitude: physical(136).at,
+      length: physical(248).at,
+      width: physical(276).at,
+      z: u(t + 156) ? () => f(t + 148) : physical(304).at,
       rate: rate.at,
       life: life.at,
       enabled: enabled.at,
-      gravity: param(164),
+      gravity: physical(164).at,
       vectorGravity: u(t + 160) ? [164, 192, 220].map((d) => channel(t + d).at) : undefined,
       drag: f(p + 404),
       tail: f(p + 380),
