@@ -49,6 +49,7 @@ type Rule = {
   arrow?:boolean;
   beam?: BeamStyle; motion?:number; index?:number; ranged?:boolean;
   targetPrecast?:boolean; markHead?:number;
+  markFlash?:boolean;
   birth?: number; hold?: number; decay?: number; destination?: number; attachMs?: number;
 };
 type Plan = { info: Row; stages: Map<string,Rule[]>; reason?: string; debuffImpact?: boolean };
@@ -157,6 +158,27 @@ function selfBuffImpact(info:Row, visual:Row, events:Row[], selectors:Row[]) {
     !visual.hasMissile && !info.channel && info.speed===0 && selectors.every(s=>s.a===1 && s.b===0);
 }
 
+// Repeated apply rows can describe a unit becoming visible again. For an
+// instant target mark require a unique release in the same combat batch,
+// in either log order. Only the application supplies the visual's start.
+function markRelease(events: Array<Row & {timestamp:number;type:string}>, index:number,
+                     actor:(id:unknown,instance:unknown)=>Actor|undefined,
+                     spell:number, source:Actor, target:Actor) {
+  const at=events[index].timestamp;
+  const batchMs=50;
+  let first=index, found=false;
+  while (first && events[first-1].timestamp>=at-batchMs) first--;
+  for (let i=first;i<events.length && events[i].timestamp<=at+batchMs;i++) {
+    const e=events[i];
+    if (i===index || e.type!=="cast" && e.type!=="applydebuff" ||
+        actor(e.sourceID,e.sourceInstance)!==source ||
+        (e.abilityGameID ?? (row(e.ability) ? e.ability.guid : undefined))!==spell) continue;
+    if (e.type!=="cast" || found || actor(e.targetID,e.targetInstance)!==target) return false;
+    found=true;
+  }
+  return found;
+}
+
 // Select only the default unconditional visual. As in Benilla resolve_stages,
 // the ranged display can fill absent stages but never overwrite an authored one.
 function plan(catalog:Row, spell:number, weapon?:number, selectors:Row[]=[], local=false, related?:Row[]): Plan {
@@ -229,6 +251,18 @@ function plan(catalog:Row, spell:number, weapon?:number, selectors:Row[]=[], loc
       const star=local && spell===1271357 && e.kit===265153 && p.positioner===113;
       const joint=socket(catalog,p,e) ?? (flags===0x100000 ? impactRoot(catalog,p,e,selectors) : undefined);
       const starfall=local && spell===1294725 && e.kit===265071 && row(p.authored) && p.authored.YawVariation===1078530011;
+      // 0x20 alone also occurs on persistent fire and unrelated impacts.
+      // Only the paired target mark has a verified independent chest flash.
+      const markFlash=p.flags===36 && id(p.id) && p.attachment===34 && p.positioner===0 && p.delay===0 &&
+        p.scale===1 && vector(p.offset) && !p.offset.some(Boolean) && vector(p.rotation) && !p.rotation.some(Boolean) &&
+        row(p.authored) && p.authored.AnimKitID===1 && Object.keys(p.authored).length===1 &&
+        e.start==="Aura Start" && e.end==="Aura End" && e.target==="Target" && e.delay===0 &&
+        row(own) && row(own.authored) && own.authored.StateKit===e.kit && !own.hasMissile &&
+        parts.length===2 && !procedures.length && row(kit.authored) && !Object.keys(kit.authored).length &&
+        (!Array.isArray(kit.unsupported) || !kit.unsupported.length) && parts.some(h=>h.attachment===20 && h.flags===4 &&
+          row(h.animation) && h.animation.loop===158 && h.animation.end===159) &&
+        info.castMs===0 && info.speed===0 && !info.channel && positive(info.durationMs) &&
+        row(catalog.source) && catalog.source.buildKey===motionBuild;
       const growth=patch && e.kit===245423 && p.flags===8;
       const zone=e.start==="Area Trigger Start" && e.end==="Area Trigger End" &&
         (positive(info.durationMs) || local && info.durationMs===-1);
@@ -256,7 +290,7 @@ function plan(catalog:Row, spell:number, weapon?:number, selectors:Row[]=[], loc
             e.end==="Channel End" && e.start==="Channel Start")) fail("unsupported timing");
       else if (!(slot(p.attachment) || p.attachment===-1) || p.positioner!==0 && !star && joint===undefined || !vector(p.offset) || !vector(p.rotation)) fail("placement");
       else if (typeof p.delay!=="number" || p.delay<0 || !Number.isFinite(p.delay) ||
-          p.flags!==0 && p.flags!==4 && !(p.flags===8 && (star || growth)) || row(p.authored) &&
+          p.flags!==0 && p.flags!==4 && !markFlash && !(p.flags===8 && (star || growth)) || row(p.authored) &&
           Object.keys(p.authored).some(k=>!["StartAnimID","AnimID","EndAnimID","AnimKitID"].includes(k) &&
             !(starfall && k==="YawVariation") && !(spread && k==="ScaleVariation"))) fail("attachment options");
       else if (!row(fx) || fx.assetFormat!=="m2" || fx.type!==0 || !file ||
@@ -279,8 +313,9 @@ function plan(catalog:Row, spell:number, weapon?:number, selectors:Row[]=[], loc
         // queue time (Benilla spell_fx). The event delay is already in ms.
         add(e,{part,targetPrecast,ground:planted?ground:undefined,record:id(p.id)?p.id:undefined,multiples:!!(flags & 0x200000),attachMs:1000*p.delay,
           yaw:starfall?Math.PI:undefined,
+          markFlash,
           variation:spread ? {spread,flags,fields:row(fx.authored)?fx.authored:undefined} : undefined,
-          model:{kit:e.kit,fileDataID:file,attachment:planted?-1:joint??p.attachment,scale:p.scale,loop:e.end!=="One-Shot" && !growth,
+          model:{kit:e.kit,fileDataID:file,attachment:planted?-1:joint??p.attachment,scale:p.scale,loop:e.end!=="One-Shot" && !growth && !markFlash,
             ...(fx.alpha!==1 && {alpha:fx.alpha}), ...(clock && {clock}),
             ...(joint===19 && e.target==="Caster" && {clampToFeet:true}),
             ...(joint!==undefined&&{positioned:true}),...(p.offset.some(Boolean)&&{offset:p.offset}), ...(p.rotation.some(Boolean)&&{rotation:p.rotation}),
@@ -520,7 +555,19 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
         const needsClip=!model.loop || !!rule.birth || !!model.clock;
         const span=needsClip ? length(model.fileDataID,rule.birth) : 0;
         if (needsClip && !span) { report("missing clip"); continue; }
-        if (model.clock) {
+        if (rule.markFlash) {
+          const head=stages.get(stage)?.find(r=>r.event===event && r.model?.attachment===20 &&
+            r.model.loop && !r.attachMs && !r.birth && r.hold===158 && r.decay===159)?.model;
+          const clock=model.clock;
+          if (!head || !length(head.fileDataID) || !length(head.fileDataID,158) || !length(head.fileDataID,159) ||
+              length(model.fileDataID,158) || length(model.fileDataID,159) ||
+              !clock || clock.clip!==0 || clock.flags!==1 || clock.startMs!==0 || clock.speed!==1) {
+            report("unsupported mark animation"); continue;
+          }
+          if (e.type!=="applydebuff" || t<=0 || !source || !target || source===target ||
+              e.stack!=null && e.stack!==1 || [0,7,8,10,13,14].includes(Number(e.hitType)) ||
+              !markRelease(events,index,actor,spell,source,target)) continue;
+        } else if (model.clock) {
           if (model.clock.startMs>=span) { report("invalid animation start"); continue; }
           if (!simpleOneShotClock(model.clock) || model.loop && model.clock.speed!==1)
             report("unverified attachment animation clock "+model.clock.kit);
