@@ -25,7 +25,10 @@ export type ObserveEffect = (v:Visual | NonNullable<Scene["beams"]>[number],
 const localMatrix=new T.Matrix4(), localAngles=new T.Euler();
 const conforms=(v:Visual)=>v.plantedAt!==undefined&&!!v.ground&&
   (v.fileDataID===329520||v.kit===264774||v.kit===263433||v.kit===276368);
-function applyLocal(v:Visual, matrix:T.Matrix4,hostScale=1) {
+export function applyLocal(v:Visual, matrix:T.Matrix4,hostScale=1,feet=0) {
+  // A scaled base socket can sit just below the floor. Keep the caster's
+  // facing and any positive lift, then apply authored offsets in yards.
+  if (v.clampToFeet) matrix.elements[14]=Math.max(feet,matrix.elements[14]);
   if (!v.offset && !v.rotation) return;
   const r=v.rotation;
   if (r) {
@@ -56,6 +59,16 @@ type Entry = { visual: Visual; stop:number; seed:number;
 type Schedule = Map<number,Entry[]>;
 type History = {frame:number; particles?:ParticleHistory; trail?:Map<number,T.Matrix4|null>};
 const actorKey = (part:{id:number;instance:number}) => part.id+":"+part.instance;
+
+// Historical particle and ribbon births and the tactical map use world
+// matrices. Sample the actor origin at the same clock as its socket.
+const originAt=new T.Matrix4();
+function sampleSocket(place:Placement,key:string,v:Visual,t:number,out:T.Matrix4) {
+  if (!place(key,v.attachment,t,out)) return false;
+  const feet=v.clampToFeet && place(key,-1,t,originAt,true) ? originAt.elements[14] : -Infinity;
+  applyLocal(v,out,1,feet);
+  return true;
+}
 
 // Three updates the entire child hierarchy even when a group is hidden.
 // Pooled effect matrices are rebuilt whenever a visible slot is drawn.
@@ -90,8 +103,7 @@ function trailFor(def:Ribbon,textures:Textures,placementAt:Placement,part:Visual
       let matrix=samples.get(at);
       if (matrix===undefined) {
         matrix=new T.Matrix4();
-        if (!placementAt(key,part.attachment,at,matrix)) matrix=null;
-        else applyLocal(part,matrix);
+        if (!sampleSocket(placementAt,key,part,at,matrix)) matrix=null;
         samples.set(at,matrix);
       }
       if (!matrix) return false;
@@ -185,8 +197,7 @@ export function spells(scene:T.Scene, data:Scene, read:Reader, textures:Textures
           // Evaluate the launch path at the exact birth clock. Translating
           // back from the render frame makes cached births frame-dependent.
           path(time,matrix).scale(scale.setScalar(part.scale));
-        } else if (placementAt(actorKey(part),part.attachment,time,matrix)) {
-          applyLocal(part,matrix);
+        } else if (sampleSocket(placementAt,actorKey(part),part,time,matrix)) {
           matrix.scale(scale.setScalar(attachmentScale(part,matrix.elements)));
         } else matrix=null;
         births.set(time,matrix);
@@ -418,11 +429,9 @@ export function spells(scene:T.Scene, data:Scene, read:Reader, textures:Textures
       for(const entry of schedule.get(Math.floor(t/1000))??[]){
         const v=entry.visual;
         if(t<v.start||t>=entry.stop||map&&!map.show(v))continue;
-        if(!placementAt(key,v.attachment,t,transform))continue;
-        applyLocal(v,transform);
+        if(!sampleSocket(placementAt,key,v,t,transform))continue;
         const path:Path=(ms,out)=>{
-          if(placementAt(key,v.attachment,ms,out))applyLocal(v,out);
-          else out.copy(transform);
+          if(!sampleSocket(placementAt,key,v,ms,out))out.copy(transform);
           return out;
         };
         draw(scene,entry,t,camera.quaternion,path);
