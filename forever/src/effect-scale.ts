@@ -9,6 +9,27 @@ function bound(value: unknown, fallback: number) {
   return Number.isFinite(scale) && scale>0 ? scale : fallback;
 }
 
+// ScaleVariation is a float word in attachment units. A row of scale 5
+// can vary by 2, while a scale-1 row on a .25 effect can vary by .99.
+// Convert the spread to the same units as the catalog's combined scale.
+export function scaleSpread(word:unknown, scale:number, effect:number) {
+  const delta=bound(word,0);
+  const spread=delta*effect;
+  if (delta>=2**-126 && spread>0 && spread<scale && Number.isFinite(scale+spread)) return spread;
+}
+
+// Replay has no client RNG state. Sample once per attachment, independent
+// of event order, frame count and whether other recipients missed.
+export function variedScale(v:{id:number;instance:number;spell:number;kit:number;start:number;scale:number},
+                            part:number, spread:number) {
+  let seed=0;
+  for (const n of [v.spell,v.kit,part,v.start,v.id,v.instance])
+    seed=Math.imul(seed^n,0x9e3779b1);
+  let x=Math.imul(seed^(seed>>>16),0x7feb352d);
+  x=Math.imul(x^(x>>>15),0x846ca68b);
+  return v.scale+spread*((x^(x>>>16))/2147483648);
+}
+
 // https://github.com/wowdev/WoWDBDefs/blob/master/meta/flags/SpellVisualKitFlags.dbdf
 const ABSOLUTE_SCALE=0x20000, UNLIMITED_IMPACT=0x8000000;
 export function effectRange(flags:number, impact:boolean, scale:number, fields?:Record<string,unknown>, socketEffectScale?:number):ScaleRange|undefined {
