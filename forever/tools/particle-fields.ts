@@ -8,7 +8,7 @@ export const particleFields: [string,number,number][] = [
   ["geometryName.length",24,28], ["geometryName.offset",28,32],
   ["recursionName.length",32,36], ["recursionName.offset",36,40],
   ["blend",40,42], ["shape",42,44],
-  ["head",44,45], ["palette",45,46], ["unknown46",46,48],
+  ["head",44,45], ["palette",45,46], ["priorityPlane",46,48],
   ["rows",48,50], ["columns",50,52],
 
   // Converted channel headers are 28 bytes. Key arrays live outside this record.
