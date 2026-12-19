@@ -1,6 +1,6 @@
 import type { readPull } from "../src/log.ts";
-import { arrowEffect, usesArrows } from "../src/arrow.ts";
 import { pairedImpact } from "../src/target-application.ts";
+import { arrowEffect, usesArrows } from "../src/arrow.ts";
 import { readRoster } from "../src/roster.ts";
 
 type Pull=ReturnType<typeof readPull>;

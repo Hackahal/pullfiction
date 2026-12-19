@@ -425,8 +425,8 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
     hits.set(key,group);
   }
   const releases=barrowReleases(pull,events,spells,targets);
-  const firstApplication=targetApplications(pull,events);
   const {rolls,attacks,impacts}=battalion(pull,events);
+  const firstApplication=targetApplications(pull,events);
   // The damage row has no visual. Its launch belongs to the spell that
   // triggers it at the destination (SpellEffect 32).
   const chaotic=array(targets[1291026]).some(r=>r.effect===32&&r.trigger===1294592);
