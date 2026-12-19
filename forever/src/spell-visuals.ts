@@ -38,7 +38,7 @@ type Rule = {
   beam?: BeamStyle; motion?:number; index?:number; ranged?:boolean;
   birth?: number; hold?: number; decay?: number; destination?: number; attachMs?: number;
 };
-type Plan = { info: Row; stages: Map<string,Rule[]>; reason?: string; aimed?:boolean };
+type Plan = { info: Row; stages: Map<string,Rule[]>; reason?: string };
 type Pending = { spell:number; target?:Actor; list:{end:number}[] };
 
 const row = (v: unknown): v is Row => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -196,7 +196,7 @@ function plan(catalog:Row, spell:number, weapon?:number, selectors:Row[]=[], loc
   }
   const missile = row(own) && own.hasMissile ? own : fallback;
   if (row(missile) && missile.hasMissile) {
-    const event = { start:"Missile", target:"Caster", delay:0 };
+    const event = { start:"Missile", target:"Caster", delay:0, aimed };
     if (!array(missile.missiles).length) add(event,{reason:"missing missile set"});
     for (const [part,m] of array(missile.missiles).entries()) {
       const fx = lookup(catalog.effects,m.effect);
@@ -219,7 +219,7 @@ function plan(catalog:Row, spell:number, weapon?:number, selectors:Row[]=[], loc
       }
     }
   }
-  return {info, stages, aimed};
+  return {info, stages};
 }
 
 /** Pull-relative [start,end) in ms. Estimated flight clocks are explicitly
@@ -416,8 +416,9 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
       return held;
     }
     const missile=stages.has("Missile") && positive(info.speed);
+    const aimed=stages.get("Missile")?.[0]?.event.aimed===true;
     function groundAt(primary?:Actor,point?:Landing) {
-      if (recipe.aimed) return; // planted by the primary result below
+      if (aimed) return; // planted by the primary result below
       for (const stage of ["Cast","Impact","Travel End","Area Trigger Start"]) {
         if (e.type==="ground" && e.groundStages && !e.groundStages.includes(stage)) continue;
         if (!stages.has(stage)) continue;
@@ -444,7 +445,7 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
       if (stages.has("Missile")) {
         if (!source || source===target) decision?.(spell,"Missile","no unit destination",undefined,t);
         else if (!positive(info.speed)) decision?.(spell,"Missile","instant spell",undefined,t);
-        else flights.add({kind:"cast",spell,source,target,speed:info.speed,t,aimed:recipe.aimed,
+        else flights.add({kind:"cast",spell,source,target,speed:info.speed,t,aimed,
           emit:flight=>play("Missile",flight.end,flight)});
       }
     } else {
@@ -464,14 +465,15 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
       if (!remove && target) {
         // Misses fly too, but never activate a successful impact kit.
         const missed = e.type==="damage" && [0,7,8,10,13,14].includes(Number(e.hitType));
-        if (missile && source && source!==target && positive(info.speed) && (!recipe.aimed || e.type==="damage")) {
-          flights.add({kind:aura?"aura":"result",spell,source,target,speed:info.speed,t,emit:flight=>{
+        if (missile && source && source!==target && positive(info.speed)) {
+          // Only a primary damage result can anchor an aimed splash.
+          if (!aimed || e.type==="damage") flights.add({kind:aura?"aura":"result",spell,source,target,speed:info.speed,t,emit:flight=>{
             if(splash)play("Cast",flight.end,flight);
             play("Missile",flight.end,flight);
             play("Travel End");
             // Travel End is independent of Impact. Freeze the floor under
             // the named recipient at arrival, even for delayed kit parts.
-            if (recipe.aimed && stages.get("Missile")?.[0]?.model)
+            if (aimed && stages.get("Missile")?.[0]?.model)
               play("Travel End",until,undefined,{primary:target});
             if (aura) play("Impact");
           }});
