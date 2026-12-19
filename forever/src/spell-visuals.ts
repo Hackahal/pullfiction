@@ -48,6 +48,7 @@ type Rule = {
   event: Row; part?:number; model?: Model; reason?: string; file?: number; record?: number; multiples?: boolean;
   arrow?:boolean;
   beam?: BeamStyle; motion?:number; index?:number; ranged?:boolean;
+  contact?:"direct"|"area";
   targetPrecast?:boolean; markHead?:number;
   birth?: number; hold?: number; decay?: number; destination?: number; attachMs?: number;
 };
@@ -130,7 +131,10 @@ function socket(catalog:Row,p:Row,event:Row) {
   const casterBase=p.positioner===113 && event.target==="Caster" &&
     (event.start==="Precast Start" && event.end==="Precast End" ||
      event.start==="Cast" && event.end==="One-Shot");
-  if (!windup && !aura && !casterBase) return;
+  const impact=p.positioner===113 && event.start==="Impact" && event.end==="One-Shot" &&
+    event.target==="Target (Not Caster)" && p.flags===0 && id(p.id) &&
+    vector(p.rotation) && !p.rotation.some(Boolean) && vector(p.offset) && !p.offset[0] && !p.offset[1];
+  if (!windup && !aura && !casterBase && !impact) return;
   const tables=(catalog.referenceDefinitions as Record<string,any>)?.tables;
   const root=tables?.Positioner?.rows?.[Number(p.positioner)];
   const state=tables?.PositionerState?.rows?.[root?.FirstStateID];
@@ -144,7 +148,10 @@ function socket(catalog:Row,p:Row,event:Row) {
       !a.CurveID&&!a.ParamA&&!a.ParamB)return a.SrcVal;
   if ([a,b,c].some((v,i)=>!v || v.CurveID || v.ParamA || v.ParamB || v.EntryType!==i ||
       v.Style!==[0,4,1][i] || v.DstType!==-1)) return;
-  if (casterBase && (a.SrcVal!==19 || b.SrcType!==-1 || c.SrcType!==-1)) return;
+  if (impact && (root.StartLife!==0 || root.StartLifePercent!==0 || state.EndLife!==100 ||
+      state.EndLifePercent!==100 || b.SrcVal!==-1 || c.SrcVal!==-1 ||
+      [a,b,c].some(v=>v.SrcValType!==1 || v.DstValType!==1 || v.DstVal!==-1))) return;
+  if ((casterBase || impact) && (a.SrcVal!==19 || b.SrcType!==-1 || c.SrcType!==-1)) return;
   if (a.SrcType===0 && a.SrcValType===1 && [19,34].includes(a.SrcVal)) return a.SrcVal;
 }
 
@@ -224,6 +231,20 @@ function plan(catalog:Row, spell:number, weapon?:number, selectors:Row[]=[], loc
       const fx = lookup(catalog.effects,p.effect);
       const file = row(fx) && id(fx.fileDataID) ? fx.fileDataID : undefined;
       const fail = (reason:string) => add(e, {reason,file});
+      let contact:Rule["contact"];
+      if (e.start==="Impact" && p.positioner===113) {
+        // Only the spell's own unit or destination-area damage can
+        // witness this hit. Never borrow it from a weapon display.
+        const damage=selectors.filter(s=>s.effect===2);
+        const [s]=damage;
+        if ((Array.isArray(words) ? words.some(Boolean) : flags) || !row(own) || !array(own.events).includes(e) ||
+            damage.length!==1 || !(s.a===6 && s.b===0 || s.a===138 && s.b===16) ||
+            selectors.some(r=>r.a!==s.a || r.b!==s.b || r.chain!==0 || r.trigger!==0)) {
+          fail("placement");
+          continue;
+        }
+        contact=s.b===16?"area":"direct";
+      }
       const spread=e.target!=="Area" && slot(p.attachment) && row(p.authored) && "ScaleVariation" in p.authored &&
         positive(p.scale) && row(fx) && positive(fx.scale) ? scaleSpread(p.authored.ScaleVariation,p.scale,fx.scale) : undefined;
       const star=local && spell===1271357 && e.kit===265153 && p.positioner===113;
@@ -273,11 +294,16 @@ function plan(catalog:Row, spell:number, weapon?:number, selectors:Row[]=[], loc
         const targetPrecast=e.start==="Precast Start" && e.end==="Precast End" &&
           (e.target==="Target" || e.target==="Target (Not Caster)") && slot(p.attachment);
         // classic_spells.py has already multiplied the attachment by the effect scale.
-        const scaleRange:ScaleRange|undefined=joint!==undefined ? [p.scale,p.scale] : planted ? undefined :
+        // Positioner scale is independent of the victim's body. A base
+        // impact still observes the effect's own size bounds.
+        const bounds=planted || joint!==undefined && !contact ? undefined :
           effectRange(flags,e.start==="Impact",p.scale,row(fx.authored)?fx.authored:undefined,p.attachment===-1?undefined:fx.scale);
+        const size=contact && bounds ? Math.max(bounds[0],Math.min(p.scale,bounds[1])) : p.scale;
+        const scaleRange:ScaleRange|undefined=joint!==undefined ? [size,size] : bounds;
         // SpellVisualKitModelAttach.StartDelay is seconds from the kit's
         // queue time (Benilla spell_fx). The event delay is already in ms.
         add(e,{part,targetPrecast,ground:planted?ground:undefined,record:id(p.id)?p.id:undefined,multiples:!!(flags & 0x200000),attachMs:1000*p.delay,
+          contact,
           yaw:starfall?Math.PI:undefined,
           variation:spread ? {spread,flags,fields:row(fx.authored)?fx.authored:undefined} : undefined,
           model:{kit:e.kit,fileDataID:file,attachment:planted?-1:joint??p.attachment,scale:p.scale,loop:e.end!=="One-Shot" && !growth,
@@ -373,6 +399,7 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
     return ms;
   }
   const plans = new Map<string,Plan>();
+  const contacts=new Map<string,{start:number;kind:NonNullable<Rule["contact"]>}>();
   const endOffsets=new WeakMap<{end:number},number>();
   const casts = new Map<Actor,Pending>(), channels = new Map<Actor,Pending>();
   const auras = new Map<string,{start:number;end:number}[]>(), flights=projectiles(pull,targets);
@@ -517,6 +544,16 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
         if (!owner) { report("missing actor"); continue; }
         const start=(flight?.start ?? area?.point?.at ?? at)+Number(event.delay)+(rule.attachMs ?? 0);
         if (start>=pull.duration) { report("outside pull"); continue; }
+        if (rule.contact) {
+          if (e.type!=="damage" || !source || !target || target===source) continue;
+          // A direct contact and the resulting area hit can name the same
+          // kit row on the same victim, even across adjacent log milliseconds.
+          // Slot replacement alone still emits the first frame of both.
+          const key=[source.id,source.instance,target.id,target.instance,model.kit,rule.record].join(":");
+          const prior=contacts.get(key);
+          if (prior && prior.kind!==rule.contact && Math.abs(start-prior.start)<=1) continue;
+          contacts.set(key,{start,kind:rule.contact});
+        }
         const needsClip=!model.loop || !!rule.birth || !!model.clock;
         const span=needsClip ? length(model.fileDataID,rule.birth) : 0;
         if (needsClip && !span) { report("missing clip"); continue; }
