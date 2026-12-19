@@ -11,6 +11,8 @@ export function serve(routes:Routes,values:{port:string;dev?:boolean;watch?:bool
   validate=new Map<string,()=>string|undefined>(),query=""){
   // Serve only the prepared scene and authorized resources on loopback.
   const port = Number(values.port), host = "127.0.0.1";
+  routes.set("/favicon.ico",{type:"image/x-icon",body:readFileSync("favicon.ico")});
+  routes.set("/favicon.svg",{type:"image/svg+xml",body:readFileSync("favicon.svg")});
   const receive=routes.has("/library")?importer(routes,port):undefined;
   createServer(async (req, res) => {
     let url=(req.url ?? "").split("?",1)[0];

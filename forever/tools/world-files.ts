@@ -1,4 +1,4 @@
-import { readEnvironment } from "../src/environment.ts";
+import { environmentKey, readEnvironment } from "../src/environment.ts";
 import { worldGeometry } from "../src/stage.ts";
 import { readWorld } from "../src/world.ts";
 import { textureKey } from "../src/scene.ts";
@@ -18,9 +18,8 @@ import { skyResources } from "../src/sky.ts";
 export function worldFiles(map:number, read:(key:string)=>Buffer, has:(key:string)=>boolean,digest?:(data:Uint8Array)=>string) {
   const keys=new Set<string>(), textures=new Set<string>();
   const world=worldGeometry(read,map);
-  const directory=world.terrain[0]?.key.split("/").at(-2)??String(map);
-  const satellite=(suffix:string)=>{
-    const key="world:world/maps/"+directory+"/"+directory+"_"+suffix+".wdt";
+  const satellite=(suffix:"fogs"|"lgt")=>{
+    const key=environmentKey(world,suffix);
     return has(key)?read(key):undefined;
   };
   world.environment=readEnvironment(satellite("fogs"),satellite("lgt"));

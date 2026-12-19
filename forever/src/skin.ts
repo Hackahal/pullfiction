@@ -223,6 +223,9 @@ const fragment = modelLight + `
   #endif
   uniform vec3 tint;
   uniform float opacity;
+  #if OP == 21 && BLEND == 7
+    uniform float tintAlpha;
+  #endif
   void main() {
     #if OP == 29
       vec4 a = texture2D(primary, (firstUV * vec3(baseUV, 1.)).xy);
@@ -298,6 +301,9 @@ const fragment = modelLight + `
       albedo *= surfaceLight();
     #endif
     gl_FragColor = fadeEffect(vec4(albedo + specular, a.a * opacity));
+    #if OP == 21 && BLEND == 7
+      gl_FragColor.rgb *= tintAlpha * objectOpacity;
+    #endif
     gl_FragColor.a *= objectOpacity;
   }
 `;
@@ -336,6 +342,7 @@ function material(batch: ModelBatch, keys: string[], textures: Textures, alpha: 
       secondary: { value: keys.length > 1 ? textures(keys[1], layers[1].flags) : null },
       ...((operation===27 || operation===29) && {tertiary:{value:textures(keys[2],layers[2].flags)}}),
       ...([22,25,27].includes(operation) && {glowWeight:{value:1}}),
+      ...(operation===21 && blend===7 && {tintAlpha:{value:1}}),
       tint: { value: new T.Color() }, opacity: { value: 1 }, effectAlpha:{value:alpha/255},
     },
     vertexShader: vertex, fragmentShader: fragment,
@@ -453,7 +460,8 @@ export function readSkin(bytes: Uint8Array, probeSlots?: ReadonlySet<number>) {
     skinIndex: new T.BufferAttribute(model.boneIndices, 4), skinWeight: new T.BufferAttribute(model.boneWeights, 4, true),
   };
   const index = new T.BufferAttribute(model.indices, 1);
-  function spawn(display: Surface & { scale: number; alpha?: number; displayID?: number; world?: boolean }, textures: Textures) {
+  function spawn(display: Surface & { scale: number; alpha?: number; displayID?: number; world?: boolean },
+                 textures: Textures, resources?: ReadonlySet<string>) {
     const geometry = new T.BufferGeometry();
     for (const [name, buffer] of Object.entries(attributes)) geometry.setAttribute(name, buffer);
     const selected = modelDraws(model, display);
@@ -465,6 +473,12 @@ export function readSkin(bytes: Uint8Array, probeSlots?: ReadonlySet<number>) {
     const draws=passes?.draws??selected;
     const materials = draws.map(({ batch, keys }, i) => {
       geometry.addGroup(batch.start, batch.count, i);
+      // Chapters prepared before projected masks listed only the two detail
+      // textures. Use the original packed shader for this instance only.
+      if (batch.shader===0x4014 && keys.length===3 && resources && !resources.has(keys[2])) {
+        batch={...batch,layers:batch.layers.slice(0,2)};
+        keys=keys.slice(0,2);
+      }
       return material(batch, keys, textures, display.alpha ?? 255, display.displayID !== undefined || !!display.world);
     });
     let uv:ReturnType<typeof modelUV>|undefined;
@@ -636,12 +650,19 @@ export function readSkin(bytes: Uint8Array, probeSlots?: ReadonlySet<number>) {
       if(staticMaterial)staticMaterialClip=id;
       if (probeSlots) return true;
       for (const i of animated) {
-        const { color, opacity, weights } = frame.batches[draws[i].index];
-        materials[i].uniforms.tint.value.copy(color);
-        materials[i].uniforms.opacity.value = opacity;
-        const glow = materials[i].uniforms.glowWeight;
-        if (glow) glow.value = weights[1] ?? 1;
-        materials[i].visible = opacity > 0;
+        const { color, opacity, weights, tintAlpha, hasSecondWeight } = frame.batches[draws[i].index];
+        const m = materials[i], u = m.uniforms;
+        u.tint.value.copy(color);
+        u.opacity.value = opacity;
+        if (u.glowWeight) u.glowWeight.value = weights[1] ?? 1;
+        if (u.tintAlpha) {
+          // Mod_AddAlpha with ONE, ONE_MINUS_SRC_ALPHA still adds RGB at
+          // zero coverage. Only a live, separately bound second layer can
+          // keep this pass open. The mesh tint fades both RGB and coverage.
+          u.tintAlpha.value = tintAlpha;
+          m.visible = tintAlpha > 0 && (opacity > 0 ||
+            (weights[0] === 0 && hasSecondWeight && weights[1] > 0));
+        } else m.visible = opacity > 0;
       }
       return true;
     }

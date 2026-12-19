@@ -345,7 +345,8 @@ export async function createRaidGPU(canvas:OffscreenCanvas,fail:(reason:unknown)
       if(u.tint)u.tint.value.toArray(dst,input+16);
       if(u.opacity)dst[input+19]=u.opacity.value;
       dst[input+20]=u.effectAlpha?.value??1;dst[input+21]=u.objectOpacity?.value??1;
-      dst[input+22]=u.glowWeight?.value??1;dst[input+23]=u.groundDiameter?.value??0;
+      // Mod_AddAlpha has no glow weight. Its tint fade uses the same slot.
+      dst[input+22]=u.glowWeight?.value??u.tintAlpha?.value??1;dst[input+23]=u.groundDiameter?.value??0;
       if(u.skyUV)matrix(u.skyUV.value,24);
       if(u.firstUV){matrix(u.firstUV.value,24);matrix(u.otherUV.value,36);}
       if(u.stops){

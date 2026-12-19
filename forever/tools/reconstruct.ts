@@ -41,6 +41,7 @@ import { readTimeline } from "../src/animation.ts";
 import { readRoster } from "../src/roster.ts";
 import { players, characterSurfaces } from "../src/players.ts";
 import { readRgba } from "../src/rgba.ts";
+import { totemPositions } from "../src/totem-positions.ts";
 import { readMotionEvents } from "../src/motion-events.ts";
 import {lavaHits} from "../src/onyxia.ts";
 import { readShapeshifts } from "../src/shapeshift.ts";
@@ -305,6 +306,7 @@ function prepare(chapter:Chapter, report:Record<string,unknown>) {
     else readRgba(bytes);
     verified.add(key);
   }
+  totemPositions(raw.events,pull,appearances,spells,extras.motion);
   const scene:Scene={
     strict:!!values.dev,
     title:pull.title,fight:pull.id,duration:pull.duration,version:pack.build.version,revision:pack.revision,
@@ -331,7 +333,7 @@ function prepare(chapter:Chapter, report:Record<string,unknown>) {
       const result=test.run(raw,scene,key=>{
         if (!files.has(key)) throw Error("Unserved spell resource "+key);
         return cached(key);
-      },expectedSpells(raw,pull,spells,items),[...intervals,...channels],id=>{
+      },expectedSpells(raw,pull,spells,items,extras.motion),[...intervals,...channels],id=>{
         const key=modelKey({fileDataID:id});
         if (!pack.has(key)) return {batches:0,failure:"missing model"};
         const parsed=model(key), draws=modelDraws(parsed,{});

@@ -1,4 +1,5 @@
 import type {readPull} from "./log.ts";
+import {barrowBuild,barrowFlight} from "./barrow-flights.ts";
 import type {Visual,Trace} from "./spell-visuals.ts";
 import {compilePlayer,driveGap} from "./driver.ts";
 import {compileTrack} from "./track.ts";
@@ -14,7 +15,7 @@ const key=(id:number,instance?:number)=>id+":"+(instance||1);
 // WCL. Reconstruct their parent event only, never synthetic damage rows.
 export function barrowEffects(pull:Pull,events:Event[],catalog:Row,visuals:Visual[],
     length:(file:number,animation?:number)=>number,trace?:(v:Visual,t:Trace)=>void){
-  if(pull.map!==3052||catalog.source?.buildKey!=="c92e92629e8cc3b3e5c28db0b6429cc4")return;
+  if(!barrowBuild(pull,catalog))return;
   const units=new Map(pull.units.map(u=>[key(u.id,u.instance),u]));
   const tracks=new Map<string,ReturnType<typeof compileTrack>>();
   const time=(e:Event)=>e.timestamp-pull.startTime;
@@ -107,13 +108,10 @@ export function barrowEffects(pull:Pull,events:Event[],catalog:Row,visuals:Visua
       place(e,272951,from,"Furious Smash impact");
     }else if((s===1304518||s===1305127)&&entry===259907){
       place(e,272735,from,"Unstable Amethyst drop");
-    }else if((s===1295752&&entry===259911)||(s===1302770&&entry===259867)){
-      const snow=s===1302770;
-      const impact=rows.find(h=>h.timestamp>e.timestamp&&h.timestamp-e.timestamp<(snow?6000:12000)&&
-        (snow?spell(h)===1302846&&h.type==="damage":
-          (spell(h)===1298674&&h.type==="applydebuff"||spell(h)===1297881&&h.type==="damage")&&
-          (!e.targetID||target(h)===target(e))));
-      if(!impact)continue; // An avoided toss can have no recorded destination.
+    }else{
+      const f=barrowFlight(e,entry,rows,target);
+      if(!f)continue; // An avoided toss can have no recorded destination.
+      const {impact,snow}=f;
       const end=time(impact),to=at(target(impact),end);
       if(!to)continue;
       place(e,snow?271763:266164,from,snow?"Snowlder hit":"Arcane Orb intercept",end,{to,arc:snow});

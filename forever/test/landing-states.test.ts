@@ -146,6 +146,36 @@ test("a projected mask stays fixed while detail scrolls and the face samples the
   }
 });
 
+test("old chapters bind only the original two layers while fresh imports include the mask",()=>{
+  const {b}=projection(), skin=readSkin(b);
+  const keys=modelDraws(readModel(b),{})[0].keys;
+  const views=keys.slice(0,2);
+  function prepare(list:string[]){
+    const used:string[]=[];
+    const load=(key:string)=>{
+      assert.ok(list.includes(key),"undeclared texture "+key);
+      used.push(key);
+      return new T.Texture();
+    };
+    const rig=skin.spawn({scale:1},load,new Set(list))!;
+    assert.deepEqual(used,list);
+    return rig.mesh.material[0];
+  }
+  for(const list of [views,keys,views]){
+    const material=prepare(list);
+    const masked=list.length===3;
+    assert.equal(material.defines.OP,masked ? 29 : 8);
+    assert.equal(Boolean(material.uniforms.firstUV),masked);
+    assert.equal(Boolean(material.uniforms.tertiary),masked);
+    assert.deepEqual(program(material).images,masked ? ["primary","secondary","tertiary"] : ["primary","secondary"]);
+  }
+  const broken=(key:string)=>{
+    if(key===keys[2])throw Error("broken BLP");
+    return new T.Texture();
+  };
+  assert.throws(()=>skin.spawn({scale:1},broken,new Set(keys)),/broken BLP/);
+});
+
 test("similar packed effects keep two samples without the complete projection signature",()=>{
   for (const change of [
     ({b,material})=>b[material]=0,

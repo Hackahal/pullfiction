@@ -63,7 +63,9 @@ fn evaluate(k:u32,j:Job,d:Draw)->bool{
     sprites[k+8]=select(angle,0.,tail);sprites[k+9]=lookup(base,3,2,uv).x;
     store3(k+10,lookup(base,1,4,uv)*curves[base+6]);
     sprites[k+13]=lookup(base,2,2,uv).x*curves[base+7];
-    sprites[k+18]=floor(lookup(base,select(4u,5u,tail),2,uv).x);
+    // A missing curve offset reserves the per-particle cell already in the stream.
+    let channel=select(4u,5u,tail);
+    if(curves[base+channel]!=0.){sprites[k+18]=floor(lookup(base,channel,2,uv).x);}
     return true;
 }
 @compute @workgroup_size(64)
