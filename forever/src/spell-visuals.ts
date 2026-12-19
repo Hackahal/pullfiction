@@ -13,6 +13,8 @@ import { totemBursts, totemImpact } from "./totem-bursts.ts";
 import { projectiles, type FlightTime } from "./projectile-events.ts";
 import { attachmentClock, simpleOneShotClock, type EffectClock } from "./effect-clock.ts";
 
+import { partition, type Track } from "./track.ts";
+
 type Row = Record<string, unknown>;
 type Actor = { id: number; instance: number };
 type Vec = [number,number,number];
@@ -61,6 +63,23 @@ const lookup = (table: unknown, key: unknown) => row(table) && id(key) ? table[k
 const vector = (v:unknown):v is Vec => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
 const stage = (e:Row) => String(e.start) + "/" + String(e.target);
 const array = (v:unknown):Row[] => Array.isArray(v) ? v.filter(row) : [];
+
+// The cast observation is still on the departure side. Use the first
+// observed jump, never a projected point or an ordinary walking interval.
+function teleportArrival(track:Track, t:number) {
+  const {samples}=track;
+  const i=samples.findIndex(s=>s.t===t);
+  if (i<0 || samples[i+1]?.t===t) return;
+  // Several resource rows can repeat the departure before the jump.
+  const from=samples[i];
+  for (let j=i+1;j<samples.length;j++) {
+    const to=samples[j];
+    if (samples[j+1]?.t===to.t) return;
+    if (from.x===to.x && from.y===to.y) continue;
+    const {gaps}=partition({samples:[from,to],breaks:track.breaks});
+    return gaps[0]==="displacement" ? to.t : undefined;
+  }
+}
 
 // SpellMissileMotion.db2 (897955), layout 0200ab02. Only enable the
 // formulas verified for this client. No script execution from the catalog.
@@ -274,6 +293,21 @@ function plan(catalog:Row, spell:number, weapon?:number, selectors:Row[]=[], loc
     r.markHead=precast.find(h=>h.event===r.event && h.model?.attachment===20)?.model?.fileDataID;
   }
   const missile = row(own) && own.hasMissile ? own : fallback;
+  // SpellEffect 29 with caster-relative directions (47–50, 55) can
+  // leap without a hit. Reuse the matching, validated socket models
+  // without enabling caster mirrors on ordinary hits.
+  if (row(own) && !fallback && !own.hasMissile && !info.channel && info.speed===0 && info.castMs===0 &&
+      selectors.filter(s=>s.effect===29).length===1 && selectors.every(s=>s.a===1 &&
+        (s.effect===29 ? id(s.b) && [47,48,49,50,55].includes(s.b) : s.b===0))) {
+    const pair=events.filter(e=>e.start==="Impact" && e.target!=="Area");
+    const self=pair.find(e=>e.target==="Caster");
+    if (self && pair.length===2 && pair.every(e=>e.kit===self.kit && e.end==="One-Shot" &&
+        e.delay===0 && e.maxDelay===0 && (!row(e.authored) || !Object.keys(e.authored).length))) {
+      const parts=stages.get("Impact")?.filter(r=>r.event.target==="Target (Not Caster)" &&
+        r.model && r.model.attachment>=0 && !r.attachMs);
+      if (parts?.length) stages.set("Teleport",parts.map(r=>({...r,event:self,multiples:false})));
+    }
+  }
   if (row(missile) && missile.hasMissile) {
     const event = { start:"Missile", target:"Caster", delay:0, aimed };
     if (!array(missile.missiles).length) add(event,{reason:"missing missile set"});
@@ -434,6 +468,13 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
     const until = positive(info.durationMs) ? Math.min(t+info.durationMs,pull.duration) : pull.duration;
     function play(stage:string, stop=until, flight?:FlightTime, area?:{primary?:Actor;point?:Landing},hit?:Actor) {
       const held:(Visual|Beam)[]=[];
+      let at=t;
+      if (stage==="Teleport") {
+        const track=source && pull.players.get(source.id);
+        const arrival=track && teleportArrival(track,t);
+        if (arrival===undefined) return held;
+        at=arrival;
+      }
       for (const rule of stages.get(stage) ?? []) {
         const {event,model}=rule;
         // A buff and a direct hit may coexist. Each witnesses only its
@@ -445,7 +486,7 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
         if(!hit&&!target&&stage==="Cast"&&frontal.has(spell)&&
           (event.target==="Target"||event.target==="Target (Not Caster)")&&source&&hits.has(batch(source,spell,e.timestamp)))continue;
         if(hit&&(event.target!=="Target"&&event.target!=="Target (Not Caster)"||!model))continue;
-        const report = (why:string) => decision?.(spell,stage,why,model?.fileDataID ?? rule.file,t);
+        const report = (why:string) => decision?.(spell,String(event.start),why,model?.fileDataID ?? rule.file,at);
         if (rule.beam) {
           if (!source || !target || source===target) { report("missing beam endpoint"); continue; }
           const end=rule.beam.lifeMs ? Math.min(t+rule.beam.lifeMs,pull.duration) : stop;
@@ -470,7 +511,7 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
         const owner=rule.ground==="source" || rule.ground==="point" ? source : rule.ground==="target" ? area?.primary :
           event.target==="Caster" || stage==="Channel Start" ? source : hit??recipient;
         if (!owner) { report("missing actor"); continue; }
-        const start=(flight?.start ?? area?.point?.at ?? t)+Number(event.delay)+(rule.attachMs ?? 0);
+        const start=(flight?.start ?? area?.point?.at ?? at)+Number(event.delay)+(rule.attachMs ?? 0);
         if (start>=pull.duration) { report("outside pull"); continue; }
         const needsClip=!model.loop || !!rule.birth || !!model.clock;
         const span=needsClip ? length(model.fileDataID,rule.birth) : 0;
@@ -543,6 +584,9 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
     } else if (release) {
       if (!hyjal.handles(spell)) groundAt(target);
       play("Cast");
+      if (stages.has("Teleport") && !e.isFeign && (e.targetID==null || e.targetID===-1 || source===target) &&
+          row(motion) && array(lookup(motion.spells,spell)).some(r=>r.on==="cast" && r.kind==="teleport"))
+        play("Teleport");
       if(!target&&source&&frontal.has(spell))
         for(const hit of hits.get(batch(source,spell,e.timestamp))??[])play("Cast",until,undefined,undefined,hit);
       for (const stage of ["Area Trigger Start","Travel Start","Travel End"])
