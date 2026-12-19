@@ -123,7 +123,6 @@ function trailFor(def:Ribbon,textures:Textures,placementAt:Placement,part:Visual
 
 export function spells(scene:T.Scene, data:Scene, read:Reader, textures:Textures,
                        skinFor:(key:string)=>Skin, placementAt:Placement, observe?:ObserveEffect) {
-  const resources = new Set(data.resources);
   const strict=!!data.strict && !observe;
   const skins = new Set(data.effectMeshes);
   const embedded = embeddedArrowMeshes(data);
@@ -238,7 +237,7 @@ export function spells(scene:T.Scene, data:Scene, read:Reader, textures:Textures
       if(seen.has(key))continue;
       seen.add(key);
       if(skins.has(id)){
-        const rig=skinFor(modelKey(part)).spawn({scale:1,alpha:255*(part.alpha??1)},textures,resources);
+        const rig=skinFor(modelKey(part)).spawn({scale:1,alpha:255*(part.alpha??1)},textures);
         if(rig){
           if(ground)bindGround(rig.mesh.geometry,rig.mesh.material);
           templates.add(rig.mesh);
@@ -288,7 +287,7 @@ export function spells(scene:T.Scene, data:Scene, read:Reader, textures:Textures
     const slots=entry.slots;
     let item=slots.find(s=>!s.group.visible);
     if (!item) {
-      const rig=skins.has(id) && !embedded.has(part) ? skinFor(modelKey(part)).spawn({scale:1,alpha:255*(part.alpha ?? 1)},textures,resources) : undefined;
+      const rig=skins.has(id) && !embedded.has(part) ? skinFor(modelKey(part)).spawn({scale:1,alpha:255*(part.alpha ?? 1)},textures) : undefined;
       const cloud=emitters.get(id)?.spawn(textures,part.alpha,part.clock);
       const ribbon=ribbons.get(id);
       const trail=ribbon && trailFor(ribbon,textures,placementAt,part,observe);

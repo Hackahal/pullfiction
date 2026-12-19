@@ -414,7 +414,7 @@ export function combatPalette(){
   return {begin,submit,dispose(){for(const page of pages)page.dispose();}};
 }
 
-export function readSkin(bytes: Uint8Array, probeSlots?: ReadonlySet<number>) {
+export function readSkin(bytes: Uint8Array, probeSlots?: ReadonlySet<number>, resources?: ReadonlySet<string>) {
   const model = readModel(bytes);
   const fx = readEffectData(bytes,probeSlots);
   const required = probeSlots ? fx.socketBones : undefined;
@@ -461,7 +461,7 @@ export function readSkin(bytes: Uint8Array, probeSlots?: ReadonlySet<number>) {
   };
   const index = new T.BufferAttribute(model.indices, 1);
   function spawn(display: Surface & { scale: number; alpha?: number; displayID?: number; world?: boolean },
-                 textures: Textures, resources?: ReadonlySet<string>) {
+                 textures: Textures) {
     const geometry = new T.BufferGeometry();
     for (const [name, buffer] of Object.entries(attributes)) geometry.setAttribute(name, buffer);
     const selected = modelDraws(model, display);
@@ -474,7 +474,7 @@ export function readSkin(bytes: Uint8Array, probeSlots?: ReadonlySet<number>) {
     const materials = draws.map(({ batch, keys }, i) => {
       geometry.addGroup(batch.start, batch.count, i);
       // Chapters prepared before projected masks listed only the two detail
-      // textures. Use the original packed shader for this instance only.
+      // textures. Use the original packed shader for these chapters.
       if (batch.shader===0x4014 && keys.length===3 && resources && !resources.has(keys[2])) {
         batch={...batch,layers:batch.layers.slice(0,2)};
         keys=keys.slice(0,2);

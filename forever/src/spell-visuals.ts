@@ -287,8 +287,8 @@ function plan(catalog:Row, spell:number, weapon?:number, selectors:Row[]=[], loc
             ...(joint===19 && e.target==="Caster" && {clampToFeet:true}),
             ...(joint!==undefined&&{positioned:true}),...(p.offset.some(Boolean)&&{offset:p.offset}), ...(p.rotation.some(Boolean)&&{rotation:p.rotation}),
             ...(scaleRange && {scaleRange})},
-          explicitAnimation:[a.start,a.loop,a.end].some(v=>v!=null),
           birth:clock?.clip ?? (slot(a.start)?a.start:0),
+          explicitAnimation:[a.start,a.loop,a.end].some(v=>v!=null),
           hold:clock ? undefined : slot(a.loop)?a.loop:e.start==="Aura Start" || zone || targetPrecast?158:undefined,
           decay:clock ? undefined : slot(a.end)?a.end:159});
       }

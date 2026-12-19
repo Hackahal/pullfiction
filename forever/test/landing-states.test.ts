@@ -147,7 +147,7 @@ test("a projected mask stays fixed while detail scrolls and the face samples the
 });
 
 test("old chapters bind only the original two layers while fresh imports include the mask",()=>{
-  const {b}=projection(), skin=readSkin(b);
+  const {b}=projection();
   const keys=modelDraws(readModel(b),{})[0].keys;
   const views=keys.slice(0,2);
   function prepare(list:string[]){
@@ -157,7 +157,8 @@ test("old chapters bind only the original two layers while fresh imports include
       used.push(key);
       return new T.Texture();
     };
-    const rig=skin.spawn({scale:1},load,new Set(list))!;
+    const skin=readSkin(b,undefined,new Set(list));
+    const rig=skin.spawn({scale:1},load)!;
     assert.deepEqual(used,list);
     return rig.mesh.material[0];
   }
@@ -173,7 +174,8 @@ test("old chapters bind only the original two layers while fresh imports include
     if(key===keys[2])throw Error("broken BLP");
     return new T.Texture();
   };
-  assert.throws(()=>skin.spawn({scale:1},broken,new Set(keys)),/broken BLP/);
+  const skin=readSkin(b,undefined,new Set(keys));
+  assert.throws(()=>skin.spawn({scale:1},broken),/broken BLP/);
 });
 
 test("similar packed effects keep two samples without the complete projection signature",()=>{
