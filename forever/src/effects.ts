@@ -64,10 +64,18 @@ type Schedule = Map<number,Entry[]>;
 type History = {frame:number; particles?:ParticleHistory; trail?:Map<number,T.Matrix4|null>};
 const actorKey = (part:{id:number;instance:number}) => part.id+":"+part.instance;
 
+// Clamp only the host lookup. Particle age, strip ticks and the model
+// clock continue uninterrupted, including fractional samples on a seek.
+function socketTime(v:Visual,t:number) {
+  const gap=v.impactGap;
+  return gap && t>gap.hit && t<gap.death ? gap.hit : t;
+}
+
 // Historical particle and ribbon births and the tactical map use world
 // matrices. Sample the actor origin at the same clock as its socket.
 const originAt=new T.Matrix4();
 function sampleSocket(place:Placement,key:string,v:Visual,t:number,out:T.Matrix4) {
+  t=socketTime(v,t);
   if (!place(key,v.attachment,t,out)) return false;
   const feet=v.clampToFeet && place(key,-1,t,originAt,true) ? originAt.elements[14] : -Infinity;
   applyLocal(v,out,1,feet);
@@ -91,7 +99,7 @@ function trailFor(def:Ribbon,textures:Textures,placementAt:Placement,part:Visual
     const samples=state.trail ??= new Map<number,T.Matrix4|null>();
     for (const at of samples.keys()) if (at<t-def.tailMs || at>t) samples.delete(at);
     inverse.copy(group.matrix);
-    if (!path) {
+    if (!path && !(group.parent instanceof T.Scene)) {
       const host=group.parent!;
       host.updateMatrix();
       inverse.premultiply(host.matrix);
@@ -137,6 +145,7 @@ export function spells(scene:T.Scene, data:Scene, read:Reader, textures:Textures
   // Bucket active intervals once. Long auras and short casts are equally
   // cheap to jump to, with a separate tail interval for the last particles.
   const attached=new Map<string,Schedule>(), missiles:Schedule=new Map();
+  const gaps:Schedule=new Map();
   for (const [index,visual] of data.visuals.entries()) {
     const key=actorKey(visual);
     const world=visual.orb || visual.roll || visual.missile || visual.plantedAt!==undefined;
@@ -149,6 +158,12 @@ export function spells(scene:T.Scene, data:Scene, read:Reader, textures:Textures
       const row=schedule.get(second) ?? [];
       row.push(entry);
       schedule.set(second,row);
+      const gap=visual.impactGap;
+      if (gap && second*1000<gap.death && (second+1)*1000>gap.hit) {
+        const detached=gaps.get(second) ?? [];
+        detached.push(entry);
+        gaps.set(second,detached);
+      }
     }
   }
   const groundLibrary=new Map([...groundKits(data.visuals)].map(([spell,kit])=>[spell,{kit,lifetime:kitLifetime(kit)}]));
@@ -189,7 +204,7 @@ export function spells(scene:T.Scene, data:Scene, read:Reader, textures:Textures
   const flightPose=new T.Matrix4();
   function particleSpace(group:T.Group,part:Visual,path?:Path):ParticleSpace {
     current.copy(group.matrix);
-    if (!path) {
+    if (!path && !(group.parent instanceof T.Scene)) {
       const host=group.parent!;
       host.updateMatrix();
       current.premultiply(host.matrix);
@@ -439,6 +454,16 @@ export function spells(scene:T.Scene, data:Scene, read:Reader, textures:Textures
     // Beam batches retain their previous draw range until sampled again.
     if(!packet?.writing)drawBeams(hidden?-Infinity:t,camera,map?.beam);
     if(hidden)return;
+    // The host is absent on this open interval. Draw only the impact
+    // in world space with its original seed and the verified hit socket.
+    if(!tactical)for(const entry of gaps.get(Math.floor(t/1000))??[]){
+      const v=entry.visual;
+      if(socketTime(v,t)===t || t>=entry.stop)continue;
+      const stream=packet?.select(v.id,v.instance);
+      if(packet&&!stream)continue;
+      if(!sampleSocket(placementAt,actorKey(v),v,t,transform))continue;
+      draw(scene,entry,t,camera.quaternion,undefined,false,false,stream);
+    }
     // The map replaces bodies with portraits. Sample the same animated
     // sockets as projectile launches, without submitting the bodies.
     if(tactical)for(const [key,schedule] of attached){
