@@ -2,6 +2,7 @@ import { chunks, type TerrainChunk, type Tile, type WorldDoodad } from "./stage.
 
 type Slot = {file:number; weight:number; scale:[number,number]; yaw:[number,number]};
 export type GroundEffects = Record<number,{density:number;slots:(Slot|null)[]}>;
+export const basePatches=16;
 
 // Same noise table and two-pass scatter as benilla-formats/ground_effects.rs.
 // Keep one stream per world chunk so placement is independent of camera and seek.
@@ -57,7 +58,7 @@ export function predominantLayer(data:Uint8Array, high:Uint8Array|undefined, k:n
   return high ? low | (((high[byte]>>shift)&3)<<2) : low;
 }
 
-export function scatter(tile:Pick<Tile,"column"|"row">, cell:TerrainChunk, ids:number[], catalog:GroundEffects) {
+export function scatter(tile:Pick<Tile,"column"|"row">, cell:TerrainChunk, ids:number[], catalog:GroundEffects, dense=false) {
   const out:WorldDoodad[]=[];
   if (!ids.some(id=>catalog[id]?.slots.some(Boolean))) return out;
   // For 5+ layers the MCNK header alone aliases layers 4–7 to 0–3.
@@ -74,7 +75,19 @@ export function scatter(tile:Pick<Tile,"column"|"row">, cell:TerrainChunk, ids:n
     return (1+(n>>>31 ? f : -f))/2;
   };
   const sample=([lo,hi]:[number,number])=>lo+(hi-lo)*unit();
-  const picks=Array.from({length:16},()=> (next()&7) | ((next()&7)<<3));
+  const picks=Array.from({length:basePatches},()=> (next()&7) | ((next()&7)<<3));
+  if(dense){
+    // Keep the original stream intact. Sample half a chunk of additional
+    // patches without replacement, before applying the same terrain masks.
+    const extra=randomizer((instance^0x6a09e667)>>>0);
+    const unused=Array.from({length:64},(_,k)=>k).filter(k=>!picks.includes(k));
+    for(let i=0;i<32;i++){
+      const j=extra()%unused.length;
+      picks.push(unused[j]);
+      unused[j]=unused[unused.length-1];
+      unused.pop();
+    }
+  }
   for (const [index,k] of picks.entries()) {
     if (cell.data[80+(k>>3)] & (1<<(k&7))) continue;
     const i=17*(k>>3)+(k&7);
@@ -96,7 +109,7 @@ export function scatter(tile:Pick<Tile,"column"|"row">, cell:TerrainChunk, ids:n
       if (!slot) continue;
       const scale=sample(slot.scale), yaw=sample(slot.yaw)*Math.PI/180;
       const a=scale*Math.cos(yaw), b=scale*Math.sin(yaw);
-      out.push({fileDataID:slot.file, source:"clutter", origin:fanPoint(cell.vertices,i,x,y),
+      out.push({fileDataID:slot.file, source:"clutter", patch:index, origin:fanPoint(cell.vertices,i,x,y),
         matrix:[a,-b,0,b,a,0,0,0,scale], instance, index:out.length, color:0xffffffff});
     }
   }

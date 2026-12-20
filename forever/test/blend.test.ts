@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import {CombatFrame} from "../src/combat-frame.ts";
 import { Matrix4, Quaternion, Skeleton, Texture, Vector3 } from "three";
 import { combatPalette, gpuVisuals, visualClips, readSkin, type PreviousPose } from "../src/skin.ts";
 
@@ -80,6 +81,25 @@ function point(rig: ReturnType<typeof fixture>, id: number, previous?: PreviousP
   assert.ok(anchor.distanceTo(rig.mesh.applyBoneTransform(0, new Vector3(2, 0, 0))) < 1e-8);
   return anchor;
 }
+
+test("GPU body packets restore final sockets without their ancestors",()=>{
+  const source=fixture(),target=fixture(),eye=new Quaternion();
+  const packet=new CombatFrame(true);
+  assert.ok(source.animateActor(5,75,75,eye));
+  assert.ok(source.sockets.length>0&&source.sockets.length<source.matrices.length);
+  packet.pose(1,0,42,5,source.sockets);
+  packet.end();
+  const frame=new CombatFrame(false,packet.buffer);
+  assert.ok(frame.pose(1,0,42,5,target.sockets));
+  frame.end();
+  try{
+    gpuVisuals("compute");
+    assert.ok(target.animateActor(5,75,75,eye,true));
+    const expected=source.attachment(0,new Matrix4())!;
+    assert.ok(expected&&!expected.equals(new Matrix4()));
+    assert.deepEqual(target.attachment(0,new Matrix4())!.elements,expected.elements);
+  }finally{gpuVisuals();}
+});
 
 test("GPU body clips keep socket poses exact and relinquish the palette for blended attacks",()=>{
   const rig=fixture({global:true,billboard:true}),reference=fixture({global:true,billboard:true});

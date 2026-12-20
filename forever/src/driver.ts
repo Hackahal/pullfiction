@@ -40,6 +40,7 @@ type Window = { start:number; end:number; step:Step; x:number; y:number; yards:n
 type Plan = { windows:Window[]; event?:MotionEvent; uncertain:boolean; turnStart:number; turnEnd:number;
   restFrom:number; rest:Phase };
 const maxImpulseSpeed = 50;
+const travelTolerance = 1.14;
 
 function pace(track: Track, gaps: (string|undefined)[], effects: readonly MotionEvent[]) {
   // Estimate persistent bonuses, e.g. boots, only from sustained, nearly
@@ -146,7 +147,7 @@ function fit(a: Sample, b: Sample, before: Sample | undefined, after: Sample | u
      (after && Math.abs(dist(b,after)*1000/(after.t-b.t)-2.5)<.3));
   if (walk) steps[0].duration = steps[0].length*400;
   const total = steps.reduce((sum,s)=>sum+s.duration,0);
-  result.uncertain ||= a.facing===null || b.facing===null || mismatch>.13 || total>span*1.14;
+  result.uncertain ||= a.facing===null || b.facing===null || mismatch>.13 || total>span*travelTolerance;
   // No sub-frame stops to explain ordinary timestamp jitter. For a genuine
   // tap, account for the unused time as rest at one or both recorded points.
   const moving = total >= span*.9 || span-total < 28 ? span : total;
@@ -252,6 +253,7 @@ function drive(track:Track,events:readonly MotionEvent[],playbackGap:boolean,che
   const {samples}=track;
   const {gaps,conflict}=partition(track);
   const base=pace(track,gaps,events);
+  const departures=new Set(events.filter(e=>e.kind==="teleport" && e.start===e.end).map(e=>e.start));
   if(playbackGap && gaps[0]==="sparse") gaps[0]=undefined;
   const plans: (Plan|undefined)[]=[];
   let previous: Window|undefined;
@@ -262,6 +264,16 @@ function drive(track:Track,events:readonly MotionEvent[],playbackGap:boolean,che
       e.start>a.t && e.start<=b.t : e.start>=a.t && e.start<b.t :
       e.start < b.t && e.end > a.t);
     if (inside.some(e=>e.kind==="teleport")) {gaps[i]="teleport"; launch=undefined; return;}
+    // A cast can record the departure itself. Keep ordinary steps, but if
+    // even straight travel exceeds the fastest supported pace, leave a gap
+    // until the observed arrival. Never project a landing from the cast.
+    if (!reason && departures.has(a.t) && !track.blocked?.[a.t] &&
+        !inside.some(e=>e.kind==="charge" || e.kind==="forced")) {
+      const fastest=base*inside.reduce((m,e)=>Math.max(m,e.multiplier??1),1);
+      if (dist(a,b)*1000>fastest*(b.t-a.t)*travelTolerance) {
+        gaps[i]="teleport"; launch=undefined; return;
+      }
+    }
     // A cast can coincide with the last point BEFORE motion. Follow its
     // coherent high-speed observations only until normal speed resumes.
     const impulse = inside.find(e=>e.start===e.end && (e.kind==="charge" || e.kind==="forced"));

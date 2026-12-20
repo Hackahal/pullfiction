@@ -79,9 +79,10 @@ export function orbPath(v:Visual,place:Place,origin:[number,number,number],
 // Benilla's CMissile path is +X forward with the other axes based on
 // world up. A shortest-arc rotation would also roll a pitched projectile.
 const z=new Vector3(0,0,1);
-export function missilePath(v:Visual,place:Place,homing:boolean,strict=false):Path|null {
+export function missilePath(v:Visual,place:Place,homing:boolean,strict=false,
+    world?:{origin:[number,number,number];height:(x:number,y:number)=>number|undefined}):Path|null {
   const m=v.missile!;
-  const source=v.id+":"+v.instance, target=m.id+":"+m.instance;
+  const source=v.id+":"+v.instance;
   const socket=new Matrix4();
   function endpoint(key:string,slots:number[],at:number) {
     for (const slot of slots) if (place(key,slot,at,socket))
@@ -89,7 +90,8 @@ export function missilePath(v:Visual,place:Place,homing:boolean,strict=false):Pa
   }
   // An authored slot wins. Otherwise follow the casting marker cascade,
   // including the ranged release on bodies which expose it.
-  const markers=[CSL,CSR,CST,-1];
+  const markers=[CSL,CSR,CST];
+  if (!m.point) markers.push(-1);
   const launch=v.attachment!==-1 ? [v.attachment,...markers] :
     m.ranged ? [BWR,35,36,...markers] : m.ranged===false ? markers : [-1];
   const destination=[m.attachment,15,19,-1];
@@ -97,7 +99,22 @@ export function missilePath(v:Visual,place:Place,homing:boolean,strict=false):Pa
     if (v.attachment!==-1) launch.length=1;
     destination.length=1;
   }
-  const from=endpoint(source,launch,v.start), to=endpoint(target,destination,v.end);
+  const targetAt=(at:number)=>m.point ? undefined : endpoint(m.id+":"+m.instance,destination,at);
+  function floorPoint({x,y}:{x:number;y:number}) {
+    const height=world?.height(x,y);
+    if (!world || height===undefined) return;
+    const [ox,oy,oz]=world.origin;
+    return new Vector3(x-ox,y-oy,height-oz);
+  }
+  // An observed ground launch is independent of casting sockets. Several
+  // casts at one XY can disagree on facing without changing that origin.
+  const from=m.point && m.origin ? floorPoint(m.origin) : endpoint(source,launch,v.start);
+  let to:Vector3|undefined;
+  if (m.point) {
+    // Sample exactly the same floor as the planted impact. No unit socket
+    // or intervening victim pose participates in a fixed destination.
+    to=floorPoint(m.point);
+  } else to=targetAt(v.end);
   if (!from || !to || from.distanceToSquared(to)<1e-8) return null;
   const length=from.distanceTo(to), span=v.end-v.start;
   // Integrate speedScalar = .2 + 2 * progress. Normalize distance to keep
@@ -106,10 +123,10 @@ export function missilePath(v:Visual,place:Place,homing:boolean,strict=false):Pa
     m.motion===5084 ? u*(.4+7*u*u/3)/(.4+7/3) : u;
   // Fixed-clock samples of Benilla's remaining-distance integrator. Each
   // time maps to a pose independently of frame order, also for trail births.
-  const count=homing ? Math.max(1,Math.ceil(span/100)) : 1;
+  const count=homing && !m.point ? Math.max(1,Math.ceil(span/100)) : 1;
   const points=[from];
   for (let i=1;i<count;i++) {
-    const actual=endpoint(target,destination,v.start+span*i/count);
+    const actual=targetAt(v.start+span*i/count);
     if (!actual && strict) return null;
     const aim=actual ?? to;
     const a=progress((i-1)/count), b=progress(i/count);

@@ -33,8 +33,21 @@ function bridge(a:Sample,b:Sample,unit:Unit,events:MotionEvent[],floor:Ground){
 export function continuous(unit:Unit,duration:number,start:number,lives:Engagement[],
                            events:MotionEvent[],floor:Ground,raw:Sampler):Sampler{
   const {samples,stationary}=unit.track;
-  // A pet ID can represent successive totems with no despawn events.
-  if(!samples.length||unit.type==="Pet")return raw;
+  if(!samples.length)return raw;
+  if(unit.type==="Pet"){
+    if(!unit.totemHolds)return raw;
+    const holds=unit.totemHolds.map(i=>({a:samples[i],b:samples[i+1]}));
+    return time=>{
+      const pose=raw(time);
+      if(pose.kind==="observed"||pose.kind==="interpolated"&&pose.deadSince!==undefined)return pose;
+      // Even a short interpolation can straddle a relocation or replacement.
+      const span=holds.find(({a,b})=>a.t<time&&time<b.t);
+      if(!span)return pose.kind==="unknown"?pose:outside;
+      if(pose.kind!=="unknown"||pose.reason!=="sparse")return pose;
+      const z=floor(span.a.x,span.a.y);
+      return z===undefined?pose:{...span.a,t:time,z,kind:"interpolated",continuity:"held",vx:0,vy:0};
+    };
+  }
   const player=unit.type==="Player";
   // The Battalion bosses withdraw and return in rotation. A long
   // break between their two appearances is a bench phase. Holding the

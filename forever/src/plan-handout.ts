@@ -26,7 +26,8 @@ function keysFor(item:object,field:string){
       case "health":return "kind entry from to";
       case "death":return "kind subject";
       case "release":case "interrupt":case "dispel":return "kind subject spell duration stacks";
-      case "buff":case "debuff":return "kind subject spell stacks untilDispel";
+      case "buff":return "kind subject spell stacks untilDispel";
+      case "debuff":return "kind subject spell stacks untilDispel hostileOnly";
       default:return "kind subject spell stacks";
     }
   }

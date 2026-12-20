@@ -1,4 +1,9 @@
+import {radiance} from "./radiance.ts";
 import * as T from "three";
+import {solarSky,cloudNoise} from "./sky-shader.ts";
+import {shadowShader} from "./shadow-shader.ts";
+import {applyFog,fogShader} from "./froxels.ts";
+import {terrainDaylight,tuningBase,fogReach,volumeRows,volumeShader} from "./atmosphere.ts";
 import {fogBlend,fogWidth} from "./draw-distance.ts";
 
 // Draw records occupy two 256-byte alignment units. All transforms that carry
@@ -15,6 +20,10 @@ var<private> u:Draw;
 @group(0) @binding(1) var<storage,read> poses:array<mat4x4f>;
 @group(0) @binding(2) var<storage,read> stream:array<f32>;
 @group(0) @binding(3) var<storage,read> placements:array<mat4x4f>;
+@group(0) @binding(4) var<uniform> volume:array<vec4f,${volumeRows}>;
+${shadowShader(true)}
+${cloudNoise(true)}
+${fogShader(true)}
 struct Out {
   @builtin(position) pos:vec4f, @location(4) @interpolate(flat) slot:u32,
   @location(5) sight:vec3f,
@@ -51,6 +60,7 @@ function skinOp(op:number){
     case 13:case 17:return "rgb*=s.rgb;alpha="+(op===17?"s.a;":"1.;");
     case 11:case 12:return "shine=s.rgb;"+(op===11?"alpha+=s.a;":"");
     case 8:return "rgb*=2.*s.rgb;alpha*=2.*s.a;";
+    case 29:return "rgb*=2.*s.rgb;alpha=saturate(4.*textureSample(t2,s2,i.c.xy).a);";
     case 9:case 16:return "rgb*=2.*s.rgb;"+(op===16?"alpha=1.;":"");
     case 10:case 26:return "rgb*=s.rgb;alpha*=s.a;";
     default:throw Error("Unknown WebGPU M2 operation "+op);
@@ -84,7 +94,7 @@ export function program(m:T.ShaderMaterial){
     inputs+=" normal3 uv2 altUV2 skinIndex4 skinWeight4";
     images=["primary"];
     if(d.SECOND_UV>=0)images.push("secondary");
-    if(d.OP===27)images.push("tertiary");
+    if(d.OP===27||d.OP===29)images.push("tertiary");
     const ground=images.length;
     if(d.GROUND_CONFORM)images.push("groundOffsets");
     vert=`
@@ -105,6 +115,9 @@ export function program(m:T.ShaderMaterial){
       n=u.normal*n;n*=inverseSqrt(max(dot(n,n),1e-20));
       var other=${d.SECOND_UV===1?"altUV":"uv"};
       ${d.SECOND_UV===65535?"let sphere=reflect(normalize(eye.xyz),n)+vec3f(0.,0.,1.);other=.5+.5*sphere.xy/max(length(sphere),.00001);":""}
+      ${d.OP===29?`o.c=vec4f(base,0.,0.);
+        base=(mat3x3f(u.c.xyz,u.d.xyz,u.e.xyz)*vec3f(base,1.)).xy;
+        other=(mat3x3f(u.f.xyz,u.g.xyz,u.h.xyz)*vec3f(other,1.)).xy;`:""}
       o.a=vec4f(base,other);
       o.b=vec4f(n*linear(u.view),1.);
       ${d.EDGE_FADE?"let facing=saturate(dot(-normalize(eye.xyz),n));o.b.w=saturate(2.7*facing*facing-.4);":""}`;
@@ -123,6 +136,7 @@ export function program(m:T.ShaderMaterial){
         rgb*=saturate(u.ambient.xyz+u.diffuse.xyz*((4./17.)*(.375+mu*(2.+1.875*mu))));
       }`:""}
       rgb+=shine;alpha*=u.a.w;
+      ${d.OP===21&&d.BLEND===7?"rgb*=u.b.z*u.b.y;":""}
       ${fade(d)}`;
   }else if(d.MATERIAL!==undefined){
     inputs+=" normal3 uv2"+(d.BAKED?" bake4":"")+(d.LOCAL_LIGHTS?" roomLight3":"")+(d.LAYERED?" layerUV2 mask4":"");
@@ -169,7 +183,10 @@ export function program(m:T.ShaderMaterial){
       ${Array.from({length:n-1},(_,i)=>`rgb+=(textureSample(t${i+1},s${i+1},coord).rgb-base)*a${i>>2}[${i%4}];`).join("")}
       ${d.BAKED_MASK?`let shadow=textureSample(t${n+w},s${n+w},i.a.xy,z).r;
       if(u.light.w==0.){rgb*=1.-.3*shadow;}`:""}
-      rgb*=i.b.rgb;
+      let grain=textureSample(t0,s0,coord*3.93).rgb;
+      let local=textureSampleBias(t0,s0,coord*3.93,2.4).rgb;
+      rgb*=1.+clamp(dot(grain-local,vec3f(.3,.55,.15)),-.18,.18)*.75*volume[${tuningBase-1}].w*volume[0].w;
+      ${terrainDaylight(true)}
       if(u.c.x>=0.){
         let p=i.c.xy;
         let t=u.c.y;
@@ -219,7 +236,19 @@ export function program(m:T.ShaderMaterial){
         t*=vec4f(${d.THREE_COLORS?"other.rgb*4.":"vec3f(2.)"},other.a*${d.ALPHA_SCALE});`:""}
       var rgb=t.rgb*i.b.rgb;var alpha=t.a*i.b.a;
       if(t.a<i.d.x||min(t.a,alpha)<${d.THRESHOLD}){discard;}
-      ${d.BLEND<2?"alpha=1.;":d.BLEND===3||d.BLEND===4?"rgb*=alpha;alpha=0.;":""}
+      ${d.MULTI&&d.BLEND===7?`
+        if(volume[0].w>0.){
+          let gain=${d.THREE_COLORS?"4.":"2."};
+          let decoded=pow(max(rgb/gain,vec3f(0.)),vec3f(2.2));
+          rgb=sqrt(decoded*gain);
+          alpha=saturate(alpha);
+        }`:d.MULTI&&d.BLEND===4?`
+        if(volume[0].w>0.){
+          let gain=${d.THREE_COLORS?"4.":"2."};
+          let linearRGB=pow(max(rgb/gain,vec3f(0.)),vec3f(2.2));
+          rgb=sqrt(linearRGB*gain*saturate(alpha));
+        }else{rgb*=alpha;}
+        alpha=0.;`:d.BLEND<2?"alpha=1.;":d.BLEND===3||d.BLEND===4?"rgb*=alpha;alpha=0.;":""}
       ${fade(d,true)}`;
   }else if(uniform.image){
     images=["image"];inputs+=" uv2";vert="o.a=vec4f(uv,0.,0.);";
@@ -237,7 +266,9 @@ export function program(m:T.ShaderMaterial){
         else if(h<9.8){c=mix(u.f.xyz,u.e.xyz,(h-3.7)/6.1);}
         else if(h<16.8){c=mix(u.e.xyz,u.d.xyz,(h-9.8)/7.);}
         else{c=mix(u.d.xyz,u.c.xyz,(h-16.8)/73.2);}
-      }return vec4f(c,1.);`;
+      }
+      ${solarSky(true)}
+      return vec4f(c,1.);`;
   }else if(uniform.disc){
     images=["disc"];inputs+=" projection4";vert="o.a=projection;";
     frag=`let mask=textureSample(t0,s0,i.a.xy);
@@ -245,9 +276,63 @@ export function program(m:T.ShaderMaterial){
       let ramp=min(1.,6.*min(i.a.z,1.-i.a.z));
       return vec4f(mix(vec3f(1.),mask.rgb,mask.a*i.a.w*ramp),1.);`;
   }else if(uniform.shallow){
+    // Match liquid.ts. The model translation here is relative to the eye,
+    // while u.e.xyw retains the world origin for the two tiled textures.
     images=["sheet"];inputs+=" uv2 depth1";vert="o.a=vec4f(uv,depth,0.);";
-    frag=`let t=textureSample(t0,s0,i.a.xy);let s=mix(u.c,u.d,i.a.z);
-      return ${["vec4f(s.rgb+t.rgb+.25*t.a,s.a)","vec4f(u.d.rgb+t.rgb,s.a)","saturate(vec4f(u.d.rgb,s.a)+t)","vec4f(t.rgb,1.)"][d.PATH]};`;
+    if(d.PATH===3){
+      frag="return vec4f(textureSample(t0,s0,i.a.xy).rgb,1.);";
+    }else{
+      images.push("ripples","shore","spectrum");
+      inputs+=" swell1";
+      vert+=`o.b=vec4f(linear(u.model)*position+u.e.xyw,0.);
+        o.c=-(u.model*vec4f(position,1.));
+        let sea=textureSampleLevel(t3,s3,o.b.xy/67.+vec2f(-2.,1.)*u.e.z,0.)-.5;
+        let wind=textureSampleLevel(t3,s3,o.b.yx/83.+vec2f(1.,-1.)*u.e.z,0.)-.5;
+        let roll=textureSampleLevel(t3,s3,o.b.xy/184.+vec2f(0.,-1.)*u.e.z,0.)-.5;
+        let chop=clamp(.4+roll.a+.65*wind.a,.1,.8);
+        o.d=vec4f(swell*(.46*sea.rg+.27*wind.gr+.13*roll.rg),
+          swell*(.68*sea.b+.43*wind.b+.35*roll.b),chop);
+        o.c.z-=o.d.z;
+        o.pos=u.projection*(u.mv*vec4f(position.xy,position.z+o.d.z,1.));`;
+      frag=`let detail=textureSample(t0,s0,i.a.xy);
+        let swatch=mix(u.c,u.d,i.a.z);
+        let wave=i.b.xy/10.;
+        let drift=u.e.z;
+        let a=textureSample(t3,s3,wave+vec2f(drift,2.*drift)).rg-.5;
+        let b=textureSample(t3,s3,wave.yx*2.37+vec2f(-3.*drift,drift)).gr-.5;
+        let turn=mat2x2f(.8,.6,-.6,.8);
+        let fine=textureSample(t1,s1,turn*wave*1.35+vec2f(4.*drift,-2.*drift)).rg-.5;
+        let ripplesXY=(.28+.44*i.d.w)*a+.27*b+.22*(fine*turn);
+        let n=normalize(vec3f(i.d.xy+ripplesXY,1.));
+        let v=normalize(i.c.xyz);
+        let ray=reflect(-v,n);
+        let edge=1.-saturate(abs(dot(n,v)));
+        let fresnel=.12+.80*edge*edge*edge;
+        let origin=(i.b.xy-u.f.xy)*u.f.w;
+        let height=i.b.z-u.f.z;
+        var bank=0.;
+        if(u.f.w>0. && v.z>0. && v.z<.82){
+          var dist=.6;
+          for(var j=0;j<11;j++){
+            let uv=origin+ray.xy*(dist*u.f.w);
+            let z=textureSampleLevel(t2,s2,uv,0.).r*31.875;
+            let gap=z-height-dist*max(.025,ray.z);
+            bank=max(bank,smoothstep(-.05,.35+.085*dist,gap)*(1.-smoothstep(25.,60.,dist)));
+            dist*=1.51;
+          }
+        }
+        ${d.PATH===2?`let base=u.d.rgb;
+          let alpha=saturate(swatch.a+detail.a);`:`let base=swatch.rgb;
+          let alpha=swatch.a;`}
+        bank*=1.-smoothstep(.58,.82,v.z);
+        let body=(mix(base,vec3f(.025,.29,.30),.58)+.26*detail.rgb)*(1.+.65*i.d.z+dot(i.d.xy,u.light.xy));
+        let horizon=mix(vec3f(.64,.86,.92),vec3f(u.ambient.w,u.diffuse.w,u.pad.z),.38);
+        let sky=mix(horizon,vec3f(.24,.51,.66),smoothstep(0.,.68,ray.z));
+        let reflected=mix(sky,body*.74,bank*.86);
+        let sun=saturate(dot(ray,u.light.xyz));
+        let glint=(1.-bank)*vec3f(1.,.91,.73)*(.2*pow(sun,48.)+1.6*pow(sun,680.));
+        return vec4f(mix(body,reflected,fresnel)+glint,mix(alpha,1.,fresnel));`;
+    }
   }else if(uniform.sheet){
     images=["sheet"];inputs+=" uv2 seat4";
     vert="o.pos=u.projection*(u.mv*vec4f(seat.xyz,1.)+vec4f(position.xy*seat.w,0.,0.));o.a=vec4f(uv,0.,0.);";
@@ -264,22 +349,31 @@ export function program(m:T.ShaderMaterial){
       @builtin(instance_index) instance:u32)->Out{
       let inst=instance&262143u;var o:Out;o.slot=instance>>18u;u=draws[o.slot];o.pos=u.projection*(u.mv*vec4f(position,1.));
       ${vert}
-      ${sky?"":"o.sight=vec3f(o.pos.xy/vec2f(u.projection[0].x,u.projection[1].y),o.pos.w);"}
+      o.sight=vec3f(o.pos.xy/vec2f(u.projection[0].x,u.projection[1].y),o.pos.w);
       o.pos.z=(o.pos.z+o.pos.w)*.5;
       return o;
     }
     fn surface(i:Out)->vec4f{${frag}}
     @fragment fn fs(i:Out)->@location(0) vec4f{
       u=draws[i.slot];
+      ${sky?"":"let face=cross(dpdx(i.sight),dpdy(i.sight));"}
       let color=surface(i);
-      ${sky?"":`let radius=u.pad.w;
+      ${sky?`var skyRGB=color.rgb;
+      ${applyFog(true,blend==="solid","normalize(i.sight)",fogReach+".","skyRGB",neutral)}
+      ${radiance(true,"skyRGB",blend)}
+      return vec4f(skyRGB,color.a);`:`let radius=u.pad.w;
       if(radius>0.){
-        let distance=length(i.sight);
-        if(distance>=radius){discard;}
-        let amount=smoothstep(radius-${fogWidth}.,radius,distance);
-        return vec4f(mix(color.rgb,${neutral},amount),color.a${blend==="add"?"*(1.-amount)":""});
-      }`}
-      return color;
+        let r=length(i.sight);
+        var lit=color.rgb;
+        ${volumeShader(true,d,blend==="solid")}
+        if(r>=radius){discard;}
+        let amount=smoothstep(radius-${fogWidth}.,radius,r);
+        lit=mix(lit,${neutral},amount);
+        ${applyFog(true,blend==="solid","i.sight/max(r,.001)","r","lit",neutral)}
+        ${radiance(true,"lit",blend)}
+        return vec4f(lit,color.a${blend==="add"?"*(1.-amount)":""});
+      }
+      return color;`}
     }
   `;
   return {fields,images,arrays,code};

@@ -30,17 +30,19 @@ import { indexRaid, reportRoles, type Chapter } from "../src/raid.ts";
 import { readPull } from "../src/log.ts";
 import { type Scene } from "../src/scene.ts";
 
+import { bindActorTints } from "../src/actor-tints.ts";
 import { resolveAppearances } from "../src/appearance.ts";
 import { stationarySummons } from "../src/stationary.ts";
 import { modelKey, modelDraws } from "../src/model-assets.ts";
 import { readModel, type Model } from "../src/model.ts";
 import { readBlp } from "../src/blp.ts";
 import { readCues } from "../src/cues.ts";
-import { readVisuals } from "../src/spell-visuals.ts";
+import { readActorTints, readVisuals } from "../src/spell-visuals.ts";
 import { readTimeline } from "../src/animation.ts";
 import { readRoster } from "../src/roster.ts";
 import { players, characterSurfaces } from "../src/players.ts";
 import { readRgba } from "../src/rgba.ts";
+import { totemPositions } from "../src/totem-positions.ts";
 import { readMotionEvents } from "../src/motion-events.ts";
 import {lavaHits} from "../src/onyxia.ts";
 import { readShapeshifts } from "../src/shapeshift.ts";
@@ -240,10 +242,13 @@ function prepare(chapter:Chapter, report:Record<string,unknown>) {
   }
   const cues=readCues(raw,pull,spells,items);
   report.stationarySummons=stationarySummons(raw.events,pull,appearances,cues,spells,duration);
+  const tints=readActorTints(raw,pull,spells);
+  bindActorTints(appearances,tints);
   const channels:NonNullable<Scene["beams"]>=[];
   const test=strict ? spellAudit(spells.spells,focus) : undefined;
-  const intervals = readVisuals(raw,pull,spells,duration,{items,beams:channels,motion:extras.motion,
-    height:pull.units.some(u=>u.entry===250079) ? stageGround(floor) : undefined,
+  let ground:ReturnType<typeof stageGround>|undefined;
+  const intervals = readVisuals(raw,pull,spells,duration,{items,creatures,beams:channels,motion:extras.motion,
+    height:(x,y)=>(ground??=stageGround(floor))(x,y),
     decision:test?.decision,trace:test?.trace});
   const hosts = new Set(appearances.filter(a=>a.base || a.forms.length).map(a=>a.id+":"+a.instance));
   const beams=channels.filter(b=>{
@@ -252,8 +257,17 @@ function prepare(chapter:Chapter, report:Record<string,unknown>) {
     textures.add(b.texture);
     return true;
   });
-  const bound = intervals.filter(v=>v.ground || hosts.has(v.id+":"+v.instance));
   const effectMeshes = new Set<number>(), emitters = new Set<number>(), trails = new Set<number>();
+  const bound = intervals.filter(v=>{
+    if (!v.ground && !hosts.has(v.id+":"+v.instance)) return false;
+    // A single mesh may have several creature skins in this chapter.
+    // Validate each variant before admitting it to the shared mesh set.
+    if (v.creatureTextures) {
+      if (!bind({fileDataID:v.fileDataID,textures:v.creatureTextures},true)) return false;
+      effectMeshes.add(v.fileDataID);
+    }
+    return true;
+  });
   for (const fileDataID of new Set(bound.map(v=>v.fileDataID))) {
     const key=modelKey({fileDataID});
     if (bind({fileDataID},true)) effectMeshes.add(fileDataID);
@@ -305,6 +319,7 @@ function prepare(chapter:Chapter, report:Record<string,unknown>) {
     else readRgba(bytes);
     verified.add(key);
   }
+  totemPositions(raw.events,pull,appearances,spells,extras.motion);
   const scene:Scene={
     strict:!!values.dev,
     title:pull.title,fight:pull.id,duration:pull.duration,version:pack.build.version,revision:pack.revision,
@@ -323,7 +338,7 @@ function prepare(chapter:Chapter, report:Record<string,unknown>) {
   if (test && audit) {
     const validateScene=()=>{
       const scheduledScene={...scene,visuals:intervals};
-      const clocks={battalion:battalionAudit(raw.events,pull.startTime,scene,cached),auras:auraAudit(raw,scheduledScene,spells),missiles:missileAudit(raw,scheduledScene,spells),
+      const clocks={battalion:battalionAudit(raw.events,pull.startTime,scene,cached),auras:auraAudit(raw,scheduledScene,spells,duration),missiles:missileAudit(raw,scheduledScene,spells),
         ground:groundAudit(raw,pull,spells,extras.motion,scene.visuals)};
       for (const [type,check] of Object.entries(clocks)) {
         for (const issue of check.issues) test.decision(issue.spell,type,issue.reason,undefined,issue.at,issue.actor);
@@ -331,7 +346,7 @@ function prepare(chapter:Chapter, report:Record<string,unknown>) {
       const result=test.run(raw,scene,key=>{
         if (!files.has(key)) throw Error("Unserved spell resource "+key);
         return cached(key);
-      },expectedSpells(raw,pull,spells,items),[...intervals,...channels],id=>{
+      },expectedSpells(raw,pull,spells,items,extras.motion),[...intervals,...channels],id=>{
         const key=modelKey({fileDataID:id});
         if (!pack.has(key)) return {batches:0,failure:"missing model"};
         const parsed=model(key), draws=modelDraws(parsed,{});
@@ -344,7 +359,7 @@ function prepare(chapter:Chapter, report:Record<string,unknown>) {
         return {batches:parsed.batches.length,particles:fx,ribbons:strips,
           failure:absent ? "missing "+absent : shader!==undefined ? "unsupported shader "+shader :
             draws.length!==parsed.batches.length ? "unresolved texture" : undefined};
-      });
+      },tints);
       audit.actors=actorAudit(scene);
       audit.animations=animationAudit(scene,cached);
       const resources=new Set(audit.resources);

@@ -200,7 +200,11 @@ def external_animations(ids, sequences, read_file):
 
 
 def constant_rgb(md, offset):
-    """Return the sole inline, zero-time material tint if no other slots exist.
+    return inline_constant(md, offset, '<3f')
+
+
+def inline_constant(md, offset, fmt):
+    """Return the sole inline, zero-time step key if no other slots exist.
 
     Explicitly empty per-clip arrays, animated tracks, aliases and external
     streams have different semantics. Never infer a constant from those.
@@ -216,7 +220,46 @@ def constant_rgb(md, offset):
     key_count, value = read(md, '<II', v)
     if count != 1 or key_count != 1 or read(md, '<I', tick)[0]:
         return None
-    return read(md, '<3f', value)
+    return read(md, fmt, value)
+
+
+PARTICLE_SCALARS = (52, 72, 92, 112, 132, 152, 176, 200, 220, 240)
+
+
+def particle_constants(md, base, sequences):
+    """Physical defaults for inline emitters with independent per-clip emission.
+
+    A rate array for each clip, including a positive later rate, distinguishes
+    this layout from an emitter authored only for the first animation.
+    Rate and enable are always independent, even when they have one key.
+    """
+    n = len(sequences)
+    _, clock, nt, times, nv, values = read(md, '<Hh4I', base + 176)
+    if (n < 2 or clock != -1 or nt != n or nv != n or
+            any(read(seq, '<I', 12)[0] & 0x60 != 0x20 for seq in sequences)):
+        return {}
+    for i in range(1, n):
+        count, start = read(md, '<II', values + i*8)
+        if count != read(md, '<I', times + i*8)[0]:
+            fail('Invalid modern key arrays.')
+        if count and any(rate > 0 for rate, in struct.iter_unpack('<f', span(md, start, 4*count))):
+            break
+    else:
+        return {}
+    constants = {}
+    for offset in PARTICLE_SCALARS:
+        if offset == 176:
+            continue
+        packed = offset == 132 and read(md, '<I', base + 4)[0] & 0x800000
+        key = inline_constant(md, base + offset, '<I' if packed else '<f')
+        # Non-vertical packed gravity also has three PFP6 vector tracks.
+        if key is not None and not (packed and key[0] & 0xffff):
+            constants[offset] = key
+    return constants
+
+
+def vertical_gravity(z):
+    return -z * 0.04238648
 
 
 class Adapter:
@@ -440,10 +483,14 @@ class Adapter:
             p[45] = color
             p[46:52] = raw[46:52]
             gravity_metadata = bytes(88)
-            for source, target in [(52,52),(72,80),(92,108),(112,136),(132,164),(152,192),(176,220),(200,248),(220,276),(240,304)]:
+            constants = particle_constants(self.b, base, self.sequences)
+            for channel, source in enumerate(PARTICLE_SCALARS):
+                target = 52 + 28 * channel
                 packed_gravity = source == 132 and flags & 0x800000
-                header = self.channel(base+source, '<I' if packed_gravity else '<f', (1 if source==152 else 0,))
-                if source == 132 and flags & 0x800000:
+                # Adapter.track inserts this default only for missing bands.
+                default = constants.get(source, (1 if source == 152 else 0,))
+                header = self.channel(base+source, '<I' if packed_gravity else '<f', default)
+                if packed_gravity:
                     header = bytearray(header)
                     _, _, _, _, keys, _, _, values = read(header, '<Hh6I', 0)
                     vectors = []
@@ -455,7 +502,7 @@ class Adapter:
                         dz = math.sqrt(max(0, (1 - dx*dx) - dy*dy))
                         vectors.append((dx*abs(magnitude), dy*abs(magnitude),
                                         math.copysign(dz*abs(magnitude), magnitude)))
-                        struct.pack_into('<f', self.output, values+j*4, -z*0.04238648)
+                        struct.pack_into('<f', self.output, values+j*4, vertical_gravity(z))
                     if any(x or y for x,y,_ in vectors):
                         tracks = []
                         for axis in range(3):

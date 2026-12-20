@@ -1,4 +1,6 @@
+import { casterClock, casterWindow, type CasterClock } from "./caster-clock.ts";
 import type { readPull } from "./log.ts";
+import { usesArrows } from "./arrow.ts";
 import { readRoster } from "./roster.ts";
 
 type Row = Record<string, unknown>;
@@ -6,7 +8,7 @@ type Sequence = { id: number; duration: number; variation: number };
 export type Cue = {
   id: number; instance: number; t: number; spell: number;
   kind: "melee" | "begin" | "cast" | "interrupt" | "stop";
-  animations: number[]; initial?: number[]; ranged?: true; estimated: boolean; end?: number;
+  animations: number[]; initial?: number[]; ranged?: true; estimated: boolean; end?: number; clock?: CasterClock;
 };
 const row = (v: unknown): v is Row => v !== null && typeof v === "object" && !Array.isArray(v);
 const id = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v > 0;
@@ -22,24 +24,27 @@ function chain(catalog: Row, first: number) {
   return result;
 }
 
-type Clips = Pick<Cue, "animations" | "initial" | "ranged">;
+type Clips = Pick<Cue, "animations" | "initial" | "ranged" | "clock">;
 // Use only unambiguous default caster animations. A missile, impact, target
 // effect or conditional kit cannot tell us which pose the caster used.
-function spellAnimations(catalog: Row, spell: number, begin: boolean, weapon?: number): Clips {
+function spellAnimations(catalog: Row, spell: number, begin: boolean, npc: boolean, weapon?: number): Clips {
   const info = lookup(catalog.spells, spell);
   if (!row(info) || !Array.isArray(info.visuals)) return { animations: [] };
   const candidates = new Map<string, Clips>();
-  let hasStage = false;
+  let stages = 0, timed: Clips | undefined;
   function collect(key: unknown) {
     const visual = lookup(catalog.visuals, key);
     if (!row(visual) || !Array.isArray(visual.events)) return;
     for (const event of visual.events) {
       if (!row(event) || event.target !== "Caster" || !id(event.kit) ||
           event.start !== (begin ? "Precast Start" : "Cast")) continue;
-      hasStage = true;
+      stages++;
       if (event.delay) continue;
       const kit = lookup(catalog.kits, event.kit);
       if (!row(kit) || !Array.isArray(kit.animations)) continue;
+      const only = kit.animations[0];
+      if (npc && begin && kit.animations.length === 1 && row(only) && only.AnimKitID)
+        timed = casterClock(catalog.referenceDefinitions, event, only);
       for (const a of kit.animations) {
         if (!row(a) || a.AnimKitID) continue;
         const initial = id(a.InitialAnimID) ? a.InitialAnimID : 0;
@@ -58,7 +63,8 @@ function spellAnimations(catalog: Row, spell: number, begin: boolean, weapon?: n
   // stages. An unsupported or delayed caster kit is still an authored stage.
   const attributes = Array.isArray(info.attributes) ? info.attributes : [];
   const rangedSlot = attributes[0] & 2;
-  if (!hasStage && weapon && rangedSlot) collect(weapon);
+  if (!stages && weapon && rangedSlot) collect(weapon);
+  if (stages === 1 && timed) return timed;
   const action: Clips = candidates.size === 1 ? candidates.values().next().value! : { animations: [] };
   // Benilla's START also draws for auto-repeat. GO redraws only when the
   // spell uses the ranged slot. This stance survives the release clip.
@@ -66,7 +72,7 @@ function spellAnimations(catalog: Row, spell: number, begin: boolean, weapon?: n
   return action;
 }
 
-export function rangedVisuals(raw: Row, pull: ReturnType<typeof readPull>, spells: unknown, items: unknown) {
+export function rangedVisuals(raw: Row, pull: ReturnType<typeof readPull>, spells: unknown, items: unknown, arrows?: Set<number>) {
   const result = new Map<number, number>();
   if (items === undefined) return result;
   if (!row(spells) || !row(spells.source) || !row(items) || !row(items.source) ||
@@ -74,10 +80,14 @@ export function rangedVisuals(raw: Row, pull: ReturnType<typeof readPull>, spell
       items.source.buildKey !== spells.source.buildKey || !row(items.items) || !row(items.displays))
     throw Error("Expected matching Forever item and spell catalogs");
   for (const [actor, player] of readRoster(raw, pull, undefined, items.source.buildKey)) {
-    const item = lookup(items.items, player.gear.find(g => g.slot === 17)?.id);
+    const weapon = player.gear.find(g => g.slot === 17)?.id;
+    if (!weapon) continue;
+    const item = lookup(items.items, weapon);
     if (!row(item) || item.class !== 2 || !id(item.inventory) || ![15, 25, 26].includes(item.inventory)) continue;
     const display = lookup(items.displays, item.display);
-    if (row(display) && id(display.rangedVisual)) result.set(actor, display.rangedVisual);
+    if (!row(display) || !id(display.rangedVisual)) continue;
+    result.set(actor, display.rangedVisual);
+    if (arrows && usesArrows(items, weapon, item, display.rangedVisual)) arrows.add(actor);
   }
   return result;
 }
@@ -88,7 +98,7 @@ export function readCues(raw: unknown, pull: ReturnType<typeof readPull>, spells
   if (!row(raw) || !Array.isArray(raw.events)) throw Error("Missing replay events");
   if (spells !== undefined && (!row(spells) || !row(spells.source) || spells.source.product !== "wowf"))
     throw Error("Expected a Forever spell catalog");
-  const units = new Set(pull.units.map(u => u.id + ":" + u.instance));
+  const units = new Map(pull.units.map(u => [u.id + ":" + u.instance, u.type]));
   const ranged = rangedVisuals(raw, pull, spells, items);
   const clips = new Map<string, Clips>();
   const cues: Cue[] = [];
@@ -111,15 +121,16 @@ export function readCues(raw: unknown, pull: ReturnType<typeof readPull>, spells
     if (!id(actor)) continue;
     const number = target ? e.targetInstance : e.sourceInstance;
     const instance = !pull.players.has(actor) && id(number) ? number : 1;
-    if (!units.has(actor + ":" + instance)) continue;
+    const type = units.get(actor + ":" + instance);
+    if (!type) continue;
     const extra = e.extraAbilityGameID ?? (row(e.extraAbility) ? e.extraAbility.guid : undefined);
     const spell = target ? (kind === "interrupt" && id(extra) ? extra : 0) : Number(ability);
     let action: Clips = { animations: kind === "melee" ? [16] : [] };
     if (kind === "begin" || kind === "cast") {
       const weapon = ranged.get(actor);
-      const key = kind + spell + ":" + (weapon ?? 0);
+      const key = type + kind + spell + ":" + (weapon ?? 0);
       const begin = kind === "begin";
-      action = clips.get(key) ?? (row(spells) ? spellAnimations(spells, spell, begin, weapon)
+      action = clips.get(key) ?? (row(spells) ? spellAnimations(spells, spell, begin, type === "NPC", weapon)
         : { animations: begin ? [51, 52, 31] : [53, 54, 33] });
       clips.set(key, action);
     }
@@ -162,7 +173,8 @@ function sequence(ids: readonly number[], sequences: readonly Sequence[]) {
 const silent = (cue: Cue) => cue.kind === "cast" && !cue.animations.length && !cue.initial;
 
 /** Latest resolved phase for one actor, including its held final frame during release. */
-export function animationWindow(cues: readonly Cue[], t: number, sequences: readonly Sequence[]) {
+export function animationWindow(cues: readonly Cue[], t: number, sequences: readonly Sequence[]):
+    { id: number; elapsed: number; start: number; end: number; ranged?: true } | undefined {
   let lo = 0, hi = cues.length;
   while (lo < hi) {
     const mid = (lo + hi) >>> 1;
@@ -174,8 +186,18 @@ export function animationWindow(cues: readonly Cue[], t: number, sequences: read
     if (cue.kind === "stop") return;
     if (silent(cue)) continue;
     while (lo < cues.length && silent(cues[lo])) lo++;
-    const limit = Math.min(cues[lo]?.t ?? Infinity, cue.end ?? Infinity);
+    const next = cues[lo]?.t ?? Infinity;
+    const limit = Math.min(next, cue.end ?? Infinity);
     const initial = cue.initial && sequence(cue.initial, sequences);
+    if (cue.clock) {
+      // A one-shot can recover through a silent success. Interrupts,
+      // life changes and the next action still bound its playback.
+      const through = cue.clock.oneShot && !cue.estimated ? next : limit;
+      const frame = initial && casterWindow(cue.clock, initial, cue.t, through, t);
+      if (frame) return frame;
+      lo = i;
+      continue;
+    }
     const loop = sequence(cue.animations, sequences);
     const hold = cue.t + (initial?.duration ?? 0);
     const loading = initial && (!loop || t < hold || hold >= limit);

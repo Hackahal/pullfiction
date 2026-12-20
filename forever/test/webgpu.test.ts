@@ -100,6 +100,14 @@ test("same-backend readback ignores padding and includes the final camera row",(
   assert.equal(diff.mean,5.5);assert.equal(diff.peak,31);
 });
 
+test("water binds the ripple map while lava and slime keep a single texture",()=>{
+  for(const PATH of [0,1,2,3]){
+    const material=new ShaderMaterial({defines:{PATH},uniforms:{shallow:{value:null}}});
+    const {images}=program(material);
+    assert.deepEqual(images,PATH===3?["sheet"]:["sheet","ripples","shore","spectrum"]);
+  }
+});
+
 test("multi-layer ground skins bind every source, unknown shader families fail loudly",()=>{
   const m=new ShaderMaterial({defines:{OP:27,SECOND_UV:1,GROUND_CONFORM:1,BLEND:0}});
   const p=program(m);

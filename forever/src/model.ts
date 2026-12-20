@@ -92,14 +92,14 @@ export function readModel(bytes: Uint8Array): Model {
     check(start % 3 === 0 && count % 3 === 0 && start + count <= indices.length, "section range");
     const material = materials.at(u16(p + 10));
     const shader = u16(p + 2), declared = u16(p + 14);
-    // Packed shaders sample at most two layers. The guild cape has three
+    // Most packed shaders sample two layers. The guild cape has three
     // sampled layers followed by three heraldry parameters without UVs.
     const sampled = shader & 0x8000 ? declared : Math.min(2, declared);
     check(shader === 0x801c ? declared === 6 : sampled <= 3, "layer count");
-    const layers = Array.from({ length: sampled }, (_, j) => {
-      const slot = u16(bindings.at(u16(p + 16) + j)), t = textures.at(slot);
+    const combo=u16(p+16);
+    function layer(slot:number, uv:number) {
+      const t = textures.at(slot);
       const type = u32(t), flags = u32(t + 4);
-      const uv = j >= 3 ? -1 : u16(coords.at(u16(p + 18) + j));
       check(uv === -1 || uv === 0 || uv === 1 || uv === 0xffff, "UV selector");
       let path = "";
       if (type === 0) {
@@ -107,7 +107,23 @@ export function readModel(bytes: Uint8Array): Model {
         path = decoder.decode(bytes.subarray(name.offset, name.offset + name.count)).replace(/\0+$/, "");
       }
       return { slot, type, flags, path, uv };
-    });
+    }
+    const layers = Array.from({ length: sampled }, (_, j) =>
+      layer(u16(bindings.at(combo+j)), j>=3 ? -1 : u16(coords.at(u16(p+18)+j))));
+    // Projected Mod_Mod2x quads can also bind a stationary alpha mask.
+    // The converter keeps its texture slot but only two UV selectors:
+    // the mask uses the original (unscrolled) first channel. Never require
+    // an otherwise unused third binding on arbitrary packed shaders.
+    if (shader===0x4014 && declared===3 && count===6 && (u16(material)&0x40) &&
+        u16(material+2)===2 && data.getUint8(p)===0x8c && combo+2<bindings.count &&
+        layers.every((l,j)=>l.type===0 && (l.flags&3)===3 && l.uv===j)) {
+      const transform=u16(p+22), lookup=table(0xac,2), slot=u16(bindings.at(combo+2));
+      if (transform+2<lookup.count && slot<textures.count && u16(lookup.at(transform))<u32(0x74) &&
+          u16(lookup.at(transform+1))<u32(0x74) && u16(lookup.at(transform+2))===0xffff) {
+        const mask=layer(slot,0);
+        if (!mask.type && !(mask.flags&3) && mask.path) layers.push(mask);
+      }
+    }
     return { start, count, section: u16(section), shader, flags: u16(material),
       blend: u16(material + 2), batchFlags: data.getUint8(p), layer: u16(p + 12), layers };
   });

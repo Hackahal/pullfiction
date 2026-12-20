@@ -1,3 +1,5 @@
+import type { TintAura } from "../src/actor-tints.ts";
+import { embeddedArrowMeshes } from "../src/embedded-arrow.ts";
 import type { Scene, Reader } from "../src/scene.ts";
 import type { Trace, Visual } from "../src/spell-visuals.ts";
 import type { Beam } from "../src/beam-events.ts";
@@ -42,20 +44,30 @@ export function spellAudit(names:Record<number,{name?:string;durationMs?:number}
   }
   function trace(v:Effect,t:Trace) { origins.set(v,t); }
 
-  function run(raw:unknown,data:Scene,read:Reader,expected:Demand[],planned:Effect[],parts:(file:number)=>Parts) {
+  function run(raw:unknown,data:Scene,read:Reader,expected:Demand[],planned:Effect[],parts:(file:number)=>Parts,tints:TintAura[]=[]) {
     const checks:Check[]=[];
     const bound=new Set<Effect>([...data.visuals,...data.beams ?? []]);
     const scheduled=new Set<string>();
     const meshes=new Set(data.effectMeshes), particles=new Set(data.particleModels), ribbons=new Set(data.ribbonModels);
     const hosts=new Set(data.units.map(u=>u.id+":"+u.instance));
     const stationary=new Set(data.units.filter(u=>u.track.stationary).map(u=>u.id+":"+u.instance));
+    const embedded=embeddedArrowMeshes(data);
     const components=new Map<number,Parts>();
     for (const effect of planned) {
-      const {spell,start,end}=effect;
-      if (!wanted(spell)) continue;
-      const origin=origins.get(effect);
-      if (!origin) throw Error("Missing renderer trace for spell "+spell);
+      const {start,end}=effect;
       const file="fileDataID" in effect ? effect.fileDataID : undefined;
+      let spell=effect.spell, origin=origins.get(effect);
+      // One slot, one probe. A focused audit of the outgoing form must
+      // still check the actual attachment shared with the incoming cast.
+      if (origin?.sharedAuraEnd!==undefined && wanted(origin.sharedAuraEnd)) {
+        const endTrace={stage:"Aura End",kit:origin.kit,part:origin.part};
+        const outgoing=origin.sharedAuraEnd;
+        note(outgoing,"shared attachment with simultaneous cast");
+        if (wanted(spell)) scheduled.add(key(outgoing,endTrace,file));
+        else { spell=outgoing; origin=endTrace; }
+      }
+      if (!wanted(spell)) continue;
+      if (!origin) throw Error("Missing renderer trace for spell "+spell);
       const clip="fileDataID" in effect ? effect.animation ?? 0 : undefined;
       const check:Check={spell,start,end,effect,trace:origin,file,clip,need:new Set(),seen:new Set()};
       const who="id" in effect ? effect.id+":"+effect.instance : effect.from+">"+effect.to;
@@ -72,7 +84,7 @@ export function spellAudit(names:Record<number,{name?:string;durationMs?:number}
         if (model.failure) fail(model.failure);
         if (!hosts.has(who) && !effect.ground?.point) fail("unpositioned host");
         if (model.batches && !meshes.has(id)) fail("mesh not bound");
-        for (let i=0;i<model.batches;i++) check.need.add("mesh:"+i);
+        if (!embedded.has(effect)) for (let i=0;i<model.batches;i++) check.need.add("mesh:"+i);
         for (const [kind,def,loaded] of [["particle",model.particles,particles],["ribbon",model.ribbons,ribbons]] as const) {
           if (!def) continue;
           if (def.skipped) fail(def.skipped+" unsupported "+kind+" emitters");
@@ -84,6 +96,24 @@ export function spellAudit(names:Record<number,{name?:string;durationMs?:number}
       } else check.need.add("beam:0");
       if (!bound.has(effect)) {fail("fileDataID" in effect ? "discarded before scene" : "missing beam host or texture");continue;}
       checks.push(check);
+    }
+    for (const {id,instance,spell,kit,start,end,rgb} of tints) {
+      if (!wanted(spell) || end<=start) continue;
+      const trace={stage:"Aura Start",kit,part:0};
+      scheduled.add(key(spell,trace));
+      const actor=id+":"+instance;
+      const spans=data.appearances.find(a=>a.id===id && a.instance===instance)?.tints;
+      const visible=spans?.find(v=>v.rgb===rgb && v.end>start && v.start<end);
+      if (!visible) {
+        let until=start;
+        for (const v of spans ?? []) if (v.start<=until) until=Math.max(until,v.end);
+        if (until>=end) note(spell,"covered by newer tint");
+        else issue(spell,{...trace,actor,reason:"missing actor tint"},start);
+        continue;
+      }
+      row(spell).scheduled++;
+      checks.push({spell,actor,trace,start:Math.max(start,visible.start),end:Math.min(end,visible.end),
+        need:new Set(["tint:"+rgb]),seen:new Set()});
     }
     // This side starts at the log + DB2, independently of what the planner admitted.
     // Count recipe rows, not damage events. Several hits can legitimately replace

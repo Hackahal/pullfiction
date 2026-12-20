@@ -7,6 +7,7 @@ export type WorldGroup = {
   normals: Float32Array;
   uvs: Float32Array[];
   colors: Uint8Array[]; // Separate BGRA layers, including lighting and blend masks.
+  points?: {x:number;y:number;z:number;rgb:number;start:number;end:number;power:number;cone?:[number,number,number,number,number]}[];
   localLight?: Uint8Array; // RGB, in vertex order, separate from both MOCV layers.
   indices: Uint16Array;
   cameraIndices: Uint16Array;
@@ -55,8 +56,8 @@ function floats(bytes: Uint8Array) {
 
 // Forever WMO lights and geometry share model space. Evaluate the linked
 // static points and spots once, before the instance transform. The diffuse
-// response, cone convention and attenuation are estimates. No shadow maps.
-function roomLights(defs:DataView, refs:DataView, p:Float32Array, n:Float32Array) {
+// response, cone convention and attenuation are estimates. The atmospheric pass shadows the strongest fixed lights.
+function roomLights(defs:DataView, refs:DataView, p:Float32Array, n:Float32Array, points:NonNullable<WorldGroup["points"]>) {
   const result=new Uint8ClampedArray(p.length);
   for(let i=0;i<refs.byteLength;i+=2){
     const offset=refs.getUint16(i,true)*184;
@@ -78,6 +79,7 @@ function roomLights(defs:DataView, refs:DataView, p:Float32Array, n:Float32Array
       dz=Math.cos(ry)*Math.cos(rx);
       inner=Math.cos(f(128));outer=Math.cos(f(132));
     }
+    if(power>0)points.push({x,y,z,rgb,start,end,power,cone:type===1?[dx,dy,dz,inner,outer]:undefined});
     for(let j=0;j<p.length;j+=3){
       const a=x-p[j],b=y-p[j+1],c=z-p[j+2],d2=a*a+b*b+c*c;
       if(d2>=end*end)continue;
@@ -125,8 +127,9 @@ export function readWorld(read: (key: string) => Uint8Array, root: string, group
   const vertices = positions.length / 3;
   const normals = floats(geometry.one("MONR", 12));
   check(normals.length === positions.length, "normal count");
+  const points:NonNullable<WorldGroup["points"]>=[];
   const localLight=geometry.all("MNLR")[0]?.length
-    ? roomLights(view(file.one("MNLD",184)),view(geometry.one("MNLR",2)),positions,normals)
+    ? roomLights(view(file.one("MNLD",184)),view(geometry.one("MNLR",2)),positions,normals,points)
     : undefined;
   const uvs = geometry.all("MOTV").map(layer => {
     check(layer.length === 8 * vertices, "UV count");
@@ -160,6 +163,6 @@ export function readWorld(read: (key: string) => Uint8Array, root: string, group
   });
   return {
     rootFlags: header.getUint16(60, true), groupFlags: view(body).getUint32(8, true),
-    ambient: header.getUint32(28, true), positions, normals, uvs, colors, localLight, indices, cameraIndices, faceFlags, batches, materials,
+    ambient: header.getUint32(28, true), positions, normals, uvs, colors, localLight, points, indices, cameraIndices, faceFlags, batches, materials,
   };
 }

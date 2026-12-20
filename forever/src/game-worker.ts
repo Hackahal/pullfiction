@@ -9,7 +9,9 @@ import {arena,landscapeStage} from "./arena.ts";
 import {miniRenderer,type MiniView} from "./minimap.ts";
 import {textureLoader} from "./texture.ts";
 import {combatStage,displayPasses,firstFrame,prepareWorld} from "./game-graphics.ts";
-import {lighting} from "./lighting.ts";
+import {lighting,usesAO} from "./lighting.ts";
+import {atmosphere} from "./atmosphere.ts";
+import {defaults,setGraphics} from "./graphics.ts";
 import {frameRecorder} from "./frame-profile.ts";
 import {timings} from "./timings.ts";
 import {raidFocus} from "./raid-focus.ts";
@@ -245,6 +247,7 @@ function playback(id:number,chapter:GameChapter,files:Assets,renderer:T.WebGLRen
     // individual objects during inspection so their transforms remain live.
     if(!webgpu&&detached)game.fast(reference);
     const {width,height,ratio,mode,overhead,automatic,follow}=input;
+    setGraphics(input.graphics??defaults);
     const canvas=renderer.domElement;
     if(canvas.width!==Math.floor(width*ratio)||canvas.height!==Math.floor(height*ratio)||renderer.getPixelRatio()!==ratio)
       renderer.setDrawingBufferSize(width,height,ratio);
@@ -306,7 +309,8 @@ function playback(id:number,chapter:GameChapter,files:Assets,renderer:T.WebGLRen
     const frame=next===undefined||input.bare?undefined:pipeline?.take(t,camera.quaternion,profile);
     if(next!==undefined&&!input.bare&&t<input.end)pipeline?.submit(next,camera.quaternion);
     profile?.mark("setup");
-    cast.begin(frame);
+    atmosphere.begin(mode==="atmosphere" && limited,data.origin,data.floor.vertices[0]?.[2]);
+    cast.begin(frame,playing);
     if(!input.bare)for(const {unit,pose} of rows){
       if(pose.kind==="unknown")continue;
       const display=cast.show(unit,pose,camera,false,profile);
@@ -329,7 +333,8 @@ function playback(id:number,chapter:GameChapter,files:Assets,renderer:T.WebGLRen
       }
     }
     profile?.mark("blockers");
-    world.update(start+t,camera,profile);
+    world.update(start+t,camera,profile,game.enclosed);
+    atmosphere.pack(camera,world.lamps,aim,t);
     profile?.mark("world");
     for(const prop of input.props)cast.prop(prop,t,camera);
     let ready=0;
@@ -338,7 +343,7 @@ function playback(id:number,chapter:GameChapter,files:Assets,renderer:T.WebGLRen
       profile?.mark("pack");
       if(webgpu){
         const selected=game.selected();
-        const result=webgpu.draw(scene,camera,canvas.width,canvas.height,mode==="occlusion",
+        const result=webgpu.draw(scene,camera,canvas.width,canvas.height,usesAO(mode),
           world.blockers.layer.group,selected?.mesh,input.outline,ratio,measuring?cost.sample():undefined,profile,visibilityLevel,stats,
           detached&&!reference?values=>{
             if(result&&!disposed)reply({op:"visibility",id,counts:{calls:result.calls,excluded:result.excluded,stats:values}});
@@ -349,11 +354,11 @@ function playback(id:number,chapter:GameChapter,files:Assets,renderer:T.WebGLRen
         if(result&&checking&&playing&&!checkingNow&&t>=nextCheck&&checked<4){
           checkingNow=true;nextCheck=t+400;
           const comparison=verifyVisibility?compareVisibility(webgpu.device,result.output,()=>{
-            webgpu.draw(scene,camera,canvas.width,canvas.height,mode==="occlusion",
+            webgpu.draw(scene,camera,canvas.width,canvas.height,usesAO(mode),
               world.blockers.layer.group,selected?.mesh,input.outline,ratio,undefined,undefined,0);
           }):(()=>{
-            if(mode==="occlusion")ao.draw(scene,camera);else renderer.render(scene,camera);
-            const z=mode==="occlusion"?ao.sceneDepth:undefined;
+            if(usesAO(mode))ao.draw(scene,camera);else renderer.render(scene,camera);
+            const z=usesAO(mode)?ao.sceneDepth:undefined;
             transitions.draw(world.blockers.layer.group,camera,z);
             if(selected&&input.outline)outline.draw(selected.mesh,camera,input.outline,heights.get(selected.unit)??2,z);
             return compareGPU(webgpu.device,result.output,renderer.getContext() as WebGL2RenderingContext);
@@ -364,7 +369,7 @@ function playback(id:number,chapter:GameChapter,files:Assets,renderer:T.WebGLRen
           }).catch(error);
         }
         profile?.mark("submit");
-      }else if(mode==="occlusion"){
+      }else if(usesAO(mode)){
         ao.draw(scene,camera,profile?afterScene:undefined);
         profile?.mark("ao");
       }else{
@@ -372,7 +377,7 @@ function playback(id:number,chapter:GameChapter,files:Assets,renderer:T.WebGLRen
         profile?.mark("submit");
       }
     });
-    const depth=mode==="occlusion"?ao.sceneDepth:undefined;
+    const depth=usesAO(mode)?ao.sceneDepth:undefined;
     if(!webgpu)transitions.draw(world.blockers.layer.group,camera,depth);
     const chosen=game.selected();
     if(!webgpu&&chosen&&input.outline)outline.draw(chosen.mesh,camera,input.outline,heights.get(chosen.unit)??2,depth);
@@ -392,7 +397,7 @@ function playback(id:number,chapter:GameChapter,files:Assets,renderer:T.WebGLRen
         const radius=lighting.fog.value.w;
         lighting.fog.value.w=0;
         try{
-          if(mode==="occlusion")ao.draw(scene,view);else renderer.render(scene,view);
+          if(usesAO(mode))ao.draw(scene,view);else renderer.render(scene,view);
           transitions.draw(world.blockers.layer.group,view,depth);
           if(chosen&&input.outline)outline.draw(chosen.mesh,view,input.outline,heights.get(chosen.unit)??2,depth);
         }finally{list.sort=sort;lighting.fog.value.w=radius;}
@@ -487,7 +492,7 @@ function playback(id:number,chapter:GameChapter,files:Assets,renderer:T.WebGLRen
       if(request&&!playing){cancelAnimationFrame(request);still();}
       const warm=pipeline?.warm(t,camera.quaternion);
       if(webgpu)await webgpu.warm(templates);
-      else await prepareWorld(renderer,templates,input.mode==="occlusion"?ao.color:null);
+      else await prepareWorld(renderer,templates,usesAO(input.mode)?ao.color:null);
       if(disposed)return;
       if(request&&!playing){cancelAnimationFrame(request);still();}
       await Promise.all([webgpu?webgpu.device.queue.onSubmittedWorkDone():firstFrame(renderer),warm]);

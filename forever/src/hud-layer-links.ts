@@ -8,11 +8,13 @@ import {canFollow,defaultLink,eventName,hideAt,linkDescription,linkEnd,offsetTex
 import {validRule,type Layer} from "./plan-document.ts";
 import type {Channel} from "./hud-channels.ts";
 import type {encounterTimeline} from "./hud-encounters.ts";
+import {stamp,timecode} from "./hud-track.ts";
+import {eventTime} from "./plan-layers.ts";
 import {linkEvents} from "./hud-link-events.ts";
 
 type Options={
   layers:()=>Layer[];phases:()=>Phase[];tracks:()=>Channel[];now:()=>number;seek:(t:number)=>void;
-  prepare:()=>void;readOnly:()=>boolean;
+  prepare:(layer:Layer)=>void;readOnly:()=>boolean;
   preview:(layer:Layer,rule?:Rule,windows?:Window[],follow?:boolean)=>void;
   apply:(layer:Layer,rule:Rule,follow?:boolean)=>void;create:(rule:Rule)=>Layer|undefined;
   advanced:(layer:Layer,rule:Rule)=>void;
@@ -23,7 +25,8 @@ export function layerLinks(root:HTMLElement,lanes:HTMLElement,e:Evidence,signal:
   panel.setAttribute("role","dialog");panel.setAttribute("aria-label","Layer timing");
   root.append(panel,tip);panel.hidden=tip.hidden=true;
   let events:ReturnType<typeof linkEvents>|undefined,preview:Layer|undefined;
-  let cancelDrag:(()=>void)|undefined;
+  let cancelDrag:(()=>void)|undefined,invoker:HTMLElement|undefined;
+  const previewControls=".scheduleJumps,.layerLine.preview .layerWhen,.layerContext.preview .when,.layerRow.timingPreview :is(.ruleSpan,.eventPin)";
   const row=(layer:Layer)=>lanes.children[o.layers().indexOf(layer)] as HTMLElement|undefined;
   const chain=(layer:Layer)=>row(layer)?.querySelector<HTMLElement>(".linkButton");
   function reset(){
@@ -34,18 +37,42 @@ export function layerLinks(root:HTMLElement,lanes:HTMLElement,e:Evidence,signal:
   function close(){
     cancelDrag?.();reset();panel.hidden=true;panel.replaceChildren();
   }
+  function dismiss(){
+    close();invoker?.focus({preventScroll:true});invoker=undefined;
+  }
+  function prepare(layer:Layer){
+    const focus=document.activeElement;
+    if(panel.hidden||!panel.contains(focus)){
+      invoker=focus instanceof HTMLElement&&focus!==document.body?focus:chain(layer)??undefined;
+    }
+    close();o.prepare(layer);
+  }
   signal.addEventListener("abort",()=>{close();events?.dispose();panel.remove();tip.remove();},{once:true});
   window.addEventListener("keydown",ev=>{
-    if(!panel.hidden&&ev.key==="Escape"){ev.stopImmediatePropagation();close();}
+    if(panel.hidden)return;
+    if(ev.key==="Escape"){ev.preventDefault();ev.stopImmediatePropagation();dismiss();return;}
+    if(!(ev.target instanceof HTMLElement)||!panel.contains(ev.target))return;
+    if(ev.target instanceof HTMLSelectElement||ev.target.matches("input[type=number]"))return;
+    if(ev.key==="ArrowDown"||ev.key==="ArrowUp"){
+      const options=[...panel.querySelectorAll<HTMLButtonElement>(".linkOption")];
+      if(!options.length)return;
+      const i=options.findIndex(b=>b===ev.target);
+      ev.preventDefault();ev.stopImmediatePropagation();
+      if(!i&&ev.key==="ArrowUp")panel.querySelector("input")?.focus();
+      else options[Math.max(0,Math.min(options.length-1,i+(ev.key==="ArrowUp"?-1:1)))].focus();
+    }
   },{signal,capture:true});
   window.addEventListener("pointerdown",ev=>{
-    if(!panel.hidden&&!panel.contains(ev.target as Node))close();
+    if(panel.hidden||panel.contains(ev.target as Node))return;
+    if(preview&&ev.target instanceof Element&&ev.target.closest(previewControls))return;
+    close();
   },{signal,capture:true});
   function position(el:HTMLElement,anchor:HTMLElement){
     const box=anchor.getBoundingClientRect();
     const bar=lanes.closest(".transport")?.getBoundingClientRect();
     const top=bar&&el===panel?bar.top:box.top;
-    const left=bar&&el===panel?bar.left+10:box.left;
+    const tools=root.querySelector<HTMLElement>(".studioRail");
+    const left=bar&&el===panel?Math.max(bar.left+10,(tools?.getBoundingClientRect().right??0)+10):box.left;
     const above=top-el.offsetHeight-7;
     const below=(bar&&el===panel?bar.bottom:box.bottom)+7;
     el.style.left=Math.max(6,Math.min(innerWidth-el.offsetWidth-6,left))+"px";
@@ -54,7 +81,7 @@ export function layerLinks(root:HTMLElement,lanes:HTMLElement,e:Evidence,signal:
   }
   function head(title:string){
     panel.replaceChildren();panel.hidden=false;
-    const header=node("div","linkHead"),x=action("×",close);
+    const header=node("div","linkHead"),x=action("×",dismiss);
     x.setAttribute("aria-label","Close layer timing");
     header.append(node("strong","",title),x);panel.append(header);
     return header;
@@ -70,12 +97,12 @@ export function layerLinks(root:HTMLElement,lanes:HTMLElement,e:Evidence,signal:
   }
   function linkTitle(rule:Rule){return rule.phase??rule.title;}
   function configure(layer:Layer,initial:Rule,at=o.now(),where?:boolean){
-    close();o.prepare();
+    prepare(layer);
     const anchor=chain(layer);if(!anchor)return;
     const rule=structuredClone(initial),t=rule.trigger;
-    const header=head(layer.name);
+    const header=head("Fight event · "+layer.name);
     const info=node("div","linkInfo");
-    const go=action("",()=>{if(nearest)o.seek(Math.max(0,nearest.start+(rule.lead??0)));},"linkIcon");
+    const go=action("",()=>{if(nearest)o.seek(eventTime(rule,nearest));},"linkIcon");
     go.append(icon(rule));go.title="Jump to "+linkTitle(rule);go.setAttribute("aria-label",go.title);
     const change=action("",()=>picker(layer,rule,false,follow),"linkChange");
     change.append(node("strong","",linkTitle(rule)),node("small","",subjectName(rule,e)+"  ·  Change"));
@@ -85,7 +112,11 @@ export function layerLinks(root:HTMLElement,lanes:HTMLElement,e:Evidence,signal:
     const status=node("div","linkCount");
     status.setAttribute("aria-live","polite");
     let nearest:Window|undefined;
-    const apply=action("Apply link",()=>{close();o.apply(layer,rule,follow);},"linkSave");
+    const apply=action("Apply link",()=>{
+      close();o.apply(layer,rule,follow);
+      const target=invoker?.isConnected?invoker:chain(layer);
+      target?.focus({preventScroll:true});invoker=undefined;
+    },"linkSave");
     function refresh(){
       const result=resolveTiming(rule,e),windows=result.windows;
       nearest=windows.reduce<Window|undefined>((best,w)=>!best||Math.abs(w.start-at)<Math.abs(best.start-at)?w:best,undefined);
@@ -160,10 +191,11 @@ export function layerLinks(root:HTMLElement,lanes:HTMLElement,e:Evidence,signal:
     fixed.title="Keep only the nearest interval at its current times";
     footer.append(action("Advanced",()=>{close();o.advanced(layer,rule);}),fixed,apply);
     panel.append(form,status,footer);refresh();position(panel,anchor);
+    form.querySelector("input")?.focus({preventScroll:true});
   }
 
   function picker(layer:Layer,base:Rule,end=false,follow?:boolean){
-    close();o.prepare();
+    prepare(layer);
     const anchor=chain(layer);if(!anchor)return;
     head(end?"Hide at the next event":"Link "+layer.name);
     const search=node("input","linkSearch"),list=node("div","linkList");
@@ -194,8 +226,12 @@ export function layerLinks(root:HTMLElement,lanes:HTMLElement,e:Evidence,signal:
           const item=matches[next],rule=end?linkEnd(base,item.rule):defaultLink(item.rule);
           const btn=action("",()=>configure(layer,rule,now,follow),"linkOption");
           const text=node("div");text.append(node("strong","",linkTitle(item.rule)),node("small","",item.desc));
-          btn.append(icon(item.rule),text);
-          btn.onpointerenter=btn.onfocus=()=>show(layer,rule,resolveTiming(rule,e).windows);
+          const {windows,reason}=resolveTiming(rule,e);
+          const near=windows.find(w=>eventTime(rule,w)>=now)??windows.at(-1);
+          const sample=node("small","linkSample",near?stamp(eventTime(rule,near)):"No match");
+          sample.title=near?windows.length+(windows.length===1?" match":" matches")+" · "+timecode(eventTime(rule,near)):reason??"No matching event";
+          btn.append(icon(item.rule),text,sample);
+          btn.onpointerenter=btn.onfocus=()=>show(layer,rule,windows);
           list.append(btn);
         }
       }
@@ -247,7 +283,7 @@ export function layerLinks(root:HTMLElement,lanes:HTMLElement,e:Evidence,signal:
     if(linked)timing.onclick=()=>configure(layer,layer.rule);
     button.onpointerdown=down=>{
       if(down.button)return;
-      down.stopPropagation();down.preventDefault();close();o.prepare();
+      down.stopPropagation();down.preventDefault();button.focus({preventScroll:true});prepare(layer);
       const controller=new AbortController(),opts={signal:controller.signal};
       button.setPointerCapture(down.pointerId);
       let moving=false,last:HTMLElement|undefined;
@@ -280,7 +316,6 @@ export function layerLinks(root:HTMLElement,lanes:HTMLElement,e:Evidence,signal:
       },{...opts,capture:true});
     };
     const host=row(layer)!;
-    host.querySelector("input")?.addEventListener("change",()=>button.setAttribute("aria-label","Link "+layer.name+" to a mechanic"));
     host.onpointerover=ev=>{
       if(!panel.hidden||cancelDrag||root.classList.contains("retiming"))return;
       const el=(ev.target as Element).closest<HTMLElement>(".linkButton,.timing,.ruleSpan");
@@ -292,5 +327,6 @@ export function layerLinks(root:HTMLElement,lanes:HTMLElement,e:Evidence,signal:
     };
     host.onpointerout=()=>{if(panel.hidden&&!cancelDrag){tip.hidden=true;events?.clear();}};
   }
-  return {bind,close,mount,candidate,aim:(on:boolean)=>events?.aim(on)};
+  return {bind,close,mount,candidate,pick(layer:Layer){picker(layer,layer.rule);},
+    edit(layer:Layer){configure(layer,layer.rule);},aim:(on:boolean)=>events?.aim(on)};
 }

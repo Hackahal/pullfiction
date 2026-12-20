@@ -1,5 +1,5 @@
 import type {Layer,Mark,Point} from "./plan-document.ts";
-import type {Evidence,Window} from "./plan-timing.ts";
+import {windowAura,type Evidence,type Window} from "./plan-timing.ts";
 import type {PositionAt} from "./plan-review.ts";
 import {cueSpans} from "./plan-steps.ts";
 import {clipContains} from "./plan-selection.ts";
@@ -279,8 +279,8 @@ export function recordedDrawings(e:Evidence,at:PositionAt,floor:Floor,displayAt:
         if(!m.to||!w.actor||(trigger.kind!=="buff"&&trigger.kind!=="debuff"))continue;
         const u=source(w);
         if(u?.type!=="Player")continue;
-        const aura=e.stats.combat.units[w.actor]?.auras.find(a=>a.spell===trigger.spell&&a.harmful===(trigger.kind==="debuff")&&a.last==="remove"&&a.start<=t&&t<a.end);
-        if(!aura)continue;
+        const aura=windowAura(e.stats,trigger,w,t);
+        if(aura?.last!=="remove")continue;
         const point=position(u,t,displayAt),to=position(u,aura.end,displayAt);
         if(point&&to&&distance(point,to)>2)result.push({...m,point,to});
         continue;

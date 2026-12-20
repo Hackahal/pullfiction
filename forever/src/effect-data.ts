@@ -9,7 +9,7 @@ const markerIDs=new Map([["$CSL",CSL],["$CSR",CSR],["$CST",CST],["$BWR",BWR]]);
 /** Attachment slots and first-profile materials use the same timeline as the bones.
  * The returned frame is reused. Copy transforms and colors before sampling another actor. */
 export function readEffectData(bytes: Uint8Array, probeSlots?: ReadonlySet<number>) {
-  const { u, h, signed, f, table, track, select, sample: key } = readTimeline(bytes);
+  const { byte, u, h, signed, f, table, track, sequences, select, sample: key } = readTimeline(bytes);
   const records = table(0x104, 48), slots = table(0x10c, 2);
   const sockets = Array.from({ length: u(0x10c) }, (_, id) => {
     const index = h(slots + 2*id);
@@ -51,6 +51,27 @@ export function readEffectData(bytes: Uint8Array, probeSlots?: ReadonlySet<numbe
   const weights = Array.from({ length: u(0x64) }, (_, i) => track(alphas + 28*i, 2));
   const profile = table(0x4c, 44);
   const draws = u(0x4c) ? table(profile + 32, 24) : 0;
+
+  // The legacy adapter pads a single MD21 texture weight with opaque keys
+  // for missing clips. All audited projected additive passes of this shape
+  // have one inline key. Keep the independent color alpha fade intact.
+  const projected: typeof weights = [];
+  function projectedWeight(index: number) {
+    const t = weights[index];
+    if (!t || t.interpolation || t.period !== -1 || sequences.length !== 3 ||
+        u(alphas + 28*index + 12) !== 3 || signed(t.values) <= 0 || signed(t.values) === 32767) return t;
+    const clips = u(0x20), ids = [0, 158, 159];
+    for (let j = 0; j < ids.length; j++) {
+      const clip = clips + 68*j;
+      if (sequences[j].id !== ids[j] || sequences[j].variation || !(u(clip + 16) & 0x20) ||
+          u(t.ranges + 8*j) !== j || u(t.ranges + 8*j + 4) !== j ||
+          u(t.times + 4*j) !== u(clip + 4) || (j && signed(t.values + 2*j) !== 32767)) return t;
+    }
+    // A zero-period global track selects only the first range. Share that
+    // view between matching passes without changing other users of t.
+    return projected[index] ??= { ...t, period: 0 };
+  }
+
   const bindings = Array.from({ length: u(0x4c) ? u(profile + 32) : 0 }, (_, i) => {
     const p = draws + 24*i;
     const color = signed(p + 8), first = h(p + 20);
@@ -62,12 +83,16 @@ export function readEffectData(bytes: Uint8Array, probeSlots?: ReadonlySet<numbe
       const index = h(lookup + (first+j)*2);
       if (index === 0xffff) return;
       if (index >= weights.length) throw Error("Invalid PFM1 weight index");
+      if ((byte(p) & 4) && h(p + 2) === 16 && h(p + 14) === 1 && h(p + 10) < u(0x84) &&
+          h(table(0x84, 4) + 4*h(p + 10) + 2) === 4) return projectedWeight(index);
       return weights[index];
     });
     return { tint: tints[color], channels };
   });
   const batches = bindings.map(({ channels }) => ({
-    color: new Color(), opacity: 1, weights: channels.map(() => 1),
+    color: new Color(), opacity: 1, tintAlpha: 1, weights: channels.map(() => 1),
+    // A missing binding also samples as one, but cannot enable another layer.
+    hasSecondWeight: !!channels[1],
   }));
   // Bindings without keys retain their initial white/opaque values. Large
   // character meshes can have dozens of alternative, entirely static geosets.
@@ -95,6 +120,7 @@ export function readEffectData(bytes: Uint8Array, probeSlots?: ReadonlySet<numbe
         const channel = channels[j];
         batch.weights[j] = channel ? key(channel)! : 1;
       }
+      batch.tintAlpha = Math.max(0, Math.min(1, alpha));
       batch.opacity = Math.max(0, Math.min(1, alpha * (batch.weights[0] ?? 1)));
     }
     return frame;

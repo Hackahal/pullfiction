@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pull Fiction · Forever</title>
+<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" sizes="any">
 <link rel="preload" href="/summit.svg" as="image">
 <style>
 * { box-sizing:border-box }
@@ -150,7 +152,8 @@ body.starting>:is(header,footer,#hint,#stats,#status:not(.failed),#hud){visibili
     <button id="next" title="Next combat" aria-label="Next combat">›</button>
   </nav>
   <span id="view" title="The log supplies gear and race clues. Body and face choices use client defaults."></span>
-  <select id="lighting" aria-label="Lighting" title="Classic + AO adds ambient occlusion to unit and terrain shadows">
+  <select id="lighting" aria-label="Lighting" title="Atmospheric lighting adds volumetric fog and local light to Classic + AO">
+    <option value="atmosphere">Atmospheric + AO</option>
     <option value="occlusion">Classic + AO</option>
     <option value="classic">Classic lighting</option>
     <option value="fullbright">Fullbright</option>

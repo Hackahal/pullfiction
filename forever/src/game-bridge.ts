@@ -11,6 +11,7 @@ import {sameMini,type MiniView} from "./minimap.ts";
 
 export type Assets=Map<string,Uint8Array>;
 export type GameInput={
+  graphics?:import("./graphics.ts").Graphics;
   width:number;height:number;ratio:number;mode:string;renderDistance:number;
   rotation:number[];eye:number[];aim:number[];offset:number[];near:number;
   follow:number;automatic?:CameraMode;subject:number;outline?:string;names?:boolean;
@@ -56,7 +57,7 @@ export type GameReply=
 function sameView(a:GameInput,b:GameInput){
   if(a.props.length||b.props.length||a.overhead||b.overhead||a.travel||b.travel)return false;
   const same=(left:number[],right:number[])=>left.every((x,i)=>x===right[i]);
-  return a.width===b.width&&a.height===b.height&&a.ratio===b.ratio&&a.mode===b.mode&&a.renderDistance===b.renderDistance&&
+  return a.graphics===b.graphics&&a.width===b.width&&a.height===b.height&&a.ratio===b.ratio&&a.mode===b.mode&&a.renderDistance===b.renderDistance&&
     a.follow===b.follow&&a.automatic===b.automatic&&a.subject===b.subject&&a.outline===b.outline&&
     a.names===b.names&&a.bare===b.bare&&a.rate===b.rate&&a.end===b.end&&a.measure===b.measure&&
     a.loop?.[0]===b.loop?.[0]&&a.loop?.[1]===b.loop?.[1]&&

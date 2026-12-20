@@ -19,11 +19,13 @@ type Skin = ReturnType<typeof readSkin>;
 type Rig = NonNullable<ReturnType<Skin["spawn"]>>;
 const keyOf = ({id, instance}: { id: number; instance: number }) => id + ":" + instance;
 
-export type DrawnActor = {unit:Unit; display:Display; mesh:Rig["mesh"]; action?:number;
+export type DrawnActor = {unit:Unit; display:Display; mesh:Rig["mesh"]; action?:number; tint?:number;
   attachment:Rig["attachment"];boundsHeight:number};
 export function actors(scene: T.Scene, data: Scene, read: Reader, textures: Textures, motionAt: MotionAt,
                        positionAt?: ReturnType<typeof prepareFrame>["positionAt"], observe?:ObserveEffect, drawn?:(value:DrawnActor)=>void,gpuPose=false) {
   const strict=data.strict && !observe;
+  // Every skin in this cache binds against the same chapter manifest.
+  const resources = new Set(data.resources);
   const skins = new Map<string, Skin>();
   const probeSkins = new Map<string, Skin>();
   const rigs = new Map<string, Rig>();
@@ -70,11 +72,11 @@ export function actors(scene: T.Scene, data: Scene, read: Reader, textures: Text
     // Skin samplers share their current palette. A historical socket probe
     // during a draw must not change any still-to-be-read live sockets.
     const cache = probe ? probeSkins : skins;
-    const skin = cache.get(file) ?? readSkin(read(file),probe ? probeSlots : undefined);
+    const skin = cache.get(file) ?? readSkin(read(file),probe ? probeSlots : undefined,resources);
     cache.set(file, skin);
     return skin;
   }
-  function attach(id: string, host: Rig, part: Equipment, t: number, opacity?:number) {
+  function attach(id: string, host: Rig, part: Equipment, t: number, opacity?:number, tint?:number) {
     if (!host.attachment(part.attachment, local)) return false;
     let child = sockets.get(id);
     if (!child) {
@@ -85,6 +87,7 @@ export function actors(scene: T.Scene, data: Scene, read: Reader, textures: Text
       host.mesh.add(child.mesh);
     }
     child.setVisibility(opacity);
+    child.setActorTint(tint);
     const mesh = child.mesh;
     mesh.matrix.copy(local).scale(mesh.scale);
     mesh.matrixWorldNeedsUpdate = true;
@@ -121,11 +124,11 @@ export function actors(scene: T.Scene, data: Scene, read: Reader, textures: Text
       attach(key+":"+part.attachment+":"+part.displayID,rig,part,t,p.opacity);
   }
   let packet:CombatFrame|undefined;
-  function begin(frame?:CombatFrame) {
+  function begin(frame?:CombatFrame,playing=false) {
     packet=frame;
     copies.clear();
     placements.clear();
-    effects.begin(frame);
+    effects.begin(frame,playing);
     for (const { mesh } of rigs.values()) mesh.visible = false;
     for (const { mesh } of sockets.values()) mesh.visible = false;
   }
@@ -163,6 +166,8 @@ export function actors(scene: T.Scene, data: Scene, read: Reader, textures: Text
       bodies.set(instance, rig);
       if (!probe) scene.add(rig.mesh);
     }
+    const tint=appearance.tints?.find(v=>v.start<=t && t<v.end)?.rgb;
+    if (!probe && !packet?.writing) rig.setActorTint(tint);
     const { mesh, animate, sequences } = rig;
     mesh.position.set(pose.x-ox, pose.y-oy, pose.z-oz);
     mesh.rotation.z = pose.facing ?? Math.atan2(pose.vy, pose.vx);
@@ -179,7 +184,16 @@ export function actors(scene: T.Scene, data: Scene, read: Reader, textures: Text
     const run=(...args:Parameters<typeof animate>)=>{
       const [id,ms]=args;
       if(gpuPose&&!probe){
-        if(!args[4]&&!args[5]&&!args[6])return rig.animateActor(id,ms,t,args[3]);
+        if(!args[4]&&!args[5]&&!args[6]){
+          if(!stream)return rig.animateActor(id,ms,t,args[3]);
+          if(stream.writing){
+            const valid=rig.animateActor(id,ms,t,args[3]);
+            stream.pose(unit.id,unit.instance,display.displayID,id,valid?rig.sockets:undefined);
+            return valid;
+          }
+          if(!stream.pose(unit.id,unit.instance,display.displayID,id,rig.sockets))return false;
+          return rig.animateActor(id,ms,t,args[3],!stream.rotated||!cameraDependent);
+        }
         rig.clearVisual();
       }
       if(!stream)return animate(...args);
@@ -217,7 +231,7 @@ export function actors(scene: T.Scene, data: Scene, read: Reader, textures: Text
       return display;
     }
     rig.setVisibility(pose.opacity);
-    drawn?.({unit,display,mesh,attachment:rig.attachment,boundsHeight:rig.boundsHeight,
+    drawn?.({unit,display,mesh,tint,attachment:rig.attachment,boundsHeight:rig.boundsHeight,
       action:death?.id ?? (window && t<window.end ? window.id : undefined)});
     // Keep the drawn weapon between shots. A wand and a sword may share
     // a socket, so the socket alone cannot identify its child mesh.
@@ -227,7 +241,7 @@ export function actors(scene: T.Scene, data: Scene, read: Reader, textures: Text
       (window?.ranged || !equipment.some(item => item.weapon === "melee"));
     for (const item of equipment) {
       if (item.weapon && (item.weapon==="ranged") !== !!ranged) continue;
-      const shown=attach(instance + ":item:" + item.attachment + ":" + item.displayID, rig, item, t,pose.opacity);
+      const shown=attach(instance + ":item:" + item.attachment + ":" + item.displayID, rig, item, t,pose.opacity,tint);
       if (strict && !shown) throw Error("Equipment "+item.fileDataID+" on "+key+" failed at "+t+"ms");
     }
     profile?.mark("equipment");

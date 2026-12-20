@@ -79,11 +79,12 @@ export type Tile = { column: number; row: number; key: string };
 export type Group = { placement: Placement; group: number };
 export type WorldDoodad = {
   fileDataID: number; origin: Point; matrix: number[]; instance: number;
-  source: "adt" | "wmo" | "clutter"; index: number; color: number; groups?: number[];
+  source: "adt" | "wmo" | "clutter"; index: number; color: number; groups?: number[]; patch?:number;
 };
 export type WorldGeometry = {
   map: number;
   terrain: (Tile & { textured: boolean; wet: boolean })[];
+  environment?:import("./environment.ts").Environment;
   clutter?: import("./clutter.ts").GroundEffects;
   groups: (Group & { wet?: boolean })[];
   doodads: WorldDoodad[];

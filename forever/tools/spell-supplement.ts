@@ -1,8 +1,9 @@
 // Pair with spell-supplement.py. New files can only supply absent models
-// and their BLPs. Older packs can receive verified material corrections.
+// and their BLPs. Older packs can receive verified material and particle corrections.
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { readTimeline } from "../src/animation.ts";
 import { openPack } from "./pack.ts";
 import { chunks } from "../src/stage.ts";
 import { predominantLayer } from "../src/clutter.ts";
@@ -93,6 +94,39 @@ export function correctTints(bytes:Buffer,repair:TintRepair) {
   return bytes;
 }
 
+type ParticleRepair = { before:string; after:string; tracks:[number,number][] };
+
+export function correctParticles(bytes:Buffer, {before,after,tracks}:ParticleRepair) {
+  if (sha256(bytes)!==before || bytes.toString("latin1",bytes.length-12,bytes.length-8)!=="PFP6")
+    throw Error("Incompatible particle base model");
+  const {u,f,table,track,sequences}=readTimeline(bytes);
+  const slots=sequences.length, clips=table(0x1c,68), records=table(0x13c,504);
+  const count=u(0x13c), extension=u(bytes.length-8);
+  if (!Array.isArray(tracks) || !tracks.length || slots<2 || count!==u(bytes.length-4) ||
+      extension<records+504*count || extension+248*count+12!==bytes.length)
+    throw Error("Invalid particle table");
+  for (const [i,channel] of tracks) {
+    // The emission rate (6) and the separate enable track are never writable.
+    if (!Number.isInteger(i) || i<0 || i>=count ||
+        !Number.isInteger(channel) || channel<0 || channel>9 || channel===6)
+      throw Error("Invalid particle channel");
+    const at=records+504*i+52+28*channel, t=track(at,4);
+    if (!t || u(at)!==0xffff0000 || u(at+12)!==slots || t.values+4*slots>records)
+      throw Error("Invalid particle track");
+    const bind=channel===5 ? 1 : 0;
+    if (f(t.values)===bind) throw Error("Redundant particle repair");
+    for (let j=0;j<slots;j++) {
+      if (u(t.ranges+8*j)!==j || u(t.ranges+8*j+4)!==j || u(t.times+4*j)!==u(clips+68*j+4))
+        throw Error("Invalid particle range");
+      if (!j) continue;
+      if (f(t.values+4*j)!==bind) throw Error("Non-default particle key");
+      bytes.copy(bytes,t.values+4*j,t.values,t.values+4);
+    }
+  }
+  if (sha256(bytes)!==after) throw Error("Incorrect particle repair");
+  return bytes;
+}
+
 function corrected(bytes:Buffer,repair:Repair) {
   const {before,after,modes}=repair;
   if(sha256(bytes)!==before || bytes.subarray(-12,-8).toString()!=="PFP6")
@@ -133,8 +167,9 @@ export function withSupplement(base:Pack, directory?:string,lazyTextures=false):
     if (!key.startsWith("world:") || !key.endsWith(".adt") || !base.has(key)) throw Error("Invalid terrain repair key");
   }
   const tints=new Map(Object.entries<TintRepair>(manifest.tintRepairs ?? {}));
-  for(const key of [...repairs.keys(),...tints.keys()]) {
-    if(!/^model:id:[1-9]\d*$/.test(key) || !base.has(key)) throw Error("Invalid TXAC repair key");
+  const particles=new Map(Object.entries<ParticleRepair>(manifest.particleRepairs ?? {}));
+  for(const key of [...repairs.keys(),...tints.keys(),...particles.keys()]) {
+    if(!/^model:id:[1-9]\d*$/.test(key) || !base.has(key)) throw Error("Invalid model repair key");
   }
   const decode = (key:string) => {
     if(extra.has(key)) return extra.read(key);
@@ -145,7 +180,10 @@ export function withSupplement(base:Pack, directory?:string,lazyTextures=false):
     if (extension) return correctPredominant(bytes,extension);
     const tint=tints.get(key);
     if (tint) correctTints(bytes,tint);
-    return repair ? corrected(bytes,repair) : bytes;
+    if (repair) corrected(bytes,repair);
+    const particle=particles.get(key);
+    if (particle) correctParticles(bytes,particle);
+    return bytes;
   };
   // The host verifies the entire supplement on startup. Short-lived import
   // workers verify the same hashes on use instead of unpacking unused files.

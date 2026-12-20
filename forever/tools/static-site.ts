@@ -62,6 +62,7 @@ write("index.html",readFileSync("library.html","utf8")
   .replace('src="/library.js"','src="/start.js"'));
 write("library.json",JSON.stringify({code:"",title:"",zone:"",chapters:[],scores:{},initial:0,rooms,specIcons,clientId}));
 write("library.css",libraryCSS());
+for(const name of ["favicon.ico","favicon.svg"])write(name,readFileSync(name));
 write("summit.svg",summitArt());
 for(const name of ["inter-latin-wght-normal","source-serif-4-latin-standard-normal","source-serif-4-latin-standard-italic"]){
   const folder=name.split("-latin")[0];

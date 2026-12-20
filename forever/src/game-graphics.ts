@@ -1,3 +1,6 @@
+import {glFroxels} from "./webgl-froxels.ts";
+import {LightShadows,shadowFrames} from "./light-shadows.ts";
+import {atmosphere} from "./atmosphere.ts";
 import {expandBody} from "./replay-bodies.ts";
 import {stillwind} from "./stillwind.ts";
 import {lavaEruptions} from "./lava-eruptions.ts";
@@ -136,11 +139,15 @@ export function combatStage(data:Scene,files:Map<string,Uint8Array>,world:Return
   scene.updateMatrixWorld(true);
   scene.matrixWorldAutoUpdate=false;
   const atlas=combatPalette();
+  const lights=new LightShadows();
+  let fog:ReturnType<typeof glFroxels>|undefined;
+  shadowFrames.set(scene,lights);
   const refresh=(node:T.Object3D)=>{
     if(node.matrixWorldAutoUpdate||node.matrixAutoUpdate)node.updateWorldMatrix(false,false);
     // Only batch character and equipment skins. Keep spell textures
     // independent of the shared character texture and of each other.
     if(node instanceof T.SkinnedMesh && node.material[0]?.defines?.M2_SURFACE){
+      if(atmosphere.enabled)lights.moving.add(node);
       if(!webgpu)atlas.submit(node);
       if(useFast)actorsGPU?.collect(node);
     }
@@ -212,6 +219,13 @@ export function combatStage(data:Scene,files:Map<string,Uint8Array>,world:Return
         world.props.traverseVisible(collectEffect);
       }
       combat.traverseVisible(refresh);
+      if(atmosphere.enabled&&world){
+        lights.prepare(camera,world.casters);
+        if(!webgpu){
+          lights.drawGL(renderer);
+          (fog??=glFroxels(renderer)).render();
+        }
+      }
       draw();
     }finally{
       gpu?.finish();
@@ -222,6 +236,8 @@ export function combatStage(data:Scene,files:Map<string,Uint8Array>,world:Return
   function dispose(replacing:boolean){
     pipeline?.dispose(replacing);
     if(world)scene.remove(world.stage);
+    fog?.dispose();
+    lights.dispose();
     visibility?.dispose();gpu?.dispose();actorsGPU?.dispose();atlas.dispose();
     releaseScene(scene,renderer,replacing);
   }
@@ -264,7 +280,7 @@ export function combatStage(data:Scene,files:Map<string,Uint8Array>,world:Return
   }
   // The UI can request a death clip duration without creating a second
   // live scene. Instantiate the local actor pool only if it is needed.
-  return {scene,combat,heights,keyOf,read,textures,drawn,frameAt,terrainView,pipeline,shadows,seats,
+  return {scene,combat,heights,keyOf,read,textures,drawn,frameAt,enclosed:world?.enclosed(interior),terrainView,pipeline,shadows,seats,
     get cast(){return actorPool();},tactical,mapFloor,
     begin,submit,dispose,fast:(active:boolean)=>{useFast=!!gpu&&active;},gpu,
     selected:()=>highlighted};

@@ -1,3 +1,4 @@
+import { modelUV } from "./model-uv.ts";
 import {WorldMaterial} from "./draw-distance.ts";
 import { modelView } from "./field-view.ts";
 import * as T from "three";
@@ -211,7 +212,10 @@ const fragment = modelLight + `
   #endif
   uniform sampler2D primary;
   uniform sampler2D secondary;
-  #if OP == 27
+  #if OP == 29
+    uniform mat3 firstUV, otherUV;
+  #endif
+  #if OP == 27 || OP == 29
     uniform sampler2D tertiary;
   #endif
   #if OP == 27 || OP == 22 || OP == 25
@@ -219,10 +223,22 @@ const fragment = modelLight + `
   #endif
   uniform vec3 tint;
   uniform float opacity;
+  #if OP == 21 && BLEND == 7
+    uniform float tintAlpha;
+  #endif
   void main() {
-    vec4 a = texture2D(primary, baseUV);
+    #if OP == 29
+      vec4 a = texture2D(primary, (firstUV * vec3(baseUV, 1.)).xy);
+      vec4 b = texture2D(secondary, (otherUV * vec3(secondUV, 1.)).xy);
+      a *= 2. * b;
+      // The scrolling layers supply detail, the fixed mask supplies
+      // coverage. 4x is an approximation of the observed opaque footprint.
+      a.a = min(1.,4. * texture2D(tertiary, baseUV).a);
+    #else
+      vec4 a = texture2D(primary, baseUV);
+    #endif
     vec3 specular = vec3(0.);
-    #if SECOND_UV >= 0
+    #if SECOND_UV >= 0 && OP != 29
       vec4 b = texture2D(secondary, secondUV);
       #if OP == 19 || OP == 27
         a.rgb *= mix(2. * b.rgb, vec3(1.), a.a);
@@ -285,6 +301,9 @@ const fragment = modelLight + `
       albedo *= surfaceLight();
     #endif
     gl_FragColor = fadeEffect(vec4(albedo + specular, a.a * opacity));
+    #if OP == 21 && BLEND == 7
+      gl_FragColor.rgb *= tintAlpha * objectOpacity;
+    #endif
     gl_FragColor.a *= objectOpacity;
   }
 `;
@@ -300,6 +319,7 @@ export function modelOperation(shader:number, layers:number) {
   if (layers===1) return shader===0x8013 ? 28 : [0,16,144,0x8022].includes(shader) ? 0 : undefined;
   if (layers===2) return shader & 0x8000 ? fixed.get(shader) : packed.get(shader & 255);
   if (layers===3 && shader===0x8003) return 27;
+  if (layers===3 && shader===0x4014) return 29;
 }
 
 export function supportsBatch(batch: ModelBatch) {
@@ -320,8 +340,9 @@ function material(batch: ModelBatch, keys: string[], textures: Textures, alpha: 
       jointOffset:{value:0},objectOpacity:{value:1},
       primary: { value: textures(keys[0], layers[0].flags) },
       secondary: { value: keys.length > 1 ? textures(keys[1], layers[1].flags) : null },
-      ...(operation===27 && {tertiary:{value:textures(keys[2],layers[2].flags)}}),
+      ...((operation===27 || operation===29) && {tertiary:{value:textures(keys[2],layers[2].flags)}}),
       ...([22,25,27].includes(operation) && {glowWeight:{value:1}}),
+      ...(operation===21 && blend===7 && {tintAlpha:{value:1}}),
       tint: { value: new T.Color() }, opacity: { value: 1 }, effectAlpha:{value:alpha/255},
     },
     vertexShader: vertex, fragmentShader: fragment,
@@ -393,7 +414,7 @@ export function combatPalette(){
   return {begin,submit,dispose(){for(const page of pages)page.dispose();}};
 }
 
-export function readSkin(bytes: Uint8Array, probeSlots?: ReadonlySet<number>) {
+export function readSkin(bytes: Uint8Array, probeSlots?: ReadonlySet<number>, resources?: ReadonlySet<string>) {
   const model = readModel(bytes);
   const fx = readEffectData(bytes,probeSlots);
   const required = probeSlots ? fx.socketBones : undefined;
@@ -439,7 +460,8 @@ export function readSkin(bytes: Uint8Array, probeSlots?: ReadonlySet<number>) {
     skinIndex: new T.BufferAttribute(model.boneIndices, 4), skinWeight: new T.BufferAttribute(model.boneWeights, 4, true),
   };
   const index = new T.BufferAttribute(model.indices, 1);
-  function spawn(display: Surface & { scale: number; alpha?: number; displayID?: number; world?: boolean }, textures: Textures) {
+  function spawn(display: Surface & { scale: number; alpha?: number; displayID?: number; world?: boolean },
+                 textures: Textures) {
     const geometry = new T.BufferGeometry();
     for (const [name, buffer] of Object.entries(attributes)) geometry.setAttribute(name, buffer);
     const selected = modelDraws(model, display);
@@ -451,11 +473,42 @@ export function readSkin(bytes: Uint8Array, probeSlots?: ReadonlySet<number>) {
     const draws=passes?.draws??selected;
     const materials = draws.map(({ batch, keys }, i) => {
       geometry.addGroup(batch.start, batch.count, i);
+      // Chapters prepared before projected masks listed only the two detail
+      // textures. Use the original packed shader for these chapters.
+      if (batch.shader===0x4014 && keys.length===3 && resources && !resources.has(keys[2])) {
+        batch={...batch,layers:batch.layers.slice(0,2)};
+        keys=keys.slice(0,2);
+      }
       return material(batch, keys, textures, display.alpha ?? 255, display.displayID !== undefined || !!display.world);
     });
+    let uv:ReturnType<typeof modelUV>|undefined;
+    for (const [i,m] of materials.entries()) if (m.defines.OP===29) {
+      uv??=modelUV(bytes);
+      m.uniforms.firstUV={value:uv.binding(draws[i].index)};
+      m.uniforms.otherUV={value:uv.binding(draws[i].index,1)};
+    }
     const animated=draws.flatMap((draw,i)=>fx.dynamic.includes(draw.index)?[i]:[]);
     const mesh = new T.SkinnedMesh(geometry, materials);
+    // Draw the projection before its mist and any transparent model at
+    // the same landing. A pooled mesh's creation order can vary on seek.
+    if (uv) {
+      mesh.renderOrder=-1;
+      const priority=(i=0)=>materials[i].defines.OP===29 ? 0 : 1;
+      geometry.groups.sort((a,b)=>priority(a.materialIndex)-priority(b.materialIndex));
+    }
     if(visualBackend&&!probeSlots)mesh.userData.visualRadius=visualRadius(geometry);
+    // M2 colors and the packed RGB multiplier use the same normalized
+    // channels. The material tint feeds ordinary GL, multi-draw and WebGPU.
+    let actorRGB=0xffffff, multiplier:T.Color|undefined;
+    function setActorTint(rgb=0xffffff) {
+      if (actorRGB===rgb) return;
+      actorRGB=rgb;
+      multiplier ??= new T.Color();
+      multiplier.setRGB((rgb>>>16)/255, ((rgb>>>8)&255)/255, (rgb&255)/255);
+      // Static batches may skip sampling altogether. Animated ones are
+      // recomputed from their original tracks on the following animate().
+      for (const m of materials) m.uniforms.tint.value.copy(multiplier);
+    }
     // Only the entering/leaving rigs use blending. Restore each batch's
     // authored alpha and render queue on completion, including after a seek.
     let visibility=1;
@@ -471,6 +524,9 @@ export function readSkin(bytes: Uint8Array, probeSlots?: ReadonlySet<number>) {
     }
     const bones = Array.from({ length: animation.boneCount }, () => new T.Bone());
     const matrices = bones.map(b => b.matrixWorld);
+    // Only the final socket transforms cross the worker boundary for
+    // unblended GPU clips. Ancestors stay in the simulation worker.
+    const sockets=Array.from(new Set(fx.socketBones),i=>matrices[i]);
     // pose() already computes model-space matrices including parents and inverse
     // pivots. The actor transform is applied once by the mesh, outside the rig.
     mesh.bindMode = T.DetachedBindMode;
@@ -546,7 +602,7 @@ export function readSkin(bytes: Uint8Array, probeSlots?: ReadonlySet<number>) {
       const plain=!probeSlots && !twist && !upper && !previous;
       // Only a rig with no animated bindings or attachment visibility
       // can skip advancing the material/sockets timeline entirely.
-      if(plain&&stableClip===id&&!animated.length&&!fx.socketBones.length){pose=matrices;return true;}
+      if(plain&&!uv&&stableClip===id&&!animated.length&&!fx.socketBones.length){pose=matrices;return true;}
       if (!animateMaterials(id,elapsed,now)) return false;
       if (plain && stableClip===id) { pose=matrices; return true; }
       stableClip=undefined;
@@ -582,14 +638,15 @@ export function readSkin(bytes: Uint8Array, probeSlots?: ReadonlySet<number>) {
       return visualBackend==="compare"?animate(id,elapsed,now,eye):animateMaterials(id,elapsed,now);
     }
     // A single unblended actor clip needs no full-pose packet. Animation
-    // workers and the render worker sample only the socket chains they use.
+    // workers send the final sockets. A camera change can require resampling.
     // The compare renderer keeps an independent complete CPU reference.
-    function animateActor(id:number,ms:number,now:number,eye:T.Quaternion){
+    function animateActor(id:number,ms:number,now:number,eye:T.Quaternion,imported=false){
       stableClip=undefined;
       if(visualBackend){
         if(!animateVisual(id,ms,now,eye))return false;
         if(visualBackend==="compare")return true;
       }else if(!animateMaterials(id,ms,now))return false;
+      if(imported){pose=matrices;return true;}
       socketSampler??=readAnimation(bytes,fx.socketBones);
       pose=socketSampler.pose(id,ms,now,0,eye,matrices);
       return !!pose;
@@ -598,23 +655,32 @@ export function readSkin(bytes: Uint8Array, probeSlots?: ReadonlySet<number>) {
     let staticMaterialClip:number|undefined;
     const staticMaterial=!animated.length&&!fx.socketBones.length;
     function animateMaterials(id:number,elapsed:number,now:number) {
+      if(uv && !uv.animate(id,elapsed,now))return false;
       if(staticMaterialClip===id && Number.isFinite(elapsed) && Number.isFinite(now))return true;
       frame = fx.sample(id,elapsed,now);
       if (!frame) { staticMaterialClip=undefined; return false; }
       if(staticMaterial)staticMaterialClip=id;
       if (probeSlots) return true;
       for (const i of animated) {
-        const { color, opacity, weights } = frame.batches[draws[i].index];
-        materials[i].uniforms.tint.value.copy(color);
-        materials[i].uniforms.opacity.value = opacity;
-        const glow = materials[i].uniforms.glowWeight;
-        if (glow) glow.value = weights[1] ?? 1;
-        materials[i].visible = opacity > 0;
+        const { color, opacity, weights, tintAlpha, hasSecondWeight } = frame.batches[draws[i].index];
+        const m = materials[i], u = m.uniforms;
+        u.tint.value.copy(color);
+        if (multiplier) u.tint.value.multiply(multiplier);
+        u.opacity.value = opacity;
+        if (u.glowWeight) u.glowWeight.value = weights[1] ?? 1;
+        if (u.tintAlpha) {
+          // Mod_AddAlpha with ONE, ONE_MINUS_SRC_ALPHA still adds RGB at
+          // zero coverage. Only a live, separately bound second layer can
+          // keep this pass open. The mesh tint fades both RGB and coverage.
+          u.tintAlpha.value = tintAlpha;
+          m.visible = tintAlpha > 0 && (opacity > 0 ||
+            (weights[0] === 0 && hasSecondWeight && weights[1] > 0));
+        } else m.visible = opacity > 0;
       }
       return true;
     }
     const boundsHeight=Math.max(0,data.getFloat32(0xc8,true)-data.getFloat32(0xbc,true));
-    return { mesh, animate, animateVisual, animateActor, clearVisual, restore, matrices, animateMaterials, setVisibility, globalBones:animation.globalBones, cameraDependent, sequences, blendMs, attachment, boundsHeight, billboard,
+    return { mesh, animate, animateVisual, animateActor, clearVisual, restore, matrices, sockets, animateMaterials, setVisibility, setActorTint, globalBones:animation.globalBones, cameraDependent, sequences, blendMs, attachment, boundsHeight, billboard,
       batchIndices: draws.map(draw=>draw.index) };
   }
   return { spawn, sequences };

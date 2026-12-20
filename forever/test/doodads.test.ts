@@ -5,6 +5,7 @@ import { visibilityWindow } from "../src/visibility.ts";
 import { doodadMeshes, updateDoodads } from "../src/doodads.ts";
 import type { WorldDoodad } from "../src/stage.ts";
 import { worldModel } from "./world-model.ts";
+import {defaults,setGraphics} from "../src/graphics.ts";
 
 test("the visibility cache always contains the camera image through pan, zoom and rotation",()=>{
   const camera=new PerspectiveCamera(42,2.5,.7,65536), changed=visibilityWindow();
@@ -61,7 +62,7 @@ test("vegetation stays visible at full zoom and retains precise root coordinates
   model.writeUInt16LE(1,model.readUInt32LE(0x88)+2);
   const root=14500.00013;
   const group=doodadMeshes([0,800,2300].map((x,i)=>({
-    source:"clutter",origin:[root+x,0,0],matrix:[1,0,0,0,1,0,0,0,1],
+    source:"clutter",patch:i*16,origin:[root+x,0,0],matrix:[1,0,0,0,1,0,0,0,1],
     fileDataID:5,instance:i,index:0,color:0,
   })),[0,0,0],()=>model,()=>new Texture(),new Set(),{msaa:true});
   const mesh=group.children[0];
@@ -79,6 +80,13 @@ test("vegetation stays visible at full zoom and retains precise root coordinates
   }
   updateDoodads(group,250,camera);
   assert.equal(mesh.skeleton.bones[0].matrixWorld.elements[12],.25);
+  try{
+    for(const vegetation of [100,0,200,300]){
+      setGraphics({...defaults,vegetation});
+      updateDoodads(group,250,camera);
+      assert.equal(mesh.geometry.instanceCount,vegetation/100);
+    }
+  }finally{setGraphics(defaults);}
 });
 
 test("cell packing matches individual sphere tests, order and sorting bounds through seeks and rebases",()=>{
@@ -146,6 +154,26 @@ test("uploads cover changed transforms and preserve undrawn ranges without rewri
   draw(70,2);
   draw(150,4);
   assert.deepEqual(attr.updateRanges,[]);
+});
+
+test("the WebGPU candidate list respects ground cover without moving the camera",()=>{
+  const objects:WorldDoodad[]=Array.from({length:96},(_,i)=>({
+    source:"clutter",patch:i%48,origin:[0,0,0],matrix:[1,0,0,0,1,0,0,0,1],
+    fileDataID:5,instance:i,index:0,color:0,
+  }));
+  const group=doodadMeshes(objects,[0,0,0],()=>worldModel(),()=>new Texture(),new Set(),{msaa:true},
+    undefined,undefined,undefined,"compute");
+  const mesh=group.children[0];
+  assert(mesh instanceof SkinnedMesh);
+  const camera=new PerspectiveCamera(60,1,.1,120);
+  camera.position.z=10;
+  try{
+    for(const vegetation of [300,100,0,200,300]){
+      setGraphics({...defaults,vegetation});
+      updateDoodads(group,50,camera);
+      assert.equal(mesh.geometry.instanceCount,vegetation*.32);
+    }
+  }finally{setGraphics(defaults);}
 });
 
 test("large clutter keeps resident matrices across rotations and rebases them precisely",()=>{

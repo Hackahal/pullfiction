@@ -127,14 +127,23 @@ export function groundAudit(raw:unknown,pull:ReturnType<typeof readPull>,catalog
         witnesses.push(e);
       }
     }
-    const selectors=rows(targets?.[spell]).flatMap(r=>[r.a,r.b]);
+    const effects=rows(targets?.[spell]),selectors=effects.flatMap(r=>[r.a,r.b]);
+    const aimed=info.speed>0 && effects.some(r=>r.index===0 && r.a===53 && r.b===16 && r.effect===2);
     for (const event of rows(catalog.visuals?.[refs[0].id]?.events)) {
       if (event.target!=="Area" && event.target!=="Missile Destination") continue;
       const kit=catalog.kits?.[event.kit];
       const signals=event.start==="Aura Start" ? group.filter(e=>e.type.startsWith("apply")) :
         event.start==="Aura End" ? group.filter(e=>e.type.startsWith("remove")) : witnesses;
       for (const e of signals) {
-        const at=e.at;
+        // A named splash destination is witnessed on arrival. Look up
+        // the primary damage independently of the scheduled missile.
+        const landing=aimed && event.start==="Travel End" && event.end==="One-Shot" &&
+          e.type==="cast" && Number(e.target.split(":")[0])>0;
+        const next=landing ? casts.find(c=>c.at>e.at)?.at ?? Infinity : e.at;
+        const arrivals=landing ? new Set(group.filter(h=>h.type==="damage" && h.target===e.target &&
+          h.at>e.at && h.at<next).map(h=>h.at)) : undefined;
+        const confirmed=arrivals?.size===1;
+        const at=confirmed ? [...arrivals][0] : e.at;
         const fail=(reason:string)=>issues.push({spell,at,actor:source,reason:event.start+" kit "+event.kit+" "+reason});
         if (!kit) { checked++; fail("missing kit"); continue; }
         for (const [part,p] of rows(kit.effects).entries()) {
@@ -144,7 +153,7 @@ export function groundAudit(raw:unknown,pull:ReturnType<typeof readPull>,catalog
           const file=catalog.effects?.[p.effect]?.fileDataID;
           const k=[spell,source,event.start,event.kit,part,at].join("/");
           const runs=(bound.get(k) ?? []).filter(v=>v.attachment===-1 && v.fileDataID===file);
-          const expected=selectors.includes(62)||selectors.includes(18) ? source :
+          const expected=confirmed ? e.target : selectors.includes(62)||selectors.includes(18) ? source :
             selectors.includes(63) ? e.type==="cast" && !e.target.startsWith("-1:") ? e.target : e.carrier : undefined;
           const problem=(why:string)=>fail("part "+part+" model "+file+" "+why);
           const point=runs[0]?.ground?.point;
