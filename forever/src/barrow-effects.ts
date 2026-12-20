@@ -1,6 +1,7 @@
 import type {readPull} from "./log.ts";
 import {barrowBuild,barrowFlight} from "./barrow-flights.ts";
 import type {Visual,Trace} from "./spell-visuals.ts";
+import {groundSpread} from "./effect-variation.ts";
 import {compilePlayer,driveGap} from "./driver.ts";
 import {compileTrack} from "./track.ts";
 
@@ -88,6 +89,10 @@ export function barrowEffects(pull:Pull,events:Event[],catalog:Row,visuals:Visua
           point:{x:p.x,y:p.y,at:t,until:end,estimated,method}}};
       if(a.rotation?.some(Boolean))base.rotation=a.rotation;
       if(a.offset?.some(Boolean))base.offset=a.offset;
+      else if(!flight && a.authored?.OffsetVariation){
+        const offset=groundSpread(base,a);
+        if(offset)base.offset=offset;
+      }
       if(fx.alpha<1)base.alpha=fx.alpha;
       if(flight){
         base.travel={from:p,to:flight.to,start:t,end,arc:flight.arc};

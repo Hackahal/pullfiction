@@ -1,3 +1,5 @@
+import {attachmentRoll} from "./effect-variation.ts";
+
 // SpellVisualEffectName's optional bounds are raw DB2 float bits in the
 // catalog. The attachment's scale already includes the effect's own scale.
 export type ScaleRange = [number, number];
@@ -18,16 +20,9 @@ export function scaleSpread(word:unknown, scale:number, effect:number) {
   if (delta>=2**-126 && spread>0 && spread<scale && Number.isFinite(scale+spread)) return spread;
 }
 
-// Replay has no client RNG state. Sample once per attachment, independent
-// of event order, frame count and whether other recipients missed.
 export function variedScale(v:{id:number;instance:number;spell:number;kit:number;start:number;scale:number},
                             part:number, spread:number) {
-  let seed=0;
-  for (const n of [v.spell,v.kit,part,v.start,v.id,v.instance])
-    seed=Math.imul(seed^n,0x9e3779b1);
-  let x=Math.imul(seed^(seed>>>16),0x7feb352d);
-  x=Math.imul(x^(x>>>15),0x846ca68b);
-  return v.scale+spread*((x^(x>>>16))/2147483648);
+  return v.scale+spread*attachmentRoll(v,part);
 }
 
 // https://github.com/wowdev/WoWDBDefs/blob/master/meta/flags/SpellVisualKitFlags.dbdf
