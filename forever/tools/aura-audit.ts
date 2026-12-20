@@ -21,11 +21,13 @@ function append<T>(map:Map<string,T[]>,key:string,value:T) {
  * observed removal. Excludes orphaned refreshes, stack changes, simultaneous
  * owners, conditional visuals, variable delays and intentional replacement.
  * The expected clock does not use scheduled intervals or nominal durations. */
-export function auraAudit(raw:unknown,scene:Scene,spells:any):{checked:number;issues:Problem[]} {
+export function auraAudit(raw:unknown,scene:Scene,spells:any,
+  duration?:(file:number,clip:number)=>number|undefined):{checked:number;issues:Problem[]} {
   if (!row(raw) || !row(raw.fight) || !Array.isArray(raw.events)) throw Error("Missing replay events");
   const chapter=list(raw.fight.chapters).find(c=>c.id===scene.fight) ?? raw.fight;
   const epoch=chapter.startTime;
   if (chapter.id!==scene.fight || !Number.isSafeInteger(epoch)) throw Error("Missing chapter clock");
+  const observations=raw.events;
   const players=new Set(scene.units.filter(u=>u.type==="Player").map(u=>u.id));
   const hosts=new Set(scene.units.map(u=>u.id+":"+u.instance));
   const actor=(unit:number,n:number)=>unit+":"+(!players.has(unit) && id(n) ? n : 1);
@@ -51,7 +53,8 @@ export function auraAudit(raw:unknown,scene:Scene,spells:any):{checked:number;is
   }
   for (const group of active.values()) group.sort((a,b)=>a.start-b.start);
 
-  function verify(spell:number,owner:string,self:boolean,state:State,end:number) {
+  function verify(spell:number,owner:string,source:string,state:State,end:number) {
+    const self=source===owner;
     const refs=list(spells.spells?.[spell]?.visuals).filter(v=>v.difficulty===0 &&
       Array.isArray(v.conditions) && !v.conditions.some(Boolean));
     if (refs.length!==1) return;
@@ -80,10 +83,34 @@ export function auraAudit(raw:unknown,scene:Scene,spells:any):{checked:number;is
         if (id(part.id) && !multiple(e.kit) &&
             replacements.get(slot(owner,part.id,attachment))?.some(v=>
               (v.spell!==spell || v.kit!==e.kit) && v.start>=start && v.start<end)) continue;
-        checked++;
         const fail=(reason:string,at:number)=>issues.push({spell,actor:owner,at,
           reason:reason+" (kit "+e.kit+", file "+fx.fileDataID+", attachment "+attachment+")"});
         const seen=(active.get(k) ?? []).filter(v=>v.start<end && v.end>state.start);
+        // A paired target mark has a persistent head but a single chest
+        // animation. Check the latter against the model, not aura expiry.
+        const head=entries.find(p=>p.attachment===20 && p.animation?.loop===158 && p.animation.end===159);
+        if (!self && e.target==="Target" && attachment===34 && part.flags===36 &&
+            part.authored?.AnimKitID===1 && entries.length===2 && head &&
+            spells.visuals[refs[0].id].authored?.StateKit===e.kit) {
+          if (!duration || !duration(file(head),158) || !duration(file(head),159) ||
+              duration(fx.fileDataID,158) || duration(fx.fileDataID,159)) continue;
+          // A snapshot or a reappearing target has no observed release.
+          const casts=observations.filter((c:Row)=>c?.type==="cast" && !c.fake && !c.isFake && !c.tick &&
+            (c.fight==null || c.fight===scene.fight) && c.timestamp>=epoch && c.timestamp<=epoch+scene.duration &&
+            Math.abs(c.timestamp-epoch-state.start)<=50 && (c.abilityGameID ?? c.ability?.guid)===spell &&
+            actor(c.sourceID,c.sourceInstance)===source);
+          if (!state.start || casts.length!==1 || actor(casts[0].targetID,casts[0].targetInstance)!==owner) continue;
+          checked++;
+          const flash=replacements.get(slot(owner,part.id,attachment))?.filter(v=>v.spell===spell &&
+            v.kit===e.kit && v.fileDataID===fx.fileDataID && v.start>=state.start && v.start<end) ?? [];
+          const span=duration(fx.fileDataID,0), v=flash[0];
+          if (seen.length || flash.length!==1 || !span || !same(v.start,start) ||
+              !same(v.end,Math.min(scene.duration,start+span)) || v.clock?.kit!==1 || v.clock.clip!==0 ||
+              v.clock.startMs!==0 || v.clock.speed!==1 || v.clock.flags!==1 || (v.alpha ?? 1)!==(fx.alpha ?? 1))
+            fail("wrong mark flash",start);
+          continue;
+        }
+        checked++;
         if (!seen.length) {fail("missing held aura",start); continue;}
         if (seen.some(v=>(v.alpha ?? 1)!==(fx.alpha ?? 1))) fail("wrong aura opacity",start);
         const kit=part.authored?.AnimKitID;
@@ -133,7 +160,7 @@ export function auraAudit(raw:unknown,scene:Scene,spells:any):{checked:number;is
     const prior=sources.get(source);
     if (type.startsWith("remove")) {
       if (prior && sources.size===1 && !prior.ambiguous && prior.start<at)
-        verify(spell,target,source===target,prior,at);
+        verify(spell,target,source,prior,at);
       sources.delete(source);
       if (!sources.size) pending.delete(key);
     } else if (type.startsWith("refresh") && prior) {

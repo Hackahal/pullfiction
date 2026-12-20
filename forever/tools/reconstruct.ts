@@ -325,7 +325,7 @@ function prepare(chapter:Chapter, report:Record<string,unknown>) {
   if (test && audit) {
     const validateScene=()=>{
       const scheduledScene={...scene,visuals:intervals};
-      const clocks={battalion:battalionAudit(raw.events,pull.startTime,scene,cached),auras:auraAudit(raw,scheduledScene,spells),missiles:missileAudit(raw,scheduledScene,spells),
+      const clocks={battalion:battalionAudit(raw.events,pull.startTime,scene,cached),auras:auraAudit(raw,scheduledScene,spells,duration),missiles:missileAudit(raw,scheduledScene,spells),
         ground:groundAudit(raw,pull,spells,extras.motion,scene.visuals)};
       for (const [type,check] of Object.entries(clocks)) {
         for (const issue of check.issues) test.decision(issue.spell,type,issue.reason,undefined,issue.at,issue.actor);
