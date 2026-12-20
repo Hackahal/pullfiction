@@ -481,7 +481,7 @@ function mount(data:Scene,files:Assets,loaded:LoadedWorld,renderer:T.WebGLRender
         }
       }
     }
-    world.update(hooks.start+t,camera);
+    world.update(hooks.start+t,camera,undefined,game.enclosed);
     atmosphere.pack(camera,world.lamps,controls.target,t);
     const hudStart=measure&&hud?performance.now():0;
     hud?.update(t,rows,camera,controls.target,playing,follow ? followId : -1);

@@ -333,7 +333,7 @@ function playback(id:number,chapter:GameChapter,files:Assets,renderer:T.WebGLRen
       }
     }
     profile?.mark("blockers");
-    world.update(start+t,camera,profile);
+    world.update(start+t,camera,profile,game.enclosed);
     atmosphere.pack(camera,world.lamps,aim,t);
     profile?.mark("world");
     for(const prop of input.props)cast.prop(prop,t,camera);

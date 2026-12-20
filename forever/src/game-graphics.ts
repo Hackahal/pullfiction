@@ -280,7 +280,7 @@ export function combatStage(data:Scene,files:Map<string,Uint8Array>,world:Return
   }
   // The UI can request a death clip duration without creating a second
   // live scene. Instantiate the local actor pool only if it is needed.
-  return {scene,combat,heights,keyOf,read,textures,drawn,frameAt,terrainView,pipeline,shadows,seats,
+  return {scene,combat,heights,keyOf,read,textures,drawn,frameAt,enclosed:world?.enclosed(interior),terrainView,pipeline,shadows,seats,
     get cast(){return actorPool();},tactical,mapFloor,
     begin,submit,dispose,fast:(active:boolean)=>{useFast=!!gpu&&active;},gpu,
     selected:()=>highlighted};

@@ -30,7 +30,7 @@ type Catalog = {
 
 const interior=new T.Vector3(.008568,.011612,.0185);
 const lighting = "catalog:lighting";
-const updates = new WeakMap<T.Group,(t:number,camera:T.PerspectiveCamera)=>void>();
+const updates = new WeakMap<T.Group,(t:number,camera:T.PerspectiveCamera,inside:boolean)=>void>();
 const bands = () => Array.from({length:12},()=>new T.Vector3());
 
 // No weather or server clock in the replay. Use clear air and the shared
@@ -170,7 +170,7 @@ export function sky(map:number,read:Reader,load:Textures):T.Group {
   for (const box of boxes.values()) group.add(box.mesh);
   const active:typeof local=[];
   const air=new Float32Array(20);
-  updates.set(group,(t,camera)=>{
+  updates.set(group,(t,camera,inside)=>{
     group.position.copy(camera.position);
     active.length=0;
     let chosen=global;
@@ -220,7 +220,9 @@ export function sky(map:number,read:Reader,load:Textures):T.Group {
     if(atmosphere.enabled&&chosen&&!boxed.value){
       colors[9].toArray(atmosphere.value,solarRow*4);
       atmosphere.value[solarRow*4+3]=glow;
-      const weight=outdoorExposure(light.ambient.value,light.diffuse.value,colors[9],toward.z);
+      // A clear map profile can also light an enclosed stage. Keep the
+      // authored surface tints there, without the outdoor daylight pass.
+      const weight=inside ? 0 : outdoorExposure(light.ambient.value,light.diffuse.value,colors[9],toward.z);
       // Keep volumetric illumination independent of surface exposure.
       atmosphere.outdoor={ambient:colors[1],direct:colors[0],sky:colors[3],weight,clear};
     }
@@ -239,6 +241,6 @@ export function sky(map:number,read:Reader,load:Textures):T.Group {
   return group;
 }
 
-export function updateSky(group:T.Group,t:number,camera:T.PerspectiveCamera) {
-  updates.get(group)?.(t,camera);
+export function updateSky(group:T.Group,t:number,camera:T.PerspectiveCamera,inside=false) {
+  updates.get(group)?.(t,camera,inside);
 }
