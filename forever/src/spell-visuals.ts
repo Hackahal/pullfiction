@@ -1,5 +1,6 @@
 import { landingStates } from "./landing-states.ts";
 import {barrowEffects} from "./barrow-effects.ts";
+import { pairedImpact, targetApplications } from "./target-application.ts";
 import { arrowEffect } from "./arrow.ts";
 import { battalion, type Roll } from "./battalion.ts";
 import { targetBase } from "./target-base.ts";
@@ -53,6 +54,7 @@ type Rule = {
   explicitAnimation?:boolean;
   yaw?:number;
   selfImpact?:boolean;
+  application?:boolean;
   ground?: "source"|"target"|"point";
   variation?: {spread:number; flags:number; fields?:Row};
   event: Row; part?:number; model?: Model; reason?: string; file?: number; record?: number; multiples?: boolean;
@@ -229,8 +231,13 @@ function plan(catalog:Row, spell:number, weapon?:number, selectors:Row[]=[], loc
     const present = new Set(events.map(stage));
     events.push(...array(fallback.events).filter(e=>!present.has(stage(e))));
   }
+  const application=row(own) && !row(fallback) ? pairedImpact(catalog,info,own,selectors) : undefined;
   const selfImpact=row(own) && !row(fallback) && selfBuffImpact(info,own,events,selectors);
   function add(event:Row, rule:Omit<Rule,"event">) {
+    if (application && event===application.hit && rule.model) {
+      rule.application=true;
+      rule.model.positioned=true;
+    }
     const key = String(event.start), group = stages.get(key) ?? [];
     if (event.start==="Aura End" && rule.model?.positioned) {
       const bounds=row(own) && !row(fallback) && releaseScale(catalog,info as Row,own,selectors,event);
@@ -271,7 +278,9 @@ function plan(catalog:Row, spell:number, weapon?:number, selectors:Row[]=[], loc
         ? beamStyle(catalog.chainEffects,own,proc,channel,catalog.referenceDefinitions) : undefined;
       add(e,beam ? {beam,part} : {part,reason:"procedural effect"});
     }
-    const parts = array(kit.effects);
+    // Resolve the verified aura socket before ordinary impact placement.
+    // Work on a copy: the same kit may also be used by unrelated spells.
+    const parts = application && application.hit===e ? [application.part] : array(kit.effects);
     // Empty model lists are valid for sound and animation kits. The independent
     // inventory checks unsupported kit features before accepting these events.
     for (const [part,p] of parts.entries()) {
@@ -427,8 +436,8 @@ function plan(catalog:Row, spell:number, weapon?:number, selectors:Row[]=[], loc
     }
   }
   // SpellEffect 6 (Apply Aura) can succeed without any direct damage or
-  // healing. Require the spell's own visual and contiguous aura-only rows.
-  const debuffImpact=row(own) && !row(fallback) && info.speed===0 && !info.channel &&
+  // healing. Outside the paired case require contiguous aura-only rows.
+  const debuffImpact=!!application || row(own) && !row(fallback) && info.speed===0 && !info.channel &&
     !stages.has("Missile") && stages.has("Impact") && selectors.length>0 &&
     selectors.every((s,i)=>s.index===i && s.effect===6 && !s.areaTrigger);
   // A direct destination selector has no primary unit. Keep its ordinary
@@ -544,6 +553,7 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
   const releases=barrowReleases(pull,events,spells,targets);
   const expiries=expiryBursts(pull,events,spells,targets);
   const {rolls,attacks,impacts}=battalion(pull,events);
+  const firstApplication=targetApplications(pull,events);
   // The damage row has no visual. Its launch belongs to the spell that
   // triggers it at the destination (SpellEffect 32).
   const chaotic=array(targets[1291026]).some(r=>r.effect===32&&r.trigger===1294592);
@@ -611,6 +621,7 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
         // A buff and a direct hit may coexist. Each witnesses only its
         // own impact, even when both were logged on the same actor.
         if (!area && stage==="Impact" && !!rule.selfImpact!==selfApplication) continue;
+        if (rule.application && e.type!=="applydebuff") continue;
         if ((event.target==="Area")!==!!area) continue;
         if (rule.ground==="point" && !area?.point) continue;
         // Target rows are emitted once for each logged victim below.
@@ -838,7 +849,8 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
           if (!aura) group.direct.push(t);
           // Pull-start rows can be snapshots. Refreshes and stack changes
           // are state updates, never a new hit. Only play target models.
-          else if (t>0 && e.type==="applydebuff" && !missed && (e.stack==null || e.stack===1))
+          else if (t>0 && e.type==="applydebuff" && !missed && (e.stack==null || e.stack===1) &&
+              (!stages.get("Impact")?.some(r=>r.application) || firstApplication(spell,Number(info.durationMs),e)))
             group.applications.set(t,()=>play("Impact",until,undefined,undefined,target));
           debuffs.set(pair,group);
         }

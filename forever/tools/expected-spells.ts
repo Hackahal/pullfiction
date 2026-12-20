@@ -1,4 +1,5 @@
 import type { readPull } from "../src/log.ts";
+import { pairedImpact } from "../src/target-application.ts";
 import { arrowEffect, usesArrows } from "../src/arrow.ts";
 import { expiryBursts } from "../src/expiry-bursts.ts";
 import { readRoster } from "../src/roster.ts";
@@ -150,9 +151,10 @@ export function expectedSpells(raw:unknown,pull:Pull,spells:any,items:unknown,mo
     // Count instantaneous Apply Aura witnesses separately. They do not
     // establish casts, area centres, caster impacts or procedural effects.
     const selectors=list(targets?.[spell]);
+    const paired=own && !equipped && pairedImpact(spells,info,own,selectors);
     const debuffs:Evidence[]=[];
     if (own && !equipped && !missile && info.speed===0 && !info.channel && selectors.length &&
-        selectors.every((s,i)=>s?.index===i && s.effect===6 && !s.areaTrigger)) {
+        (paired || selectors.every((s,i)=>s?.index===i && s.effect===6 && !s.areaTrigger))) {
       const direct=events.filter(e=>e.action==="hit" || e.action==="miss");
       for (const e of events) {
         if (e.raw.type!=="applydebuff" || !e.at || !e.source || !e.target || self(e) ||
@@ -172,7 +174,7 @@ export function expectedSpells(raw:unknown,pull:Pull,spells:any,items:unknown,mo
         case "Channel Start": eligible=info.channel ? casts : []; break;
         case "Impact":
           // A ground impact belongs to the cast, not to every splash victim.
-          eligible=event.target==="Area" ? casts : hits;
+          eligible=event===paired?.hit ? [] : event.target==="Area" ? casts : hits;
           if (debuffs.length && event.end==="One-Shot" &&
               (event.target==="Target" || event.target==="Target (Not Caster)"))
             modelDebuffs=debuffs;
