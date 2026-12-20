@@ -6,7 +6,7 @@ import {applyFog,fogShader} from "./froxels.ts";
 import {graphics} from "./graphics.ts";
 import {fogReach,atmosphere,solarRow,volumeRows} from "./atmosphere.ts";
 import {rangeOf} from "./draw-distance.ts";
-import { readTimeline } from "./animation.ts";
+import { modelUV } from "./model-uv.ts";
 import { modelDraws, modelKey } from "./model-assets.ts";
 import { readModel } from "./model.ts";
 import type { Reader } from "./scene.ts";
@@ -94,22 +94,14 @@ function skybox(bytes:Uint8Array, load:Textures) {
   const rig = readSkin(bytes).spawn({scale:1},load);
   if (!rig) throw Error("Empty skybox");
   const {mesh}=rig;
-  const {u,h,signed,table,track,select,sample,sequences}=readTimeline(bytes);
-  const base=table(0x74,84), lookup=table(0xac,2), draws=table(table(0x4c,44)+32,24);
-  const tracks=Array.from({length:u(0x74)},(_,i)=>{
-    const p=base+84*i;
-    return {move:track(p,12),rot:track(p+28,16),size:track(p+56,12),uv:new T.Matrix3()};
-  });
+  const uv=modelUV(bytes);
   mesh.visible=false;
   // Opaque queue, before the world. The sky's own layers still blend with
   // each other in model order and never write depth.
   const bindings=modelDraws(readModel(bytes),{});
   mesh.material.forEach((m,i)=>{
-    const slot=h(draws+24*bindings[i].index+22);
-    const index=slot<u(0xac) ? signed(lookup+2*slot) : -1;
-    if(index>=tracks.length) throw Error("Invalid sky UV transform");
     m.defines.SKY_UV=1;
-    m.uniforms.skyUV={value:tracks[index]?.uv ?? new T.Matrix3()};
+    m.uniforms.skyUV={value:uv.binding(bindings[i].index)};
     m.transparent=false;
     m.depthWrite=m.depthTest=false;
     if(m.defines.BLEND===2) {
@@ -118,19 +110,9 @@ function skybox(bytes:Uint8Array, load:Textures) {
       m.blendDst=T.OneMinusSrcAlphaFactor;
     }
   });
-  const move=new T.Vector3(),rot=new T.Quaternion(),size=new T.Vector3(),matrix=new T.Matrix4();
-  const id=sequences[0]?.id ?? 0;
+  const id=uv.sequences[0]?.id ?? 0;
   function animate(t:number, camera:T.PerspectiveCamera) {
-    if(!select(id,t,t,0) || !rig!.animateVisual(id,t,t,camera.quaternion)) return false;
-    for(const a of tracks) {
-      move.set(0,0,0); rot.identity(); size.set(1,1,1);
-      if(a.move) sample(a.move,move);
-      if(a.rot) sample(a.rot,rot);
-      if(a.size) sample(a.size,size);
-      // The client transforms UV about (1/2,1/2) after translation.
-      const e=matrix.compose(move,rot,size).elements, x=move.x-.5, y=move.y-.5;
-      a.uv.set(e[0],e[4],.5+e[0]*x+e[4]*y, e[1],e[5],.5+e[1]*x+e[5]*y, 0,0,1);
-    }
+    if(!uv.animate(id,t,t) || !rig!.animateVisual(id,t,t,camera.quaternion)) return false;
     return mesh.material.some(m=>m.visible);
   }
   return {mesh,animate};
