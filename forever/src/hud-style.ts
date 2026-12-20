@@ -5,6 +5,7 @@ import {meterStyle} from "./meter-style.ts";
 import {combatLogStyle} from "./combat-log-style.ts";
 import {timelineStyle} from "./timeline-style.ts";
 import {layerLinkStyle} from "./layer-link-style.ts";
+import {layerStyle} from "./layer-style.ts";
 import {studioStyle} from "./studio-style.ts";
 import {graphStyle} from "./graph-style.ts";
 import {characterStyle} from "./character-style.ts";
@@ -2361,4 +2362,5 @@ ${settingsStyle}
 /* Confine changing counters to their positioned HUD surfaces. Overflow,
    including marker stems and hover highlights, remains visible. */
 #hud .actorPlate,#hud .roster button,#hud .meterEntry{contain:layout style}
+${layerStyle}
 `;

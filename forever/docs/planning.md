@@ -2,7 +2,18 @@
 
 The [current preview](editor-direction.md#use-the-local-preview) supports standalone teaching steps, raid marks, boss ability stamps, editable encounter layers and optional overlays. The rest of this page describes the intended experience, including controls still in development.
 
-**Try it now.** Open [the Wild King arena](http://127.0.0.1:18146/?plan=3349), place a Star and click **Always → Mechanic**. Search for Spider Form, choose the boss buff and apply. Open [pull 72](http://127.0.0.1:18146/?fight=72&ms=30000) on the same origin and choose **Show plan**. The rule resolves twice on this kill and has no match on pull 71. A missing match leaves the layer hidden and gives a reason in Plan.
+## Plan a fight event
+
+1. Open [Wild King pull 72](http://127.0.0.1:18146/?fight=72&reviewFight=72&workspace=plan&ms=30000). In **Fight events**, find **Savage Slam** and choose **1:14**. You can also pick its icon on the timeline. A numbered icon opens the events grouped at that point.
+2. Choose **All 2 casts** for a shared instruction. Each shaded interval shows when the drawing will appear. The gold diamond marks the cast itself.
+3. Choose **Arrow** and drag on the arena. The first drawing creates the layer. You can preview other events before drawing without changing your plan.
+4. To add a warning for just the second cast, choose **1:25** and **This cast only**. A new drawing gets its own layer and keeps the shared timing offsets. The original drawing still appears on both casts. If the event already has several layers, select the one you want to edit.
+
+Open the [Wild King guide at 1:15](http://127.0.0.1:18146/?fight=72&reviewFight=72&workspace=plan&guide=3349&opening=edit&ms=75000) and select **Now**. Layers 3 and 4 overlap here. Match the numbers on the arena to the layer list and timeline. The arrows move between overlaps. **Solo** isolates one layer temporarily. If you jump beyond that layer, the next overlap is visible again. Use the eye to save a visibility change.
+
+**Layers** lets you search a long plan, expand an item count to pick a drawing, or drag a layer number to reorder. Select drawings and use **Move to…** to put them on another layer. They keep their positions and follow the new layer’s timing.
+
+**Without a recording**, open [the Wild King arena](http://127.0.0.1:18146/?plan=3349), choose **Spider Form** in **Fight events** and place a Star. The arena previews the selected layer. To see the resolved times, open a pull of the same encounter on the same origin and choose **Show plan** in Review.
 
 ## Hyjal Summit walkthroughs
 
@@ -32,7 +43,7 @@ Choose **Boss guide** for a single encounter or **My plan** for your own strateg
 
 **Walkthrough** opens the same editable strategy without a recording. **See in replay** searches the current report for an example, preferring kills and then longer wipes. **Watch live** continues from that example in the editor.
 
-To author your own, select a layer and choose **Mechanic** in its timing menu. Place a role from **Players**, or a spell from **Encounter**. On a raid debuff layer, select a marker and choose **Follow → Follow aura bearer**. Open **Present → ＋ Step** and choose that layer as the replay cue. Save the instruction and optional camera. When calls overlap, the latest cue takes priority. Include both layers in that step if both diagrams should appear. Layers without teaching cues remain independent.
+To author your own, pick a mechanic in **Fight events**. Place a role from **Players** or a spell from **Mechanics**. On a raid debuff layer, select a marker and choose **Follow → Follow aura bearer**. Open **Present → ＋ Step** and choose that layer as the replay cue. Save the instruction and optional camera. When calls overlap, the latest cue takes priority. Include both layers in that step if both diagrams should appear. Layers without teaching cues remain independent.
 
 Each step uses a combat event or boss health range. A missing mechanic stays hidden during playback. Debuff markers can follow the recorded carriers. The positioning diagrams, routes and suggested hazard locations illustrate the strategy. They do not predict the direction a boss will face or where a random hazard will land.
 
@@ -153,7 +164,7 @@ Keep the ruler and playback controls in place. Each row has one job. Add tracks 
 In this example, the first row is the chosen reference. The second is the user's drawing layer. Adding Deaths places a separate track alongside Spider Form. The two Stack on Star intervals stay exactly where they are. Clear the combat tracks to keep just the plan and ruler.
 
 - **Review** opens the current pull with boss or trash intervals and any boss forms. Remember the user's choice. Never change categories on zoom, selection or a death.
-- **Plan** starts with just the user's layers. Collapse groups or isolate a layer when teaching one assignment. The overview keeps the report range and current window without repeating every event.
+- **Plan** shows fight events and layer intervals on the same ruler. Use **Now** to see only the layers scheduled at the playhead. The overview keeps the report range and current window.
 - **Choose a reference** from a searchable menu. Bosses, Trash, Deaths and Phases work as direct choices. Casts, buffs and debuffs narrow to an ability. Health asks for a unit and threshold. Show recent choices first. Empty results explain which fight, actor or event is missing.
 - **Compare tracks.** Pin multiple spells, units or other references together. Scrubbing, zooming and changing tracks never edit the strategy.
 
@@ -172,8 +183,8 @@ Fixed clips get separate drag handles in the expanded rows. A count on the layer
 
 Each layer has a short timing label. A new layer says **Always**. Change that one label to control all drawings on the layer.
 
-1. Click **Always** beside *Stack on Star*. Pick the current reference or search for *Spider Form*. Preview only that result in the timeline, keeping the playhead still.
-2. Choose **While active**. The preview shows both appearances on the example pull. Confirm **Every time** or choose a particular occurrence. The label now reads **During Spider Form**.
+1. In **Layers**, choose *Stack on Star*. Under **Show**, choose **Fight event** and search for *Spider Form*.
+2. Select the boss buff and check the matching intervals. Choose **Apply link**. Use **Advanced** for a custom end condition, phase or individual clips.
 3. Return to the previous view. Hover the label to see the timing explanation. Click it to edit. Dragging a visible mechanic onto a layer or choosing **Use for layer** on an aura opens the same preview.
 
 Keep the first choice simple. Offer lead time, delay, occurrence and a different end condition under **Adjust timing**. Read the result back in a sentence. Trimming a linked edge changes the offset across occurrences. Show all affected spans before committing. Converting to fixed time is explicit and undoable.

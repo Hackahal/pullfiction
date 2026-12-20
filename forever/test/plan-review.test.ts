@@ -9,6 +9,7 @@ import type {HudData} from "../src/hud-data.ts";
 import type {Unit} from "../src/log.ts";
 import {capturePositions,formationMarks,beginMove} from "../src/plan-formation.ts";
 import {anchorResolver,atCenter,densityStyle} from "../src/plan-anchor.ts";
+import {resolveTiming} from "../src/plan-timing.ts";
 
 function fixture(){
   const units:Unit[]=[1,2].map(id=>({id,instance:1,type:"Player",role:"Mage",entry:0,track:{
@@ -81,6 +82,25 @@ test("timed aura markers follow stacks backwards and use actual removal instead 
   assert.equal(get(450).expires,undefined);
   aura.last="unknown";
   assert.equal(get(199).expires,undefined);
+});
+test("the affected-player timer belongs to the selected hostile application, even at the same timestamp",()=>{
+  const {e,layer,at}=fixture();
+  e.stats.bosses.push({id:3,name:"Boss",hp:[]});
+  for(const [source,end] of [[1,200],[3,450]])e.stats.combat.units[1].auras.push({
+    spell:90,source,harmful:true,start:50,end,first:"apply",last:"remove",changes:[[50,source]],refresh:[]
+  });
+  e.stats.combat.units[1].auras.push({spell:90,source:3,harmful:true,start:500,end:800,
+    first:"apply",last:"remove",changes:[[500,2]],refresh:[]});
+  layer.rule={title:"Bleed",trigger:{kind:"debuff",spell:90,subject:{kind:"raid"},hostileOnly:true},tail:100};
+  const windows=resolveTiming(layer.rule,e).windows;
+  const centers=anchorResolver(e,at);
+  const get=(t:number)=>centers.current({kind:"affected",timer:true},t,layer,windows)[0];
+  assert.equal(windows.length,2);
+  assert.equal(get(100).expires,450);
+  assert.equal(get(100).stacks,3);
+  assert.equal(get(451).expires,undefined);
+  assert.equal(get(510).expires,800);
+  assert.equal(get(100).expires,450);
 });
 test("spell countdown shows the deadline, never the future dispel, and rewinds across refreshes",()=>{
   const {e,layer,at,combat}=fixture();

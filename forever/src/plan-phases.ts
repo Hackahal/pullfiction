@@ -40,6 +40,7 @@ function same(a:unknown,b:unknown):boolean{
   const keys=Object.keys(a) as (keyof object)[];
   return keys.length===Object.keys(b).length&&keys.every(k=>Object.hasOwn(b,k)&&same(a[k],b[k]));
 }
+export function sameRule(a:Rule,b:Rule){return same(a,b);}
 export function checkPhases(book:PhaseBook,valid:(rule:Rule)=>boolean){
   if(!Array.isArray(book.phases)||book.phases.length>128)throw Error("Invalid phase list");
   const names=new Set<string>(),byName=new Map<string,Rule>();
@@ -51,7 +52,7 @@ export function checkPhases(book:PhaseBook,valid:(rule:Rule)=>boolean){
   }
   for(const {rule} of book.layers)if(rule.phase!==undefined){
     const definition=byName.get(rule.phase);
-    if(!definition||!same(definition,shared(rule)))throw Error("Missing or inconsistent phase link");
+    if(!definition||!sameRule(definition,shared(rule)))throw Error("Missing or inconsistent phase link");
   }
 }
 
