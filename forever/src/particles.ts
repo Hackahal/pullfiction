@@ -70,19 +70,48 @@ function definitions(bytes: Uint8Array, clock: Clock, slot: number) {
     };
     return { at, peak };
   }
-  // Older PFM1 packs expand a single inline MD21 key into the birth
-  // value followed by bind defaults. Restrict recovery to the exact
-  // expansion pattern, including each clip's own zero-time key.
-  function paddedScalar(p: number, fallback = 0) {
-    if (h(p) !== 0 || clock.signed(p + 2) !== -1 || u(p + 12) !== sequences.length) return;
+  // One non-global key per inclusive range, at that clip's own start.
+  function clipScalars(p: number, interpolation: number) {
+    if (h(p) !== interpolation || clock.signed(p + 2) !== -1 || u(p + 12) !== sequences.length) return;
     const t = track(p, 4);
-    if (!t || f(t.values) === fallback) return;
-    const clips = u(0x20);
+    if (!t) return;
     for (let j = 0; j < sequences.length; j++) {
       if (u(t.ranges + 8*j) !== j || u(t.ranges + 8*j + 4) !== j ||
-          u(t.times + 4*j) !== u(clips + 68*j + 4) || (j && f(t.values + 4*j) !== fallback)) return;
+          u(t.times + 4*j) !== u(clips + 68*j + 4)) return;
     }
-    return f(t.values);
+    return t.values;
+  }
+  // Older PFM1 packs expand a single inline MD21 key into the birth
+  // value followed by bind defaults.
+  function paddedScalar(p: number, fallback = 0) {
+    const values = clipScalars(p, 0);
+    if (!values || f(values) === fallback) return;
+    for (let j = 1; j < sequences.length; j++) if (f(values + 4*j) !== fallback) return;
+    return f(values);
+  }
+  // In these three-phase effects only rate has separate MD21 keys.
+  // Require its linear plateau and stop AND all nine padded step tracks.
+  // A single zero or one-second lifetime can be intentional.
+  function staticHold(p: number, t: number) {
+    if (slot !== 1 || sequences.length !== 3 || sequences[0].id !== 0 || sequences[1].id !== 158 ||
+        sequences[2].id !== 159 || sequences.some(s => s.variation) || byte(p + 44) ||
+        (u(p + 4) & 0x8000) || u(p + 476 + 12) || f(t + 4) || u(t + 156) || u(t + 160)) return false;
+    const rate = clipScalars(p + 220, 1);
+    if (!rate || f(rate) <= 0 || f(rate + 4) !== f(rate) || f(rate + 8) !== 0) return false;
+    for (let offset = 52; offset <= 304; offset += 28) {
+      if (offset === 220) continue;
+      const values = clipScalars(p + offset, 0), bind = offset === 192 ? 1 : 0;
+      if (!values || f(values + 4) !== bind || f(values + 8) !== bind) return false;
+    }
+    const first = (offset: number) => f(u(p + offset + 24));
+    if (f(t) < 0 || first(192) <= f(t) || first(192) + f(t) >= 1 || first(164) || first(304)) return false;
+    const local = !!(u(p + 4) & 0x10), multi = !!(u(t + 76) & 0x10000000);
+    // World-space hemisphere wake and the local square additive glow.
+    if (h(p + 42) === 2 && !local && multi)
+      return f(t) > 0 && first(52) >= 0 && first(108) === Math.fround(Math.PI / 2) &&
+        first(136) === first(108) && first(248) === 0 && first(276) > 0;
+    return h(p + 42) === 1 && local && !multi && h(p + 40) === 4 && !f(t) &&
+      first(52) === 0 && first(136) === Math.fround(2 * Math.PI) && first(248) > 0 && first(248) === first(276);
   }
   function curve(p: number, width: number, fallback = 0) {
     const n = u(p),
@@ -188,8 +217,10 @@ function definitions(bytes: Uint8Array, clock: Clock, slot: number) {
     // layout. Rate, enable and speed can have intentional zero keys.
     const sphereHold = shape === 2 && slot === 1 && sequences[0].id === 0 &&
       sequences[slot].id === 158 && paddedScalar(p + 136) === Math.fround(Math.PI);
+    const hold = staticHold(p, t);
     function physical(offset: number, fallback = 0) {
-      const value = sphereHold ? paddedScalar(p + offset, fallback) : undefined;
+      if (hold) return channelAt(0, p + offset, fallback);
+      const value = sphereHold && offset !== 52 ? paddedScalar(p + offset, fallback) : undefined;
       return value === undefined ? channel(p + offset, fallback) : { at: () => value, peak: Math.max(0, value) };
     }
     const life = physical(192, 1),
@@ -208,7 +239,6 @@ function definitions(bytes: Uint8Array, clock: Clock, slot: number) {
       }
       if (!spline.curves.length) continue;
     }
-    const param = (d: number) => channel(p + d).at;
     const head = byte(p + 44), rows = h(p + 48), columns = h(p + 50);
     // ChooseRandomTexture fills a missing head track. Test the raw count
     // before curve() makes an empty track indistinguishable from keyed zero.
@@ -242,7 +272,7 @@ function definitions(bytes: Uint8Array, clock: Clock, slot: number) {
       columns: columns || 1,
       randomCells,
       zoom: [f(t + 92), f(t + 96)],
-      speed: param(52),
+      speed: physical(52).at,
       speedVar: physical(80).at,
       latitude: physical(108).at,
       longitude: physical(136).at,
