@@ -310,7 +310,7 @@ function playback(id:number,chapter:GameChapter,files:Assets,renderer:T.WebGLRen
     if(next!==undefined&&!input.bare&&t<input.end)pipeline?.submit(next,camera.quaternion);
     profile?.mark("setup");
     atmosphere.begin(mode==="atmosphere" && limited,data.origin,data.floor.vertices[0]?.[2]);
-    cast.begin(frame);
+    cast.begin(frame,playing);
     if(!input.bare)for(const {unit,pose} of rows){
       if(pose.kind==="unknown")continue;
       const display=cast.show(unit,pose,camera,false,profile);

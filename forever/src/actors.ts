@@ -123,11 +123,11 @@ export function actors(scene: T.Scene, data: Scene, read: Reader, textures: Text
       attach(key+":"+part.attachment+":"+part.displayID,rig,part,t,p.opacity);
   }
   let packet:CombatFrame|undefined;
-  function begin(frame?:CombatFrame) {
+  function begin(frame?:CombatFrame,playing=false) {
     packet=frame;
     copies.clear();
     placements.clear();
-    effects.begin(frame);
+    effects.begin(frame,playing);
     for (const { mesh } of rigs.values()) mesh.visible = false;
     for (const { mesh } of sockets.values()) mesh.visible = false;
   }
