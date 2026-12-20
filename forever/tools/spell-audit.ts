@@ -1,3 +1,4 @@
+import type { TintAura } from "../src/actor-tints.ts";
 import { embeddedArrowMeshes } from "../src/embedded-arrow.ts";
 import type { Scene, Reader } from "../src/scene.ts";
 import type { Trace, Visual } from "../src/spell-visuals.ts";
@@ -43,7 +44,7 @@ export function spellAudit(names:Record<number,{name?:string;durationMs?:number}
   }
   function trace(v:Effect,t:Trace) { origins.set(v,t); }
 
-  function run(raw:unknown,data:Scene,read:Reader,expected:Demand[],planned:Effect[],parts:(file:number)=>Parts) {
+  function run(raw:unknown,data:Scene,read:Reader,expected:Demand[],planned:Effect[],parts:(file:number)=>Parts,tints:TintAura[]=[]) {
     const checks:Check[]=[];
     const bound=new Set<Effect>([...data.visuals,...data.beams ?? []]);
     const scheduled=new Set<string>();
@@ -95,6 +96,24 @@ export function spellAudit(names:Record<number,{name?:string;durationMs?:number}
       } else check.need.add("beam:0");
       if (!bound.has(effect)) {fail("fileDataID" in effect ? "discarded before scene" : "missing beam host or texture");continue;}
       checks.push(check);
+    }
+    for (const {id,instance,spell,kit,start,end,rgb} of tints) {
+      if (!wanted(spell) || end<=start) continue;
+      const trace={stage:"Aura Start",kit,part:0};
+      scheduled.add(key(spell,trace));
+      const actor=id+":"+instance;
+      const spans=data.appearances.find(a=>a.id===id && a.instance===instance)?.tints;
+      const visible=spans?.find(v=>v.rgb===rgb && v.end>start && v.start<end);
+      if (!visible) {
+        let until=start;
+        for (const v of spans ?? []) if (v.start<=until) until=Math.max(until,v.end);
+        if (until>=end) note(spell,"covered by newer tint");
+        else issue(spell,{...trace,actor,reason:"missing actor tint"},start);
+        continue;
+      }
+      row(spell).scheduled++;
+      checks.push({spell,actor,trace,start:Math.max(start,visible.start),end:Math.min(end,visible.end),
+        need:new Set(["tint:"+rgb]),seen:new Set()});
     }
     // This side starts at the log + DB2, independently of what the planner admitted.
     // Count recipe rows, not damage events. Several hits can legitimately replace

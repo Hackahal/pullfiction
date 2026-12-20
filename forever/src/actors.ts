@@ -19,7 +19,7 @@ type Skin = ReturnType<typeof readSkin>;
 type Rig = NonNullable<ReturnType<Skin["spawn"]>>;
 const keyOf = ({id, instance}: { id: number; instance: number }) => id + ":" + instance;
 
-export type DrawnActor = {unit:Unit; display:Display; mesh:Rig["mesh"]; action?:number;
+export type DrawnActor = {unit:Unit; display:Display; mesh:Rig["mesh"]; action?:number; tint?:number;
   attachment:Rig["attachment"];boundsHeight:number};
 export function actors(scene: T.Scene, data: Scene, read: Reader, textures: Textures, motionAt: MotionAt,
                        positionAt?: ReturnType<typeof prepareFrame>["positionAt"], observe?:ObserveEffect, drawn?:(value:DrawnActor)=>void,gpuPose=false) {
@@ -76,7 +76,7 @@ export function actors(scene: T.Scene, data: Scene, read: Reader, textures: Text
     cache.set(file, skin);
     return skin;
   }
-  function attach(id: string, host: Rig, part: Equipment, t: number, opacity?:number) {
+  function attach(id: string, host: Rig, part: Equipment, t: number, opacity?:number, tint?:number) {
     if (!host.attachment(part.attachment, local)) return false;
     let child = sockets.get(id);
     if (!child) {
@@ -87,6 +87,7 @@ export function actors(scene: T.Scene, data: Scene, read: Reader, textures: Text
       host.mesh.add(child.mesh);
     }
     child.setVisibility(opacity);
+    child.setActorTint(tint);
     const mesh = child.mesh;
     mesh.matrix.copy(local).scale(mesh.scale);
     mesh.matrixWorldNeedsUpdate = true;
@@ -165,6 +166,8 @@ export function actors(scene: T.Scene, data: Scene, read: Reader, textures: Text
       bodies.set(instance, rig);
       if (!probe) scene.add(rig.mesh);
     }
+    const tint=appearance.tints?.find(v=>v.start<=t && t<v.end)?.rgb;
+    if (!probe && !packet?.writing) rig.setActorTint(tint);
     const { mesh, animate, sequences } = rig;
     mesh.position.set(pose.x-ox, pose.y-oy, pose.z-oz);
     mesh.rotation.z = pose.facing ?? Math.atan2(pose.vy, pose.vx);
@@ -228,7 +231,7 @@ export function actors(scene: T.Scene, data: Scene, read: Reader, textures: Text
       return display;
     }
     rig.setVisibility(pose.opacity);
-    drawn?.({unit,display,mesh,attachment:rig.attachment,boundsHeight:rig.boundsHeight,
+    drawn?.({unit,display,mesh,tint,attachment:rig.attachment,boundsHeight:rig.boundsHeight,
       action:death?.id ?? (window && t<window.end ? window.id : undefined)});
     // Keep the drawn weapon between shots. A wand and a sword may share
     // a socket, so the socket alone cannot identify its child mesh.
@@ -238,7 +241,7 @@ export function actors(scene: T.Scene, data: Scene, read: Reader, textures: Text
       (window?.ranged || !equipment.some(item => item.weapon === "melee"));
     for (const item of equipment) {
       if (item.weapon && (item.weapon==="ranged") !== !!ranged) continue;
-      const shown=attach(instance + ":item:" + item.attachment + ":" + item.displayID, rig, item, t,pose.opacity);
+      const shown=attach(instance + ":item:" + item.attachment + ":" + item.displayID, rig, item, t,pose.opacity,tint);
       if (strict && !shown) throw Error("Equipment "+item.fileDataID+" on "+key+" failed at "+t+"ms");
     }
     profile?.mark("equipment");
