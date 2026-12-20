@@ -5,6 +5,7 @@ import { battalion, type Roll } from "./battalion.ts";
 import { precastTarget } from "./precast-target.ts";
 import type { readPull } from "./log.ts";
 import { barrowReleases } from "./barrow-flights.ts";
+import { groundThrows, isGroundThrow } from "./ground-throws.ts";
 import { hyjalGround, type Landing } from "./hyjal-ground.ts";
 import { landingFlights } from "./landing-flights.ts";
 import { rangedVisuals } from "./cues.ts";
@@ -53,7 +54,7 @@ type Rule = {
   targetPrecast?:boolean; markHead?:number;
   birth?: number; hold?: number; decay?: number; destination?: number; attachMs?: number;
 };
-type Plan = { info: Row; stages: Map<string,Rule[]>; reason?: string; debuffImpact?: boolean };
+type Plan = { info: Row; stages: Map<string,Rule[]>; reason?: string; debuffImpact?: boolean; groundThrow?:Rule };
 type Pending = { spell:number; target?:Actor; list:{end:number}[] };
 export type { Plan, Rule };
 
@@ -346,7 +347,13 @@ function plan(catalog:Row, spell:number, weapon?:number, selectors:Row[]=[], loc
   const debuffImpact=row(own) && !row(fallback) && info.speed===0 && !info.channel &&
     !stages.has("Missile") && stages.has("Impact") && selectors.length>0 &&
     selectors.every((s,i)=>s.index===i && s.effect===6 && !s.areaTrigger);
-  return {info, stages, debuffImpact};
+  // A direct destination selector has no primary unit. Keep its ordinary
+  // Missile trace, but match the release to a single damage batch instead.
+  const shot=stages.get("Missile")?.[0];
+  const groundThrow=!local && missile===own && row(catalog.source) && catalog.source.buildKey===motionBuild &&
+    shots.length===1 && shots[0].motion===0 && shot?.model?.kit===11681 && shot.model.fileDataID===165980 &&
+    isGroundThrow(defaults[0]?.id,info.speed,selectors) ? shot : undefined;
+  return {info, stages, debuffImpact, groundThrow};
 }
 
 /** Pull-relative [start,end) in ms. Estimated flight clocks are explicitly
@@ -376,6 +383,7 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
     return ms;
   }
   const plans = new Map<string,Plan>();
+  const throws=groundThrows(pull);
   const endOffsets=new WeakMap<{end:number},number>();
   const casts = new Map<Actor,Pending>(), channels = new Map<Actor,Pending>();
   const auras = new Map<string,{start:number;end:number}[]>(), flights=projectiles(pull,targets);
@@ -572,6 +580,23 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
       }
       return held;
     }
+    const shot=recipe.groundThrow;
+    if (shot && source && (release || e.type==="damage")) {
+      throws.add(source,spell,t,e,target,point=>{
+        const {model,destination,ranged}=shot;
+        if (!model || destination===undefined || !positive(info.speed)) return;
+        // The InFlight skeleton supplies both the arc and the tumble.
+        // Play it once over the measured release-to-splash interval.
+        const span=length(model.fileDataID,144);
+        if (!span) { decision?.(spell,"Missile","missing clip",model.fileDataID,t); return; }
+        const v:Visual={...source,...model,start:t,end:point.at,spell,animation:144,
+          clock:{kit:model.kit,clip:144,startMs:0,speed:span/(point.at-t),flags:0},
+          missile:{point,attachment:destination,speed:info.speed,ranged}};
+        output.push(v);
+        rules.set(v,shot);
+        decision?.(spell,"Missile","scheduled",model.fileDataID,t);
+      });
+    }
     const missile=stages.has("Missile") && positive(info.speed);
     const aimed=stages.get("Missile")?.[0]?.event.aimed===true;
     function groundAt(primary?:Actor,point?:Landing) {
@@ -603,7 +628,7 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
         const list=play("Channel Start");
         if (list.length) channels.set(source,{spell,list,target});
       }
-      if (stages.has("Missile")) {
+      if (!shot && stages.has("Missile")) {
         if (!source || source===target) decision?.(spell,"Missile","no unit destination",undefined,t);
         else if (!positive(info.speed)) decision?.(spell,"Missile","instant spell",undefined,t);
         else flights.add({kind:"cast",spell,source,target,speed:info.speed,t,aimed,
@@ -630,7 +655,7 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
       if (!remove && target) {
         // Misses fly too, but never activate a successful impact kit.
         const missed = (e.type==="damage" || e.type==="applydebuff") && [0,7,8,10,13,14].includes(Number(e.hitType));
-        if (missile && source && source!==target && positive(info.speed)) {
+        if (!shot && missile && source && source!==target && positive(info.speed)) {
           // Only a primary damage result can anchor an aimed splash.
           if (!aimed || e.type==="damage") flights.add({kind:aura?"aura":"result",spell,source,target,speed:info.speed,t,emit:flight=>{
             if(splash)play("Cast",flight.end,flight);
@@ -682,6 +707,7 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
   for (const {direct,applications} of debuffs.values())
     for (const [t,emit] of applications) if (!direct.some(at=>Math.abs(at-t)<=100)) emit();
   flights.resolve((spell,reason)=>decision?.(spell,"Missile",reason));
+  throws.resolve(spell=>decision?.(spell,"Missile","no unique ground fit"));
   for (const beam of beams) if (beam.end>beam.start) options.beams?.push(beam);
   if (pull.map===2981 && row(spells.spells)) {
     landingStates(pull,output,spells.spells,targets,id=>plan(spells,id),length,(v,rule)=>{
