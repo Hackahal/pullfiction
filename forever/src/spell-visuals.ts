@@ -3,6 +3,7 @@ import {barrowEffects} from "./barrow-effects.ts";
 import { arrowEffect } from "./arrow.ts";
 import { battalion, type Roll } from "./battalion.ts";
 import { precastTarget } from "./precast-target.ts";
+import { expiryBursts } from "./expiry-bursts.ts";
 import type { readPull } from "./log.ts";
 import { barrowReleases } from "./barrow-flights.ts";
 import { groundThrows, isGroundThrow } from "./ground-throws.ts";
@@ -527,6 +528,7 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
     hits.set(key,group);
   }
   const releases=barrowReleases(pull,events,spells,targets);
+  const expiries=expiryBursts(pull,events,spells,targets);
   const {rolls,attacks,impacts}=battalion(pull,events);
   // The damage row has no visual. Its launch belongs to the spell that
   // triggers it at the destination (SpellEffect 32).
@@ -619,7 +621,14 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
         }
         if (!model) { report(rule.reason!); continue; }
         const recipient=target ?? (rule.targetPrecast ? primary : undefined);
-        if (event.target==="Target (Not Caster)" && (!source || source===recipient)) continue;
+        if (event.target==="Target (Not Caster)") {
+          if (source===recipient) continue;
+          if (!source) {
+            const removal=expiries.get(e);
+            if (!removal || removal.targetID===recipient?.id || stage!=="Impact" ||
+                event.end!=="One-Shot" || model.attachment!==-1 || model.positioned) continue;
+          }
+        }
         // The caster row of an aura applies only to a witnessed self aura.
         if (stage.startsWith("Aura") && event.target==="Caster" && source!==target) continue;
         if (model.positioned && model.attachment===-1 && (e.type!=="damage" || !source || !target || source===target)) continue;
