@@ -2,6 +2,8 @@ import { landingStates } from "./landing-states.ts";
 import {barrowEffects} from "./barrow-effects.ts";
 import { arrowEffect } from "./arrow.ts";
 import { battalion, type Roll } from "./battalion.ts";
+import { targetBase } from "./target-base.ts";
+import { releaseScale, targetReleases } from "./target-release.ts";
 import { precastTarget } from "./precast-target.ts";
 import { expiryBursts } from "./expiry-bursts.ts";
 import type { readPull } from "./log.ts";
@@ -126,6 +128,8 @@ function impactRoot(catalog:Row,p:Row,event:Row,selectors:Row[]) {
 // must have the same default styles as the inspected client records.
 function socket(catalog:Row,p:Row,event:Row) {
   if (p.attachment!==-1 || !row(catalog.source) || catalog.source.buildKey!==motionBuild) return;
+  if (event.start==="Aura End" && event.end==="One-Shot" && event.target==="Target")
+    return targetBase(catalog,p);
   if (event.start==="Cast" && event.end==="One-Shot" && event.target==="Caster" && p.positioner) {
     const joint=casterBaseSocket(catalog,p,event);
     if (joint!==undefined) return joint;
@@ -225,6 +229,11 @@ function plan(catalog:Row, spell:number, weapon?:number, selectors:Row[]=[], loc
   const selfImpact=row(own) && !row(fallback) && selfBuffImpact(info,own,events,selectors);
   function add(event:Row, rule:Omit<Rule,"event">) {
     const key = String(event.start), group = stages.get(key) ?? [];
+    if (event.start==="Aura End" && rule.model?.positioned) {
+      const bounds=row(own) && !row(fallback) && releaseScale(catalog,info as Row,own,selectors,event);
+      if (bounds) rule.model.scaleRange=bounds;
+      else rule={reason:"placement",file:rule.model.fileDataID};
+    }
     group.push({event, ...rule, selfImpact:selfImpact && event.start==="Impact"});
     stages.set(key,group);
   }
@@ -515,6 +524,7 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
   // A frontal can log a targetless cast and several simultaneous hits.
   // Match by instance and exact batch, including hits ordered before release.
   const frontal=new Set([1322304]); // Crystal Breaker
+  const witnessedEnd=targetReleases(pull,events);
   const hits=new Map<string,Set<Actor>>();
   const batch=(u:Actor,spell:number,time:number)=>[u.id,u.instance,spell,time].join(":");
   for(const e of events){
@@ -604,6 +614,9 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
           (event.target==="Target"||event.target==="Target (Not Caster)")&&source&&hits.has(batch(source,spell,e.timestamp)))continue;
         if(hit&&(event.target!=="Target"&&event.target!=="Target (Not Caster)"||!model))continue;
         const report = (why:string) => decision?.(spell,String(event.start),why,model?.fileDataID ?? rule.file,at);
+        if (stage==="Aura End" && model?.positioned && !witnessedEnd(spell,Number(info.durationMs),e)) {
+          report("unverified target release"); continue;
+        }
         if (rule.beam) {
           if (!source || !target || source===target) { report("missing beam endpoint"); continue; }
           const end=rule.beam.lifeMs ? Math.min(t+rule.beam.lifeMs,pull.duration) : stop;
