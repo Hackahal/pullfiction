@@ -104,7 +104,7 @@ function definitions(bytes: Uint8Array, clock: Clock, slot: number) {
   // PFM1 pads missing sequence keys with bind values. A zero rate alone
   // can be an authored stop. Only accept the complete static layout of
   // the audited two-clip, world-space, multi-texture missile sprites.
-  function pointFlight(p: number, t: number) {
+  function staticFlight(p: number, t: number) {
     const [stand, flight] = sequences;
     if (slot !== 1 || sequences.length !== 2 || stand.id !== 0 || stand.variation || stand.duration !== 167 ||
         flight.id !== 144 || flight.variation || flight.duration !== 166 ||
@@ -121,18 +121,21 @@ function definitions(bytes: Uint8Array, clock: Clock, slot: number) {
           u(c.times) !== u(clips + 4) || u(c.times + 4) !== start ||
           f(c.values + 4) !== (offset === 192 ? 1 : 0)) return false;
     }
-    // Full angular sweep from a point with EXP2 Z = 0. Exclude area
-    // sprays and rates that would stack multiple births on one 60 Hz pose.
     const first = (offset: number) => f(u(p + offset + 24));
-    return first(52) > 0 && first(108) === Math.fround(Math.PI) && first(136) === Math.fround(2 * Math.PI) &&
-      first(192) > 0 && first(192) !== 1 && first(220) > 0 && first(220) <= 60 &&
-      first(248) === 0 && first(276) === 0;
+    if (!(first(52) > 0 && first(136) === Math.fround(2 * Math.PI) &&
+          first(192) > 0 && first(192) !== 1 && first(220) > 0)) return false;
+    // Keep the full-sweep point profile separate from the narrow square
+    // sprays. The latter emit multiple particles per moving flight step.
+    const latitude = first(108), length = first(248), width = first(276);
+    if (!length && !width) return latitude === Math.fround(Math.PI) && first(220) <= 60;
+    return first(220) > 60 && length > 0 && length === width &&
+      latitude >= 0 && latitude < Math.PI / 2 && first(164) === 0 && first(304) === 255;
   }
   const result = [];
   for (let i = 0; i < count; i++) {
     const p = base + 504 * i,
       t = extension + 248 * i;
-    const physicalSlot = pointFlight(p, t) ? 0 : slot;
+    const physicalSlot = staticFlight(p, t) ? 0 : slot;
     const channel = (at: number, fallback = 0, gate = false) =>
       channelAt(gate ? slot : physicalSlot, at, fallback, gate);
     const shape = h(p + 42),
