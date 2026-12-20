@@ -21,7 +21,7 @@ import { totemBursts, totemImpact } from "./totem-bursts.ts";
 import { projectiles, type FlightTime } from "./projectile-events.ts";
 import { attachmentClock, simpleOneShotClock, type EffectClock } from "./effect-clock.ts";
 
-import { partition, type Track } from "./track.ts";
+import { compileTrack, partition, type Track } from "./track.ts";
 
 type Row = Record<string, unknown>;
 type Actor = { id: number; instance: number };
@@ -403,6 +403,14 @@ function plan(catalog:Row, spell:number, weapon?:number, selectors:Row[]=[], loc
     if (!r.targetPrecast || r.model?.attachment!==34 || r.birth || r.hold!==158 || r.decay!==159) continue;
     r.markHead=precast.find(h=>h.event===r.event && h.model?.attachment===20)?.model?.fileDataID;
   }
+  // Reuse only the caster one-shots of a direct, instant source-area
+  // child. A pulse cannot witness a target cast or a ranged weapon kit.
+  const [damage]=selectors, cast=stages.get("Cast");
+  if (row(own) && !fallback && !own.hasMissile && info.channel===false &&
+      info.speed===0 && info.castMs===0 && selectors.length===1 && damage.effect===2 &&
+      damage.a===22 && damage.b===15 && !damage.chain && cast &&
+      cast.every(r=>r.event.target==="Caster" && r.event.end==="One-Shot"))
+    stages.set("Pulse",cast);
   const missile = row(own) && own.hasMissile ? own : fallback;
   // SpellEffect 29 with caster-relative directions (47–50, 55) can
   // leap without a hit. Reuse the matching, validated socket models
@@ -509,8 +517,24 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
   const beams: Beam[]=[];
   // Each periodic trigger belongs to the aura carrier. Keep instances separate
   // and require a matching logged burst before consuming a client clock tick.
-  type Pulse={owner:Actor; since:number; until:number; period:number; last:number};
+  type Pulse={owner:Actor; since:number; until:number; period:number; last:number; channel?:number; burst?:number};
   const pulses=new Map<string,Map<string,Pulse>>();
+  // A channel may lack a playable model. Track the release independently
+  // of the active visuals, including when the self-buff is logged first.
+  const released=new Map<Actor,{spell:number;at:number}>();
+  const explicit=new Set<string>();
+  const childKey=(owner:Actor,spell:number)=>[owner.id,owner.instance,spell].join(":");
+  const poses=new Map<Actor,ReturnType<typeof compileTrack>>();
+  function located(owner:Actor,t:number) {
+    let pose=poses.get(owner);
+    if (!pose) {
+      const unit=pull.units.find(u=>u.id===owner.id && u.instance===owner.instance);
+      if (!unit) return false;
+      pose=compileTrack(unit.track,!pull.players.has(owner.id));
+      poses.set(owner,pose);
+    }
+    return pose(t).kind!=="unknown";
+  }
   function end(map:Map<Actor,Pending>, who:Actor|undefined, t:number, spell?:unknown, confirmed=false) {
     const prev = who && map.get(who);
     if (!who || !prev || spell && spell!==prev.spell) return;
@@ -564,6 +588,13 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
   const hits=new Map<string,Set<Actor>>();
   const batch=(u:Actor,spell:number,time:number)=>[u.id,u.instance,spell,time].join(":");
   for(const e of events){
+    // A real child cast owns its release, in either log order.
+    if (e.type==="cast") {
+      const spell=e.abilityGameID??(row(e.ability)?e.ability.guid:undefined);
+      const from=actor(e.sourceID,e.sourceInstance);
+      if (from && id(spell) && array(targets[spell]).some(s=>s.a===22 && s.b===15))
+        explicit.add(childKey(from,spell));
+    }
     if(e.type!=="damage"||e.tick||[0,7,8,10,13,14].includes(Number(e.hitType)))continue;
     const spell=e.abilityGameID??(row(e.ability)?e.ability.guid:undefined);
     if(!id(spell)||!frontal.has(spell))continue;
@@ -582,7 +613,12 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
   const chaotic=array(targets[1291026]).some(r=>r.effect===32&&r.trigger===1294592);
   const hyjal=hyjalGround(pull,events,spells,targets,options.height);
   for (const [index,e] of [...events,...hyjal.triggered].entries()) {
-    if (e.type==="summon" || e.type==="despawn" || e.tick || e.type.endsWith("stack") && !hyjal.landings.has(e)) continue;
+    if (e.type==="despawn") {
+      const gone=actor(e.targetID,e.targetInstance) ?? actor(e.sourceID,e.sourceInstance);
+      if (gone) released.delete(gone);
+      continue;
+    }
+    if (e.type==="summon" || e.tick || e.type.endsWith("stack") && !hyjal.landings.has(e)) continue;
     const t=e.timestamp-pull.startTime;
     const source=actor(e.sourceID,e.sourceInstance), target=actor(e.targetID,e.targetInstance);
     if (e.type==="interrupt" || e.type==="death" || e.type==="instakill") {
@@ -590,6 +626,7 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
       const extra=e.type==="interrupt" ? e.extraAbilityGameID ?? (row(e.extraAbility)?e.extraAbility.guid:undefined) : undefined;
       end(casts,target,t,extra,true);
       end(channels,target,t,extra,true);
+      if (target && (!extra || released.get(target)?.spell===extra)) released.delete(target);
       if (target && e.type!=="interrupt")
         for (const [caster,pending] of channels) if (pending.target===target) end(channels,caster,t);
       continue;
@@ -606,11 +643,14 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
     const recipe=plans.get(key) ?? plan(spells,spell,weapon,array(targets[spell]),!!intercept||hyjal.handles(spell),
       spell===1258753 ? array(targets[1258772]) : undefined);
     plans.set(key,recipe);
-    const triggerKey=(child:number)=>[source?.id,source?.instance,child].join(":");
+    if (source && (begin || release && recipe.info.channel)) {
+      released.delete(source);
+      if (release && (!target || target===source)) released.set(source,{spell,at:t});
+    }
     if (source && target && e.type.endsWith("buff")) {
       for (const r of array(targets[spell])) {
         if (r.effect!==6 || !id(r.trigger) || !id(r.periodMs)) continue;
-        const index=triggerKey(r.trigger), active=pulses.get(index) ?? new Map<string,Pulse>();
+        const index=childKey(source,r.trigger), active=pulses.get(index) ?? new Map<string,Pulse>();
         const token=[spell,target.id,target.instance].join(":");
         if (e.type.startsWith("remove")) {
           // A natural expiry and its final triggered damage can be logged
@@ -618,8 +658,11 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
           const previous=active.get(token);
           if (previous && Math.abs(t-previous.until)>batchMs) active.delete(token);
         }
-        else if (e.type.startsWith("apply") && positive(recipe.info.durationMs))
-          active.set(token,{owner:target,since:t,until:t+recipe.info.durationMs,period:r.periodMs,last:0});
+        else if (e.type.startsWith("apply") && positive(recipe.info.durationMs)) {
+          const channel=e.type==="applybuff" && source===target && recipe.info.channel===true &&
+            r.a===1 && r.b===0 && !r.chain ? spell : undefined;
+          active.set(token,{owner:target,since:t,until:t+recipe.info.durationMs,period:r.periodMs,last:0,channel});
+        }
         pulses.set(index,active);
       }
     }
@@ -836,8 +879,10 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
           emit:flight=>play("Missile",flight.end,flight)});
       }
     } else {
-      if (!hyjal.handles(spell) && source && e.type==="damage" && pulses.has(triggerKey(spell))) {
-        const matches=[...pulses.get(triggerKey(spell))!.values()].filter(p=>{
+      let pulse:Pulse|undefined;
+      const active=source && e.type==="damage" && pulses.get(childKey(source,spell));
+      if (active && !hyjal.handles(spell)) {
+        const matches=[...active.values()].filter(p=>{
           const age=t-p.since, tick=Math.round(age/p.period);
           // Server batches split one pulse over multiple rows. Never synthesize
           // unobserved ticks or pick a carrier when two clocks coincide.
@@ -846,6 +891,7 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
         if (matches.length===1) {
           const p=matches[0], tick=Math.round((t-p.since)/p.period);
           if (tick>p.last) { p.last=tick; groundAt(p.owner); }
+          if (stages.has("Pulse") && p.burst!==tick && p.channel) pulse=p;
         }
       }
       // A triggered destination hit witnesses only Impact/Area. Replaying
@@ -868,6 +914,15 @@ export function readVisuals(raw:unknown, pull:ReturnType<typeof readPull>, spell
               play("Travel End",until,undefined,{primary:target});
             if (aura) play("Impact");
           }});
+        }
+        // A miss may precede the first hit in a split batch. Keep this
+        // witness separate from the existing ground clock.
+        if (pulse && !missed && source && target!==source && !explicit.has(childKey(source,spell))) {
+          const channel=released.get(source);
+          if (channel && channel.spell===pulse.channel && Math.abs(channel.at-pulse.since)<=50 && located(source,t)) {
+            pulse.burst=pulse.last;
+            play("Pulse");
+          }
         }
         // Upheaval's parent cast (1302987) has no target. Each primary
         // hit is the only witness for the child spell's Target/Cast kit.
